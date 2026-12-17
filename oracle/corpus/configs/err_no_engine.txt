@@ -1,0 +1,6 @@
+# Neither simulation.cycles nor simulation.endtime: the original prints
+# "unable to determine simulation engine type" and returns with exit code 0
+# and no output.
+random.seed 900
+network.size 10
+protocol.lnk IdleProtocol

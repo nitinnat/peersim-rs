@@ -1,0 +1,60 @@
+# Per-control schedules: step, from, until, at, FINAL, FINAL-only (at -1),
+# and an empty window (from >= until).
+random.seed 49
+simulation.cycles 14
+network.size 40
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 40
+init.lin.min 1
+
+control.o_step SingleValueObserver
+control.o_step.protocol avg
+control.o_step.step 3
+
+control.o_range SingleValueObserver
+control.o_range.protocol avg
+control.o_range.from 2
+control.o_range.until 7
+
+control.o_at SingleValueObserver
+control.o_at.protocol avg
+control.o_at.at 5
+
+control.o_fin SingleValueObserver
+control.o_fin.protocol avg
+control.o_fin.step 5
+control.o_fin.FINAL
+
+control.o_finonly VectorObserver
+control.o_finonly.protocol avg
+control.o_finonly.at -1
+control.o_finonly.FINAL
+
+control.o_fromstep SingleValueObserver
+control.o_fromstep.protocol avg
+control.o_fromstep.from 1
+control.o_fromstep.step 4
+control.o_fromstep.until 12
+
+control.o_never SingleValueObserver
+control.o_never.protocol avg
+control.o_never.from 9
+control.o_never.until 9
+
+control.dn DynamicNetwork
+control.dn.add -2
+control.dn.from 4
+control.dn.until 8
+
+control.shf Shuffle
+control.shf.step 2
+control.shf.FINAL

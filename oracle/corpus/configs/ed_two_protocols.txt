@@ -1,0 +1,47 @@
+# Two cycle-based protocols with different step / from / until driven by
+# one CDScheduler, each with its own transport; RandNextCycle shared.
+random.seed 617
+network.size 40
+simulation.endtime 12000
+
+protocol.link IdleProtocol
+
+protocol.avg1 example.edaggregation.AverageED
+protocol.avg1.linkable link
+protocol.avg1.transport tr1
+protocol.avg1.step 1000
+
+protocol.avg2 example.edaggregation.AverageED
+protocol.avg2.linkable link
+protocol.avg2.transport tr2
+protocol.avg2.step 700
+protocol.avg2.from 300
+protocol.avg2.until 8000
+
+protocol.tr1 UniformRandomTransport
+protocol.tr1.mindelay 0
+protocol.tr2 UnreliableTransport
+protocol.tr2.transport tr1
+protocol.tr2.drop 0.1
+
+init.rndlink WireKOut
+init.rndlink.k 4
+init.rndlink.protocol link
+init.v1 LinearDistribution
+init.v1.protocol avg1
+init.v1.max 40
+init.v1.min 1
+init.v2 PeakDistribution
+init.v2.protocol avg2
+init.v2.value 4000
+init.sch CDScheduler
+init.sch.protocol avg2 avg1
+init.sch.nextcycle RandNextCycle
+init.sch.randstart
+
+control.o1 SingleValueObserver
+control.o1.protocol avg1
+control.o1.step 2000
+control.o2 SingleValueObserver
+control.o2.protocol avg2
+control.o2.step 2000

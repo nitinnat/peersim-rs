@@ -1,0 +1,24 @@
+# AvgBalance keeps its average in static fields that are never reset, so
+# with several experiments only the first one computes it.
+random.seed 505
+simulation.experiments 2
+simulation.cycles 10
+network.size 30
+
+protocol.lnk IdleProtocol
+protocol.ab example.loadbalance.AvgBalance
+protocol.ab.linkable lnk
+protocol.ab.quota 20
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 5
+init.uni UniformDistribution
+init.uni.protocol ab
+init.uni.max 100
+init.uni.min 0
+
+control.lbo example.loadbalance.LBObserver
+control.lbo.protocol ab
+control.rq example.loadbalance.ResetQuota
+control.rq.protocol ab

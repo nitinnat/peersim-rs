@@ -1,0 +1,6 @@
+arg	inputs/names.txt
+arg	include.protocol
+names	protocol
+lookup	a
+lookup_i	0
+fast

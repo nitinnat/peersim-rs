@@ -1,0 +1,8 @@
+arg	inputs/syntax.txt
+dumpall
+contains	simple
+contains	nosuch
+contains	
+contains	eofcont
+string	
+string	block.a.inner.deeper.bottom

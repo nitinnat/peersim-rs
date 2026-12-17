@@ -1,0 +1,14 @@
+arg	inputs/names.txt
+arg	order.protocol=c;a
+arg	include.protocol=b a
+names	protocol
+lookup	a
+lookup	b
+lookup	c
+lookup_i	0
+lookup_i	1
+lookup_i	2
+pid	x.protocol
+pid	x.protocol2
+pid_d	x.protocol2	55
+fast

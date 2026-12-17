@@ -1,0 +1,28 @@
+stderr	ConfigProperties: File inputs/names.txt loaded.
+stderr	ConfigProperties: Property 'order.protocol=c;a' set.
+stderr	ConfigProperties: Property 'include.protocol=b a' set.
+load	ok
+config	ok
+names	protocol	=>	ok 2	protocol.b	protocol.a
+lookup	a	=>	ok 1
+lookup	b	=>	ok 0
+lookup	c	=>	ex	peersim.config.MissingParameterException	Parameter "protocol.c" not found.
+lookup_i	0	=>	ok b
+lookup_i	1	=>	ok a
+lookup_i	2	=>	ok \0
+pid	x.protocol	=>	ok 1
+pid	x.protocol2	=>	ex	peersim.config.MissingParameterException	Parameter "protocol.c" not found.
+pid_d	x.protocol2	55	=>	ok 55
+fast	=>	ok 2
+fast.has_linkable	0	=>	ok false
+fast.num_linkables	0	=>	ok 0
+fast.linkable	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.b": Protocol 0 has no linkable parameter with index0
+fast.linkable_at	0	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.b": Protocol 0 has no linkable parameter with index0
+fast.has_transport	0	=>	ok false
+fast.transport	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.b": Protocol 0 has no transport parameter
+fast.has_linkable	1	=>	ok false
+fast.num_linkables	1	=>	ok 0
+fast.linkable	1	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.a": Protocol 1 has no linkable parameter with index0
+fast.linkable_at	1	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.a": Protocol 1 has no linkable parameter with index0
+fast.has_transport	1	=>	ok false
+fast.transport	1	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.a": Protocol 1 has no transport parameter

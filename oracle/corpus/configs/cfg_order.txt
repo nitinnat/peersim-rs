@@ -1,0 +1,38 @@
+# order.protocol / order.init / order.control: listed items first, in the
+# given order, the rest alphabetically. Protocol IDs follow that order.
+random.seed 12
+simulation.cycles 5
+network.size 30
+
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable zlnk
+protocol.b2 example.aggregation.AverageFunction
+protocol.b2.linkable zlnk
+protocol.zlnk IdleProtocol
+order.protocol zlnk, b2
+
+init.rnd WireKOut
+init.rnd.protocol zlnk
+init.rnd.k 3
+# both write protocol avg; the one that runs last wins
+init.a_lin LinearDistribution
+init.a_lin.protocol avg
+init.a_lin.max 30
+init.a_lin.min 1
+init.b_peak PeakDistribution
+init.b_peak.protocol avg
+init.b_peak.value 3000
+init.c_uni UniformDistribution
+init.c_uni.protocol b2
+init.c_uni.max 10
+init.c_uni.min 0
+order.init c_uni;b_peak
+
+control.a SingleValueObserver
+control.a.protocol avg
+control.m SingleValueObserver
+control.m.protocol b2
+control.z DegreeStats
+control.z.protocol zlnk
+control.shf Shuffle
+order.control z shf

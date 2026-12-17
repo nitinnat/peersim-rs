@@ -1,0 +1,24 @@
+stderr	ConfigProperties: java.lang.StringIndexOutOfBoundsException: Range [0, -1) out of bounds for length 1
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string	a	=>	ok 
+int	a	=>	ex	peersim.config.MissingParameterException	Parameter "a" not found  when evaluating property a
+long	a	=>	ex	peersim.config.MissingParameterException	Parameter "a" not found  when evaluating property a
+double	a	=>	ex	peersim.config.MissingParameterException	Parameter "a" not found  when evaluating property a
+bool	a	=>	ex	peersim.config.MissingParameterException	Parameter "a" not found Blank value is not accepted when parsing Boolean.
+string	a{	=>	ok 
+int	a{	=>	ex	peersim.config.MissingParameterException	Parameter "a{" not found  when evaluating property a{
+long	a{	=>	ex	peersim.config.MissingParameterException	Parameter "a{" not found  when evaluating property a{
+double	a{	=>	ex	peersim.config.MissingParameterException	Parameter "a{" not found  when evaluating property a{
+bool	a{	=>	ex	peersim.config.MissingParameterException	Parameter "a{" not found Blank value is not accepted when parsing Boolean.
+string	k	=>	ok v
+int	k	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property k
+long	k	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property k
+double	k	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property k
+bool	k	=>	ok false
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false

@@ -1,0 +1,83 @@
+i 42
+neg -17
+plus +5
+zero 0
+big 4294967298
+imax 2147483647
+imax1 2147483648
+lmax 9223372036854775807
+lmax1 9223372036854775808
+huge 123456789012345678901234567890
+hugeneg -123456789012345678901234567890
+p53 9007199254740993
+d 3.75
+dneg -2.5
+dbig 1e300
+dinf 1e400
+dnan 0.0/0.0
+dround 2.9999
+dnround -2.9999
+d2e31 2147483648.5
+d1e19 1e19
+t true
+T TRUE
+tt True
+f false
+yes yes
+one 1
+blank
+s   hello world
+str.num 12abc
+strlit "hello"
+strlit.esc "a\tb"
+cmp 1<2
+ref i+1
+ref2 ref*2
+ref.dotted ref2 + ref.missing.not + 1
+missref nosuch+1
+missref2 nosuch1+nosuch2+nosuch3
+selfref selfref+1
+cyc.a cyc.b
+cyc.b cyc.a
+divzero 1/0
+ddivzero 1.0/0
+modzero 5%0
+sym @
+unterminated (1+2
+semi 1+2; garbage here @
+empty.semi ;
+assign x = 5
+assign.def i = 5
+impl 2 i
+impl.missing 2 nosuch
+blankref blank+1
+boolref cmp+1
+strref strlit+1
+nullref divzero+1
+nullref.unused 0*divzero
+hex 0x10
+octal 010
+under 1_000
+sci 1e3
+sci.int 1E3+1
+neg.pow -2^2
+pow.right 2^3^2
+pow.neg 2^-1
+pow.dbl 2^0.5
+pow.big 2^100
+pow.wrap 2^4294967297
+intdiv 7/2
+intdiv.neg -7/2
+intmod.neg -7%3
+intmod.neg2 7%-3
+dmod 7.5%2
+dmod.neg -7.5%2
+mixed.div 7/2.0
+not0 !0
+not5 !5
+not.d !0.0
+nested ((((1+2)*3)-4)/5)
+ws.only.expr 1 +
+unicode.ref ключ*2
+ключ 21
+trailing.dot i.

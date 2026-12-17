@@ -1,0 +1,39 @@
+# Default order of components is plain String order of their names:
+# digits < upper case < "_" < lower case, and "10" < "2".
+random.seed 16
+simulation.cycles 2
+network.size 10
+
+protocol.B peersim.vector.SingleValueHolder
+protocol.a peersim.vector.SingleValueHolder
+protocol.10 peersim.vector.SingleValueHolder
+protocol.2 peersim.vector.SingleValueHolder
+protocol._x peersim.vector.SingleValueHolder
+
+# each initializer overwrites protocol a; "z" runs last
+init.z LinearDistribution
+init.z.protocol a
+init.z.max 9
+init.z.min 0
+init.Z PeakDistribution
+init.Z.protocol a
+init.Z.value 100
+init.0 UniformDistribution
+init.0.protocol a
+init.0.max 5
+init.0.min 4
+
+control.a VectorObserver
+control.a.protocol a
+control.B VectorObserver
+control.B.protocol B
+control.10 VectorObserver
+control.10.protocol 10
+control.2 VectorObserver
+control.2.protocol 2
+control._x VectorObserver
+control._x.protocol _x
+control.aa VectorObserver
+control.aa.protocol a
+control.a_ VectorObserver
+control.a_.protocol a

@@ -1,0 +1,14 @@
+stderr	ConfigProperties: File inputs/fuzz_file_04.txt loaded.
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string	a	=>	ok z b
+int	a	=>	ex	peersim.config.MissingParameterException	Parameter "b" not found  when evaluating property a
+long	a	=>	ex	peersim.config.MissingParameterException	Parameter "b" not found  when evaluating property a
+double	a	=>	ex	peersim.config.MissingParameterException	Parameter "b" not found  when evaluating property a
+bool	a	=>	ok false
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false

@@ -1,0 +1,19 @@
+# network.size 0: observers print statistics of an empty sample.
+random.seed 55
+simulation.cycles 3
+network.size 0
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.deg DegreeStats
+control.deg.protocol lnk
+control.vo VectorObserver
+control.vo.protocol avg

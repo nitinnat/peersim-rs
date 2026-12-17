@@ -1,0 +1,36 @@
+# Class names: fully qualified, short (looked up on the classpath), for
+# built-in and example classes alike; explicit network.node.
+random.seed 15
+simulation.cycles 5
+network.size 30
+network.node peersim.core.GeneralNode
+
+protocol.lnk peersim.core.IdleProtocol
+protocol.avg AverageFunction
+protocol.avg.linkable lnk
+protocol.nc SimpleNewscast
+protocol.nc.cache 5
+protocol.avg2 example.aggregation.AverageFunction
+protocol.avg2.linkable nc
+
+init.rnd peersim.dynamics.WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+init.rnd2 WireKOut
+init.rnd2.protocol nc
+init.rnd2.k 3
+init.lin peersim.vector.LinearDistribution
+init.lin.protocol avg
+init.lin.max 30
+init.lin.min 1
+init.pk PeakDistributionInitializer
+init.pk.protocol avg2
+init.pk.value 30
+
+control.a AverageObserver
+control.a.protocol avg
+control.b peersim.vector.SingleValueObserver
+control.b.protocol avg2
+control.c peersim.cdsim.Shuffle
+control.d GeneralNode_is_not_a_control_but_never_loaded
+include.control a b c

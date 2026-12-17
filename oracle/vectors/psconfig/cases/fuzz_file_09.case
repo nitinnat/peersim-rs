@@ -1,0 +1,3 @@
+arg	inputs/fuzz_file_09.txt
+arg	tail=1
+dumpall

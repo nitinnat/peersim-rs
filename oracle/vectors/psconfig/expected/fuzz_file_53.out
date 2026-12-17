@@ -1,0 +1,20 @@
+stderr	ConfigProperties: java.lang.StringIndexOutOfBoundsException: Range [0, -1) out of bounds for length 1
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string	a	=>	ok {
+int	a	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.intValue()" because "<local2>" is null
+long	a	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.longValue()" because "<local2>" is null
+double	a	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.doubleValue()" because "<local2>" is null
+bool	a	=>	ok false
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false
+string	x.y	=>	ok z
+int	x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property x.y
+long	x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property x.y
+double	x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property x.y
+bool	x.y	=>	ok false
+names	x	=>	ok 1	x.y

@@ -1,0 +1,44 @@
+# Clustering and GraphStats (clustering coefficient nc, path length nl) on
+# undirected views; also run with graphobserver.fast=1 from the manifest.
+random.seed 403
+simulation.cycles 2
+network.size 40
+
+protocol.ws IdleProtocol
+protocol.star IdleProtocol
+
+init.ws WireWS
+init.ws.protocol ws
+init.ws.k 4
+init.ws.beta 0.2
+init.star WireStar
+init.star.protocol star
+
+control.c1 Clustering
+control.c1.protocol ws
+control.c1.undir
+control.c2 Clustering
+control.c2.protocol ws
+control.c2.undirected
+control.c2.n 10
+control.c3 Clustering
+control.c3.protocol star
+control.c3.undir
+control.g1 GraphStats
+control.g1.protocol ws
+control.g1.undir
+control.g1.nc -1
+control.g1.nl -1
+control.g2 GraphStats
+control.g2.protocol ws
+control.g2.undir
+control.g2.nc 5
+control.g2.nl 3
+control.g3 GraphStats
+control.g3.protocol ws
+control.g3.nl 4
+control.g4 GraphStats
+control.g4.protocol star
+control.g4.nl -1
+control.g5 GraphStats
+control.g5.protocol ws

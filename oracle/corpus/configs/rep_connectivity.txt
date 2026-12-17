@@ -1,0 +1,47 @@
+# ConnectivityObserver: weakly (wcc, default) and strongly (scc) connected
+# clusters, printed as a java.util.Hashtable or as statistics.
+# The file path is relative to oracle/ (the run directory).
+random.seed 404
+simulation.cycles 2
+network.size 12
+
+protocol.comp IdleProtocol
+protocol.star IdleProtocol
+protocol.kout IdleProtocol
+
+init.comp WireFromFile
+init.comp.protocol comp
+init.comp.file corpus/data/graph12.txt
+init.star WireStar
+init.star.protocol star
+init.kout WireKOut
+init.kout.protocol kout
+init.kout.k 1
+
+control.c1 ConnectivityObserver
+control.c1.protocol comp
+control.c2 ConnectivityObserver
+control.c2.protocol comp
+control.c2.type scc
+control.c3 ConnectivityObserver
+control.c3.protocol comp
+control.c3.stats
+control.c4 ConnectivityObserver
+control.c4.protocol comp
+control.c4.type scc
+control.c4.stats
+control.c5 ConnectivityObserver
+control.c5.protocol star
+control.c5.type wcc
+control.c6 ConnectivityObserver
+control.c6.protocol star
+control.c6.type scc
+control.c7 ConnectivityObserver
+control.c7.protocol kout
+control.c8 ConnectivityObserver
+control.c8.protocol kout
+control.c8.type scc
+control.c9 ConnectivityObserver
+control.c9.protocol comp
+control.c9.undir
+control.c9.type scc

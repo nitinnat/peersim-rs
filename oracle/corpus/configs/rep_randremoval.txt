@@ -1,0 +1,32 @@
+# RandRemoval: cluster statistics of shrinking prefixes of the network.
+# With n > 1 it shuffles the network between repetitions.
+random.seed 408
+simulation.cycles 3
+network.size 200
+
+protocol.lnk IdleProtocol
+protocol.und IdleProtocol
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 2
+init.und WireKOut
+init.und.protocol und
+init.und.k 1
+init.und.undir
+
+control.r1 RandRemoval
+control.r1.protocol lnk
+control.r1.at 0
+control.r3 RandRemoval
+control.r3.protocol und
+control.r3.n 3
+control.r3.undir
+control.r3.at 1
+control.r0 RandRemoval
+control.r0.protocol lnk
+control.r0.n 0
+control.zdeg DegreeStats
+control.zdeg.protocol lnk
+control.zdeg.n 5
+control.zdeg.method list

@@ -1,0 +1,4 @@
+stderr	ConfigProperties: File inputs/maxdepth.txt loaded.
+stderr	ConfigProperties: Property 'expressions.maxdepth="x"' set.
+load	ok
+config	ex	java.lang.ClassCastException	class java.lang.String cannot be cast to class java.lang.Number (java.lang.String and java.lang.Number are in module java.base of loader 'bootstrap')

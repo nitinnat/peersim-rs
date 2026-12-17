@@ -1,0 +1,41 @@
+# example.hot: InetInitializer + WireInetTopology (alpha). InetObserver is
+# left out because it always writes a file.
+random.seed 506
+simulation.cycles 1
+network.size 60
+
+protocol.coord example.hot.InetCoordinates
+protocol.lnk IdleProtocol
+protocol.lnk2 IdleProtocol
+protocol.lnk3 IdleProtocol
+
+init.0 example.hot.InetInitializer
+init.0.protocol coord
+init.1 example.hot.WireInetTopology
+init.1.protocol lnk
+init.1.coord_protocol coord
+init.1.alpha 4
+init.2 example.hot.WireInetTopology
+init.2.protocol lnk2
+init.2.coord_protocol coord
+init.2.undir
+init.3 WireInetTopology
+init.3.protocol lnk3
+init.3.coord_protocol coord
+init.3.alpha 40
+
+control.g1 GraphPrinter
+control.g1.protocol lnk
+control.d2 DegreeStats
+control.d2.protocol lnk2
+control.d2.method freq
+control.d3 DegreeStats
+control.d3.protocol lnk3
+control.d3.undir
+control.d3.method freq
+control.x VectorObserver
+control.x.protocol coord
+control.x.getter getX
+control.y ValueDumper
+control.y.protocol coord
+control.y.getter getY

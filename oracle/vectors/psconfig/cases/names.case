@@ -1,0 +1,46 @@
+arg	inputs/names.txt
+names	protocol
+names	protocolx
+names	protocol.a
+names	control
+names	init
+names	e
+names	bad
+names	dup
+names	lead
+names	seps
+names	both
+names	incbad
+names	plain
+names	plain.x
+names	punct
+names	nested.order
+names	nested
+names	nosuch
+names	
+names	order
+names	include
+names	x
+lookup	a
+lookup	b
+lookup	c
+lookup	
+lookup	zzz
+lookup	A
+lookup	a.sub
+lookup_i	0
+lookup_i	1
+lookup_i	2
+lookup_i	3
+lookup_i	4
+lookup_i	-1
+pid	x.protocol
+pid	x.protocol2
+pid	x.badproto
+pid	x.emptyproto
+pid	x.nosuch
+pid_d	x.protocol	-7
+pid_d	x.badproto	-7
+pid_d	x.emptyproto	-7
+pid_d	x.nosuch	-7
+dumpall

@@ -1,0 +1,43 @@
+# DegreeStats: default (all nodes, random order), n, trace, method
+# stats / freq / list, undir.
+random.seed 401
+simulation.cycles 3
+network.size 40
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireScaleFreeBA
+init.rnd.protocol lnk
+init.rnd.k 2
+
+control.shf Shuffle
+control.d1 DegreeStats
+control.d1.protocol lnk
+control.d2 DegreeStats
+control.d2.protocol lnk
+control.d2.n 10
+control.d3 DegreeStats
+control.d3.protocol lnk
+control.d3.trace
+control.d3.n 6
+control.d3.method list
+control.d4 DegreeStats
+control.d4.protocol lnk
+control.d4.method freq
+control.d5 DegreeStats
+control.d5.protocol lnk
+control.d5.method list
+control.d5.n 8
+control.d6 DegreeStats
+control.d6.protocol lnk
+control.d6.undir
+control.d7 DegreeStats
+control.d7.protocol lnk
+control.d7.undirected
+control.d7.method freq
+control.d8 DegreeStats
+control.d8.protocol lnk
+control.d8.trace
+control.d8.linktype all

@@ -1,0 +1,9 @@
+# Expected failure: a mandatory parameter whose expression references an
+# undefined key (for parameters with a default the default is silently
+# used instead; see cfg_undefined_symbol_default).
+random.seed 900
+simulation.cycles 3
+network.size UNDEFINED*2
+protocol.lnk IdleProtocol
+control.deg DegreeStats
+control.deg.protocol lnk

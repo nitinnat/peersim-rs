@@ -1,0 +1,34 @@
+# Baseline event-driven run: AverageED over a zero-delay
+# UniformRandomTransport, all nodes starting their cycles at time 0.
+SIZE 50
+CYCLE 1000
+random.seed 601
+network.size SIZE
+simulation.endtime CYCLE*15
+
+protocol.tr UniformRandomTransport
+protocol.tr.mindelay 0
+
+init.sch CDScheduler
+init.sch.protocol avg
+
+protocol.link IdleProtocol
+
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable link
+protocol.avg.step CYCLE
+protocol.avg.transport tr
+
+init.rndlink WireKOut
+init.rndlink.k 5
+init.rndlink.protocol link
+
+init.vals LinearDistribution
+init.vals.protocol avg
+init.vals.max SIZE
+init.vals.min 1
+
+control.obs SingleValueObserver
+control.obs.protocol avg
+control.obs.step CYCLE
+

@@ -1,0 +1,37 @@
+# Newscast under churn (a small cousin of bundled example 2): removal first,
+# then growth with RandNI bootstrapping the new nodes' caches.
+random.seed 207
+simulation.cycles 20
+network.size 80
+
+protocol.lnk example.newscast.SimpleNewscast
+protocol.lnk.cache 8
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 8
+init.pk example.aggregation.PeakDistributionInitializer
+init.pk.value 8000
+init.pk.protocol avg
+
+control.shf Shuffle
+control.ao example.aggregation.AverageObserver
+control.ao.protocol avg
+control.dn1 DynamicNetwork
+control.dn1.add -0.1
+control.dn1.from 3
+control.dn1.until 8
+control.dn2 DynamicNetwork
+control.dn2.add 6
+control.dn2.from 10
+control.dn2.until 15
+control.dn2.init.0 RandNI
+control.dn2.init.0.protocol lnk
+control.dn2.init.0.k 3
+control.zdeg DegreeStats
+control.zdeg.protocol lnk
+control.zdead DegreeStats
+control.zdead.protocol lnk
+control.zdead.linktype dead

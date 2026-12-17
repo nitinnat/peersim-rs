@@ -1,0 +1,24 @@
+# InitVectFromFile for a double and an int setter. Paths are relative to
+# oracle/ (the run directory).
+random.seed 305
+simulation.cycles 1
+network.size 20
+
+protocol.sv peersim.vector.SingleValueHolder
+protocol.tv peersim.vector.TestVectors
+
+init.d InitVectFromFile
+init.d.protocol sv
+init.d.file corpus/data/values20.txt
+init.i InitVectFromFile
+init.i.protocol tv
+init.i.setter setIValue
+init.i.file corpus/data/ivalues20.txt
+
+control.vd ValueDumper
+control.vd.protocol sv
+control.vi ValueDumper
+control.vi.protocol tv
+control.vi.getter getIValue
+control.so SingleValueObserver
+control.so.protocol sv

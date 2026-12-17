@@ -1,0 +1,23 @@
+# Shuffle control: Network.shuffle() before every cycle changes iteration order.
+random.seed 43
+simulation.cycles 12
+network.size 60
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 60
+init.lin.min 1
+
+control.shf Shuffle
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.dump ValueDumper
+control.dump.protocol avg
+control.dump.step 6

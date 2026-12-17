@@ -1,0 +1,64 @@
+# Config syntax: {} blocks (also nested), comments, the three key/value
+# separators, tabs, duplicate keys and "\" line continuation.
+
+random.seed 11   # trailing comment
+simulation.cycles = 8
+network.size: 99
+network.size	40		# a later definition replaces the earlier one
+network
+{
+	initialCapacity 60
+}
+
+protocol.lnk IdleProtocol
+{
+	capacity = 4
+}
+
+protocol.avg example.aggregation.AverageFunction
+{
+	# comment inside a block
+	linkable : lnk
+}
+
+init.rnd WireKOut
+{
+	protocol lnk
+	k \
+	  3
+}
+
+# The continuation drops the backslash AND the character before it, then
+# adds one space: "maxX\" + "40" becomes "max 40".
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.maxX\
+40
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+{
+	protocol avg
+	step 2
+}
+
+control.dn DynamicNetwork
+{
+	add 2
+	from 1
+	init.r RandNI
+	{
+		protocol lnk
+		k 2
+		pack
+	}
+}
+
+control.deg DegreeStats
+{
+	protocol lnk
+	method   list
+	n \
+	   # a comment line inside a continuation is skipped
+	   10
+}

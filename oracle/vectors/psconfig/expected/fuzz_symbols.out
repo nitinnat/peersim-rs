@@ -1,0 +1,1500 @@
+symbols	&a^^1* 	=>	bad	ok 0
+symbols	;.5).5>=>\n	=>	bad	ok 0
+symbols	$_e1^^.5^^	=>	bad	ok 1	$_e1
+symbols	[13.	=>	bad	ok 0
+symbols	e1[<=3.>=a-])\\u0061	=>	bad	ok 1	e1
+symbols	\rb\\u0061@c.da+,b<	=>	bad	ok 0
+symbols	*/.5 b"s"c.dx y\\.5	=>	bad	ok 0
+symbols	-^^||"s")\n>\\!=zz	=>	bad	ok 0
+symbols	-==|&&\u00e91	=>	bad	ok 0
+symbols	&\r.5(2+\\u0061c.d	=>	bad	ok 0
+symbols	)]\r.;;	=>	bad	ok 0
+symbols	 \\^^3.>e1"	=>	bad	ok 0
+symbols	x y	=>	bad	ok 2	x	y
+symbols	&&&&2.5	=>	bad	ok 0
+symbols	!=]a*/ 	=>	bad	ok 0
+symbols	1	=>	good	ok 0
+symbols	](x yb	=>	bad	ok 0
+symbols	\u00e9	=>	good	ok 1	\u00e9
+symbols	];||"s"10!a"s"*	=>	bad	ok 0
+symbols	;$_].5||*>(e1	=>	bad	ok 0
+symbols	"s"(\nzz<=*(e1"s"	=>	bad	ok 1	zz
+symbols	1.)%+	=>	bad	ok 0
+symbols	10%^^@+zz]@	=>	bad	ok 0
+symbols	)&e1/*^^\\a	=>	bad	ok 0
+symbols	10^<=b/\r	=>	bad	ok 0
+symbols	a	=>	good	ok 1	a
+symbols	2>=\\!=a.	=>	bad	ok 0
+symbols	zz|zz==c.dc.dzzx y!=^^	=>	bad	ok 0
+symbols	\u00e9>*/^1e2(\r	=>	bad	ok 1	\u00e9
+symbols	<%x y)\r+ [3.	=>	bad	ok 0
+symbols	\r1e2$_@\\	=>	bad	ok 1	$_
+symbols	;	=>	bad	ok 0
+symbols	.5	=>	good	ok 0
+symbols	<3.	=>	bad	ok 0
+symbols	)=(>.//	=>	bad	ok 0
+symbols	$_*,;.5	=>	bad	ok 1	$_
+symbols	^&&a1@ 1&	=>	bad	ok 0
+symbols	 e1c.d.2.5&&*//=	=>	bad	ok 1	e1c.d.2.5
+symbols	\u00e9	=>	good	ok 1	\u00e9
+symbols	/>=2bzz\n	=>	bad	ok 0
+symbols	+	=>	bad	ok 0
+symbols	)*|$_	=>	bad	ok 0
+symbols	*(@>=.5 )|<\\	=>	bad	ok 0
+symbols	>\\	=>	bad	ok 0
+symbols	@2.51^][*//<=	=>	bad	ok 0
+symbols	<===(3.3.	=>	bad	ok 0
+symbols	)a]e1	=>	bad	ok 0
+symbols	3./*&.5	=>	bad	ok 0
+symbols	^b+e1\n/*a	=>	bad	ok 0
+symbols	&&;<="/*1e2\\u0061+3.	=>	bad	ok 0
+symbols	\r	=>	bad	ok 0
+symbols	==+c.d*]*	=>	bad	ok 0
+symbols	1*$_@*	=>	bad	ok 1	$_
+symbols	3.	=>	good	ok 0
+symbols	-*^=*/""s"),/*	=>	bad	ok 0
+symbols	^\\u00611^$_1\u00e9]*/	=>	bad	ok 0
+symbols	^^a!=)[/*	=>	bad	ok 0
+symbols	a||||\\>=	=>	bad	ok 1	a
+symbols	\\\re1]+b+b*	=>	bad	ok 0
+symbols	==^^^2	=>	bad	ok 0
+symbols	;c.d.c.d<=%1%.5\\	=>	bad	ok 0
+symbols	b	=>	good	ok 1	b
+symbols	"1e2 3.\u00e910<=;<=$_	=>	bad	ok 0
+symbols	=||[\n)/2.5	=>	bad	ok 0
+symbols	+ !=+>=2.5	=>	bad	ok 0
+symbols	////,.	=>	bad	ok 0
+symbols	.5<=)a$_$_ >b.5	=>	bad	ok 0
+symbols	.zz)(e1	=>	bad	ok 0
+symbols	1	=>	good	ok 0
+symbols	( 10-a*/	=>	bad	ok 1	a
+symbols	<=	=>	bad	ok 0
+symbols	[;(e12>/*	=>	bad	ok 0
+symbols	>=*)&^^zz	=>	bad	ok 0
+symbols	[/)\u00e91e213.2.5a	=>	bad	ok 0
+symbols	 ((\r<\r|>=	=>	bad	ok 0
+symbols	&&.	=>	bad	ok 0
+symbols	b] !&&=  1e2	=>	bad	ok 1	b
+symbols	;+=$_*/&&^^10%	=>	bad	ok 0
+symbols	1e2a+1	=>	bad	ok 1	a
+symbols	e1+a<+==(/e1"	=>	bad	ok 2	a	e1
+symbols	(%	=>	bad	ok 0
+symbols	==	=>	bad	ok 0
+symbols	1e2c.d^)-\n*/3.a	=>	bad	ok 1	c.d
+symbols	++)&&(!=;	=>	bad	ok 0
+symbols	>=	=>	bad	ok 0
+symbols	\\*/	=>	bad	ok 0
+symbols	 "s" (/++1e2	=>	bad	ok 0
+symbols	%*/2)\\u0061e1//3.	=>	bad	ok 0
+symbols	+1-"	=>	bad	ok 0
+symbols	&.5	=>	bad	ok 0
+symbols	,>!*zz/ .5	=>	bad	ok 0
+symbols	> ("s")	=>	bad	ok 0
+symbols	/(!=(&	=>	bad	ok 0
+symbols	/-"	=>	bad	ok 0
+symbols	1;(%1a,	=>	good	ok 0
+symbols	+;)3.\n+&&&&x y*	=>	bad	ok 0
+symbols	)<<=	=>	bad	ok 0
+symbols	a	=>	good	ok 1	a
+symbols	(@<=>=<=>>",	=>	bad	ok 0
+symbols	^^!==zz1e2	=>	bad	ok 0
+symbols	\n	=>	bad	ok 0
+symbols	\u00e9-]3.&$_\n	=>	bad	ok 1	\u00e9
+symbols	1)!=(>+zz\\	=>	bad	ok 0
+symbols	]\\zz\r!^^)	=>	bad	ok 0
+symbols	**/1e2/*b(/*	=>	bad	ok 0
+symbols	$_>=\\u0061*^^[	=>	bad	ok 2	a	$_
+symbols	10&\\.//-<) "s"	=>	bad	ok 0
+symbols	@<=\rx y1e2a\u00e9	=>	bad	ok 0
+symbols	.5|	=>	bad	ok 0
+symbols	)	=>	bad	ok 0
+symbols	\u00e9|!a.&2.5-2.5+	=>	bad	ok 0
+symbols	+ //zz10>[	=>	bad	ok 0
+symbols	a/+x y*@@1	=>	bad	ok 3	x	a	y
+symbols	)-a	=>	bad	ok 0
+symbols	;	=>	bad	ok 0
+symbols	,+101	=>	bad	ok 0
+symbols	>=(<^+(+	=>	bad	ok 0
+symbols	 <)$_	=>	bad	ok 0
+symbols	//()).x y[2]	=>	bad	ok 0
+symbols	 +&&\\	=>	bad	ok 0
+symbols	c.d]=1@)^="s"$_	=>	bad	ok 1	c.d
+symbols	@/&==!=)bx y a	=>	bad	ok 0
+symbols	@ ==/zz=2.5\n/zz	=>	bad	ok 0
+symbols	>===	=>	bad	ok 0
+symbols	*1	=>	bad	ok 0
+symbols	>=+|	=>	bad	ok 0
+symbols	\u00e9	=>	good	ok 1	\u00e9
+symbols	;(2] 	=>	bad	ok 0
+symbols	|*&&>=[$_	=>	bad	ok 0
+symbols	1e21e2.5be1.5*	=>	bad	ok 1	e2.5be1.5
+symbols	-.>*	=>	bad	ok 0
+symbols	zz^2.51e2c.d/*	=>	bad	ok 2	zz	c.d
+symbols	 (\r10=	=>	bad	ok 0
+symbols	\\%zz2211e2>,(	=>	bad	ok 0
+symbols	^^a&&||	=>	bad	ok 0
+symbols	>==\n	=>	bad	ok 0
+symbols	10||(!	=>	bad	ok 0
+symbols	(<1&..51e2->b	=>	bad	ok 0
+symbols	*\\>1e2]|a	=>	bad	ok 0
+symbols	)b[e1*/!*/^\\u0061|	=>	bad	ok 0
+symbols	<[1 a[a	=>	bad	ok 0
+symbols	e13. a!	=>	bad	ok 2	a	e13.
+symbols	a10	=>	good	ok 1	a10
+symbols	\n-x ya//a10 \r&	=>	bad	ok 2	x	ya
+symbols	!=2e1	=>	bad	ok 0
+symbols	c.d10	=>	good	ok 1	c.d10
+symbols	&&\\( |>!=x y)2.5	=>	bad	ok 0
+symbols	&|!="c.d@||b/*	=>	bad	ok 0
+symbols	a !=2.5	=>	good	ok 1	a
+symbols	-a=+\u00e92	=>	bad	ok 1	a
+symbols	c.d&||(10%	=>	bad	ok 0
+symbols	&&*10.5e1;+>|	=>	bad	ok 0
+symbols	($_/*\\u0061	=>	bad	ok 1	$_
+symbols	|^^a\r\n(c.d	=>	bad	ok 0
+symbols	c.d\n*\\u0061 |,	=>	bad	ok 2	a	c.d
+symbols	3.	=>	good	ok 0
+symbols	||+a1e2!]	=>	bad	ok 0
+symbols	<	=>	bad	ok 0
+symbols	c.d(.5c.d||	=>	bad	ok 1	c.d
+symbols	==%"s"\u00e9=<=&&!=1	=>	bad	ok 0
+symbols	!\r*\u00e9<=c.d	=>	bad	ok 0
+symbols	%+%>=(;==>)	=>	bad	ok 0
+symbols	10,+c.d.5,	=>	bad	ok 0
+symbols	3."3.1*/e1\r1	=>	bad	ok 0
+symbols	.\\u0061103.\n//.||"	=>	bad	ok 0
+symbols	3.|| -)	=>	bad	ok 0
+symbols	&^^<=2.5&&//x y<.	=>	bad	ok 0
+symbols	(/* 	=>	bad	ok 0
+symbols	\\(a\u00e9!=	=>	bad	ok 0
+symbols	a2<"s"->||!=[	=>	bad	ok 1	a2
+symbols	;!=1\ra*[\u00e9<=	=>	bad	ok 0
+symbols	\u00e9a)||c.d)*	=>	bad	ok 1	\u00e9a
+symbols	^^&&"//\r(=/	=>	bad	ok 0
+symbols	"/b1-[/*^1e2	=>	bad	ok 0
+symbols	||;\\u0061%* .5]	=>	bad	ok 0
+symbols	/**(==]$_	=>	bad	ok 0
+symbols	*\u00e9	=>	bad	ok 0
+symbols	;=a	=>	bad	ok 0
+symbols	;%>	=>	bad	ok 0
+symbols	)(=	=>	bad	ok 0
+symbols	[e1> 2.5"!=	=>	bad	ok 1	e1
+symbols	a"e1	=>	bad	ok 0
+symbols	(+=@/*>=^^"a	=>	bad	ok 0
+symbols	<=*/"s"12.5!==[	=>	bad	ok 0
+symbols	*//*1-	=>	bad	ok 0
+symbols	,\n\u00e9b\ne1"s"<=x y[	=>	bad	ok 0
+symbols	!=<=	=>	bad	ok 0
+symbols	**2.5^||2+|	=>	bad	ok 0
+symbols	|>\\u0061//	=>	bad	ok 0
+symbols	<=.)[	=>	bad	ok 0
+symbols	;|\u00e9|\nac.d	=>	bad	ok 0
+symbols	zz .	=>	bad	ok 1	zz
+symbols	.	=>	bad	ok 0
+symbols	1e2e1	=>	bad	ok 1	e1
+symbols	||||\\*^-	=>	bad	ok 0
+symbols	<//a*zz	=>	bad	ok 0
+symbols	\u00e9 (	=>	bad	ok 1	\u00e9
+symbols	!=$_*/= c.d^^&e1a	=>	bad	ok 0
+symbols	zz1e2&!^^10<=2&,	=>	bad	ok 0
+symbols	11.5)b	=>	bad	ok 0
+symbols	 	=>	bad	ok 0
+symbols	<=^1	=>	bad	ok 0
+symbols	-	=>	bad	ok 0
+symbols	 e1b1e1^2.5	=>	good	ok 1	e1b1e1
+symbols	 ^^a.3.\n@\r	=>	bad	ok 0
+symbols	(ac.d"s"\\	=>	bad	ok 1	ac.d
+symbols	"^^&<*/"	=>	good	ok 0
+symbols	>x y$_@zz 3.	=>	bad	ok 0
+symbols	=$_-|"s")c.d@||x y	=>	bad	ok 0
+symbols	</	=>	bad	ok 0
+symbols	^^)>\r1,%\\;*/	=>	bad	ok 0
+symbols	a!>=.5b&&	=>	bad	ok 1	a
+symbols	,/.=1e2	=>	bad	ok 0
+symbols	 (/<&&	=>	bad	ok 0
+symbols	.  *]  *;&	=>	bad	ok 0
+symbols	==!=	=>	bad	ok 0
+symbols	1;10	=>	good	ok 0
+symbols	*\\!=\rx y,-2.5//	=>	bad	ok 0
+symbols	"(\\u0061	=>	bad	ok 0
+symbols	a@*|\r//]+a!=	=>	bad	ok 0
+symbols	==& "s"\r$_	=>	bad	ok 0
+symbols	10a$_\\u0061]!=<=!=!>=	=>	bad	ok 1	a$_a
+symbols	&e1+!(	=>	bad	ok 0
+symbols	a-<a[	=>	bad	ok 1	a
+symbols	\\u0061%\r	=>	bad	ok 1	a
+symbols	%)e1==!=+*"	=>	bad	ok 0
+symbols	3.\r\r	=>	good	ok 0
+symbols	==%/,^ .	=>	bad	ok 0
+symbols	\n1e2>b<=>=1	=>	bad	ok 1	b
+symbols	x y|a./zz!<=&	=>	bad	ok 2	x	y
+symbols	a&&\\u0061&&[&[]*	=>	bad	ok 1	a
+symbols	&&==-	=>	bad	ok 0
+symbols	1a//	=>	bad	ok 1	a
+symbols	e1c.d%2.5*/<=zz//	=>	bad	ok 1	e1c.d
+symbols	3.=@	=>	bad	ok 0
+symbols	1010\r	=>	good	ok 0
+symbols	zzb<	=>	bad	ok 1	zzb
+symbols	a<=$_!-;(e1[(	=>	bad	ok 2	a	$_
+symbols	.5&+	=>	bad	ok 0
+symbols	==	=>	bad	ok 0
+symbols	||	=>	bad	ok 0
+symbols	1]])a *	=>	bad	ok 0
+symbols	^.5e1a<*1e2x y>/*	=>	bad	ok 0
+symbols	&&	=>	bad	ok 0
+symbols	/"s"1\\,2.5+1e2<=	=>	bad	ok 0
+symbols	)1;!=%!	=>	bad	ok 0
+symbols	 ,	=>	bad	ok 0
+symbols	\\u0061c.de12.52!]@^)	=>	bad	ok 1	ac.de12.52
+symbols	%(>=\n\n(2)*	=>	bad	ok 0
+symbols	10*/	=>	bad	ok 0
+symbols	\u00e9!=	=>	bad	ok 1	\u00e9
+symbols	/<=1(+2.5.5*/zz$_	=>	bad	ok 0
+symbols	\\@b1	=>	bad	ok 0
+symbols	=c.d&&//+c.d 2.5==	=>	bad	ok 0
+symbols	)1e2+>=<*$_"	=>	bad	ok 0
+symbols	c.d.	=>	good	ok 1	c.d.
+symbols	\u00e9$_^^^^$_x y+x y"	=>	bad	ok 1	\u00e9$_
+symbols	)||*1	=>	bad	ok 0
+symbols	</*] +b	=>	bad	ok 0
+symbols	-3.=.!==@/*	=>	bad	ok 0
+symbols	\r2.5 >=	=>	bad	ok 0
+symbols	-1 	=>	good	ok 0
+symbols	a,&b	=>	bad	ok 1	a
+symbols	^a;$_	=>	bad	ok 0
+symbols	*/"s"	=>	bad	ok 0
+symbols	*/2.5//	=>	bad	ok 0
+symbols	////%	=>	bad	ok 0
+symbols	  10*/a\r%!=[	=>	bad	ok 0
+symbols	12.5\\u0061c.d	=>	bad	ok 1	ac.d
+symbols	1%b//	=>	bad	ok 1	b
+symbols	^^	=>	bad	ok 0
+symbols	"s"==^;$_	=>	bad	ok 0
+symbols	&b\n||2	=>	bad	ok 0
+symbols	+*1	=>	bad	ok 0
+symbols	*1*azz [c.db2	=>	bad	ok 0
+symbols	\n10	=>	good	ok 0
+symbols	,1e2||"s"2^^\n3.	=>	bad	ok 0
+symbols	),	=>	bad	ok 0
+symbols	aax y	=>	bad	ok 2	aax	y
+symbols	%^!=!(	=>	bad	ok 0
+symbols	/*zz1	=>	bad	ok 0
+symbols	).52\r"10 b>=	=>	bad	ok 0
+symbols	"x ya@	=>	bad	ok 0
+symbols	[)@=|a+	=>	bad	ok 0
+symbols	3.3.$_zzae1a1^^\r	=>	bad	ok 1	$_zzae1a1
+symbols	(!2.510.&\n*	=>	bad	ok 0
+symbols	)	=>	bad	ok 0
+symbols	11(10;)]!	=>	bad	ok 0
+symbols	>\r+-//>=||=[	=>	bad	ok 0
+symbols	10// .5-====/	=>	bad	ok 0
+symbols	\\u0061^*1e2==>=@ -	=>	bad	ok 1	a
+symbols	/*a+<=[	=>	bad	ok 0
+symbols	[\r]1	=>	bad	ok 0
+symbols	c.d>,21e2	=>	bad	ok 1	c.d
+symbols	\\u0061a<b=;	=>	bad	ok 2	b	aa
+symbols	/*!=c.d^^^&	=>	bad	ok 0
+symbols	*.510zz. zz(>	=>	bad	ok 0
+symbols	*/-e1	=>	bad	ok 0
+symbols	.5^==\n\u00e9!	=>	bad	ok 0
+symbols	- (&	=>	bad	ok 0
+symbols	)<=%x y%\u00e9a;>	=>	bad	ok 0
+symbols	+2&&c.d>])	=>	bad	ok 1	c.d
+symbols	=	=>	bad	ok 0
+symbols	(;\r^^10 \r(^1	=>	bad	ok 0
+symbols	||@.!a	=>	bad	ok 0
+symbols	/("s"	=>	bad	ok 0
+symbols	,b-".5	=>	bad	ok 0
+symbols	^	=>	bad	ok 0
+symbols	=	=>	bad	ok 0
+symbols	>=^||%\r	=>	bad	ok 0
+symbols	1.<	=>	bad	ok 0
+symbols	 e1/10]2^	=>	bad	ok 1	e1
+symbols	2[^+)<= ;!e1	=>	bad	ok 0
+symbols	c.d	=>	good	ok 1	c.d
+symbols	$_zz1&%"s">/	=>	bad	ok 0
+symbols	c.d\u00e91e21e21>]3.+	=>	bad	ok 1	c.d\u00e91e21e21
+symbols	===\\.&).==	=>	bad	ok 0
+symbols	<1	=>	bad	ok 0
+symbols	$_==x yc.dzz	=>	bad	ok 3	x	yc.dzz	$_
+symbols	[*$_+ .^\\u00612.5	=>	bad	ok 0
+symbols	<=\u00e9><=1e2/2.>	=>	bad	ok 0
+symbols	-^^(\\e1	=>	bad	ok 0
+symbols	1$_a	=>	bad	ok 1	$_a
+symbols	e1*/<=10<=1 1x y*	=>	bad	ok 1	e1
+symbols	*e1x y/\\u00611	=>	bad	ok 0
+symbols	(&&/*  ))!=x y	=>	bad	ok 0
+symbols	"&\u00e9>=zz	=>	bad	ok 0
+symbols	\n-zz2	=>	good	ok 1	zz2
+symbols	!=*/\u00e9	=>	bad	ok 0
+symbols	$_||2.5&&/]|(,3.	=>	bad	ok 1	$_
+symbols	.51\\u0061*(/*]	=>	bad	ok 1	a
+symbols	3.	=>	good	ok 0
+symbols	@*1b	=>	bad	ok 0
+symbols	c.d** .51,|*	=>	bad	ok 1	c.d
+symbols	x y*	=>	bad	ok 2	x	y
+symbols	 1	=>	good	ok 0
+symbols	*/$_	=>	bad	ok 0
+symbols	||(-1\r"	=>	bad	ok 0
+symbols	%b"zz>=&((	=>	bad	ok 0
+symbols	a.)+<@)( %	=>	bad	ok 1	a.
+symbols	== ,]	=>	bad	ok 0
+symbols	\r 	=>	bad	ok 0
+symbols	2\u00e93.%.	=>	bad	ok 1	\u00e93.
+symbols	."a)===<< \\	=>	bad	ok 0
+symbols	"	=>	bad	ok 0
+symbols	+^)2.5$_*/,3.&	=>	bad	ok 0
+symbols	.x y\\//\\u0061".1\r\\	=>	bad	ok 0
+symbols	c.d|>.>]	=>	bad	ok 0
+symbols	<=||]\nzz3.	=>	bad	ok 0
+symbols	c.d b$_2.5.5 "s"^^=	=>	bad	ok 2	c.d	b$_2.5.5
+symbols	2;>\\u0061*!="s"!=\u00e9+	=>	good	ok 0
+symbols	\\u0061x y@==*/zz\r1.^^	=>	bad	ok 2	ax	y
+symbols	<=c.d,b|=(3."1	=>	bad	ok 0
+symbols	">==	=>	bad	ok 0
+symbols	;//"s"== 	=>	bad	ok 0
+symbols	3.<(	=>	bad	ok 0
+symbols	"/*zzb==//%x y	=>	bad	ok 0
+symbols	 [	=>	bad	ok 0
+symbols	c.d1e2*^^%+	=>	bad	ok 1	c.d1e2
+symbols	 "s"	=>	good	ok 0
+symbols	[1e2	=>	bad	ok 0
+symbols	/*1a&c.d1	=>	bad	ok 0
+symbols	10&|zz||3.;2.5	=>	bad	ok 0
+symbols	*/	=>	bad	ok 0
+symbols	10&&\\(||\\u0061\u00e9	=>	bad	ok 0
+symbols	$_10*	=>	bad	ok 1	$_10
+symbols	*/ /x y<<=\r1	=>	bad	ok 0
+symbols	\\u0061&1e21e2a	=>	bad	ok 0
+symbols	\u00e9	=>	good	ok 1	\u00e9
+symbols	]&//[\r.5*/	=>	bad	ok 0
+symbols	=\\u0061zz	=>	bad	ok 0
+symbols	.5x y2.5	=>	bad	ok 1	x
+symbols	$_=(	=>	bad	ok 1	$_
+symbols	a*/+3.[[\rba2	=>	bad	ok 1	a
+symbols	1\\u0061c.d>|.	=>	bad	ok 1	ac.d
+symbols	"s"$_\r2/* 2!=	=>	bad	ok 1	$_
+symbols	++\u00e9	=>	good	ok 1	\u00e9
+symbols	^^2/*"/ b	=>	bad	ok 0
+symbols	!=zzb$_1a&/[	=>	bad	ok 0
+symbols	||.%<=	=>	bad	ok 0
+symbols	 %<=)+e12	=>	bad	ok 0
+symbols	<a\r.3.	=>	bad	ok 0
+symbols	$_\r>= 	=>	bad	ok 1	$_
+symbols	*zz.5\\u0061,c.d\\u0061a*	=>	bad	ok 0
+symbols	/^	=>	bad	ok 0
+symbols	1//;!=),<]$_	=>	bad	ok 0
+symbols	\\//\n\\"s"zz]	=>	bad	ok 0
+symbols	x yx y/*!//*	=>	bad	ok 2	yx	x
+symbols	==;^,	=>	bad	ok 0
+symbols	,\r<=>==+	=>	bad	ok 0
+symbols	1e2*/*|/*	=>	bad	ok 0
+symbols	\n=^^)	=>	bad	ok 0
+symbols	c.da	=>	good	ok 1	c.da
+symbols	||1^<=+(%1e2!=	=>	bad	ok 0
+symbols	$_\n"+	=>	bad	ok 0
+symbols	(!="*\\u0061(1	=>	bad	ok 0
+symbols	+1e2*$_c.d	=>	good	ok 1	$_c.d
+symbols	a*//*+%b/*>	=>	bad	ok 1	a
+symbols	!= =^^e1>+	=>	bad	ok 0
+symbols	%	=>	bad	ok 0
+symbols	10[\\u0061a	=>	bad	ok 1	aa
+symbols	|*.|\r)	=>	bad	ok 0
+symbols	a2.5	=>	good	ok 1	a2.5
+symbols	/*a	=>	bad	ok 0
+symbols	.5zz("s"2&&e1|	=>	bad	ok 1	zz
+symbols	)	=>	bad	ok 0
+symbols	10=	=>	bad	ok 0
+symbols	["s"1")@<\\^==	=>	bad	ok 0
+symbols	b-"c.db,\\\r	=>	bad	ok 1	b
+symbols	&|;\n$_zze1	=>	bad	ok 0
+symbols	zza.5)1	=>	bad	ok 1	zza.5
+symbols	+	=>	bad	ok 0
+symbols	a1e2<=	=>	bad	ok 1	a1e2
+symbols	^^zz"s"//x y	=>	bad	ok 0
+symbols	""a*/zz^^a.5	=>	bad	ok 1	a
+symbols	==\n1e2	=>	bad	ok 0
+symbols	>^1e2!=/*3.+%	=>	bad	ok 0
+symbols	c.d]1 $_&)@e1	=>	bad	ok 1	c.d
+symbols	<=[	=>	bad	ok 0
+symbols	e13.2	=>	good	ok 1	e13.2
+symbols	"(.(,.b	=>	bad	ok 0
+symbols	zz	=>	good	ok 1	zz
+symbols	=	=>	bad	ok 0
+symbols	+3.)+.5\u00e9*/)*/	=>	bad	ok 0
+symbols	*/*^^"	=>	bad	ok 0
+symbols	3.	=>	good	ok 0
+symbols	^^aa	=>	bad	ok 0
+symbols	(==2<(!1e2)1	=>	bad	ok 0
+symbols	 	=>	bad	ok 0
+symbols	10e1	=>	good	ok 0
+symbols	c.d\r[<ba&&\\2)	=>	bad	ok 1	c.d
+symbols	.)//^	=>	bad	ok 0
+symbols	."a */! 	=>	bad	ok 0
+symbols	x y	=>	bad	ok 2	x	y
+symbols	+2))\\u0061<=\r2.5>^	=>	bad	ok 0
+symbols	>+	=>	bad	ok 0
+symbols	>1e210	=>	bad	ok 0
+symbols	10<\\u0061\\||!>=-	=>	bad	ok 1	a
+symbols	%/*|)1e2<="x y.||	=>	bad	ok 0
+symbols	|$_*/2<=&c.d2.5	=>	bad	ok 0
+symbols	)3..10aa"\r>-	=>	bad	ok 0
+symbols	,;b1e2"s"	=>	bad	ok 0
+symbols	@ 	=>	bad	ok 0
+symbols	&a;b)+	=>	bad	ok 0
+symbols	)^^x y@	=>	bad	ok 0
+symbols	3.>=+\r!=/(.<!=	=>	bad	ok 0
+symbols	*//&a>(<zz	=>	bad	ok 0
+symbols	%||*b$_!=[	=>	bad	ok 0
+symbols	//1<("-<=*	=>	bad	ok 0
+symbols	*"s">=b\r]	=>	bad	ok 0
+symbols	^^||;	=>	bad	ok 0
+symbols	!=]>@^^.5a\\,	=>	bad	ok 0
+symbols	b-*/ ][zz+(	=>	bad	ok 1	b
+symbols	]*1e2	=>	bad	ok 0
+symbols	|1b-(/	=>	bad	ok 0
+symbols	&&@>=&a	=>	bad	ok 0
+symbols	zz)	=>	bad	ok 1	zz
+symbols	^c.d^."2| 	=>	bad	ok 0
+symbols	*/2.5\n.5c.d1;	=>	bad	ok 0
+symbols	^1c.d>=	=>	bad	ok 0
+symbols	(\\	=>	bad	ok 0
+symbols	(1||>[zz%@	=>	bad	ok 0
+symbols	b1	=>	good	ok 1	b1
+symbols	(\nx y	=>	bad	ok 2	x	y
+symbols	\n/*10a[x y	=>	bad	ok 0
+symbols	!1e2^^1e2*1e2^a	=>	good	ok 1	a
+symbols	a*/(!(2zz	=>	bad	ok 1	a
+symbols	">=(-.%@%	=>	bad	ok 0
+symbols	\u00e9e1"c.d"s"/e11e2]	=>	bad	ok 1	\u00e9e1
+symbols	/*	=>	bad	ok 0
+symbols	[<=x y)>=zz<\\	=>	bad	ok 0
+symbols	x y==\\u0061\\u0061!=!zz*	=>	bad	ok 2	x	y
+symbols	//	=>	bad	ok 0
+symbols	10^^$_	=>	good	ok 1	$_
+symbols	+++1"s"1	=>	bad	ok 0
+symbols	<=+&&^^<=	=>	bad	ok 0
+symbols	zz1 //)	=>	bad	ok 1	zz1
+symbols	//\u00e9zz	=>	bad	ok 0
+symbols	]*	=>	bad	ok 0
+symbols	 a/$_e1\n|<=	=>	bad	ok 2	a	$_e1
+symbols	\\u0061	=>	good	ok 1	a
+symbols	[%\\u0061;zz	=>	bad	ok 0
+symbols	.5"\\(2&&[/*	=>	bad	ok 0
+symbols	a */*^\u00e9!=zz	=>	bad	ok 1	a
+symbols	,(=====\\	=>	bad	ok 0
+symbols	=2	=>	bad	ok 0
+symbols	/3.!=c.d>= *>=	=>	bad	ok 0
+symbols	 *	=>	bad	ok 0
+symbols	;	=>	bad	ok 0
+symbols	>=&&<=>*/,>=^&2	=>	bad	ok 0
+symbols	"s"*/*[zz\\2	=>	bad	ok 0
+symbols	/*+;*%1>	=>	bad	ok 0
+symbols	e1||<(1012.5zz	=>	bad	ok 1	e1
+symbols	"s"\\u0061	=>	bad	ok 1	a
+symbols	*[/*^[	=>	bad	ok 0
+symbols	\r&&11e2	=>	bad	ok 0
+symbols	;x y;!=**/	=>	bad	ok 0
+symbols	\u00e9	=>	good	ok 1	\u00e9
+symbols	!,*/)$_zz-+&&	=>	bad	ok 0
+symbols	)2.5*(>a=+	=>	bad	ok 0
+symbols	\r\u00e92.5/*&@zz\r!=1	=>	bad	ok 1	\u00e92.5
+symbols	;	=>	bad	ok 0
+symbols	&1\n1%[!*,&	=>	bad	ok 0
+symbols	(a.	=>	bad	ok 1	a.
+symbols	</* .5|=!=	=>	bad	ok 0
+symbols	zz&b^-)>=	=>	bad	ok 0
+symbols	\r^2a2!1=	=>	bad	ok 0
+symbols	 ab	=>	good	ok 1	ab
+symbols	c.d%a(	=>	bad	ok 2	a	c.d
+symbols	zz;/*2$_	=>	good	ok 1	zz
+symbols	&	=>	bad	ok 0
+symbols	e1+a	=>	good	ok 2	a	e1
+symbols	\r)	=>	bad	ok 0
+symbols	^^.]\\u0061&"s"(zz	=>	bad	ok 0
+symbols	2.5	=>	good	ok 0
+symbols	2.5;2|3.|/e1@3.	=>	good	ok 0
+symbols	/1e2!=^^1*/.3.	=>	bad	ok 0
+symbols	==3.=&&1e2(	=>	bad	ok 0
+symbols	(<&&2a(+<"s"	=>	bad	ok 0
+symbols	\\&&>\r	=>	bad	ok 0
+symbols	c.d/+ 	=>	bad	ok 1	c.d
+symbols	!e1c.d	=>	good	ok 1	e1c.d
+symbols	+2	=>	good	ok 0
+symbols	2.5>.(b	=>	bad	ok 0
+symbols	\rzz3.+|&&>!=||	=>	bad	ok 1	zz3.
+symbols	//b*/1	=>	bad	ok 0
+symbols	2.5!=+/*/10x y /*e1	=>	bad	ok 0
+symbols	.*	=>	bad	ok 0
+symbols	\\/*	=>	bad	ok 0
+symbols	;a/*+;+^==	=>	bad	ok 0
+symbols	/*==/	=>	bad	ok 0
+symbols	"s"@-^>)3.%(	=>	bad	ok 0
+symbols	[@<=*/.!1e210a<	=>	bad	ok 0
+symbols	c.d+*".5/	=>	bad	ok 1	c.d
+symbols	==(\r|.	=>	bad	ok 0
+symbols	.]^^&&>=\u00e9\\u0061;1e2	=>	bad	ok 0
+symbols	c.d 3..5	=>	bad	ok 1	c.d
+symbols	10/!=\\u0061<="%"s">	=>	bad	ok 0
+symbols	) zz@$_< ) 	=>	bad	ok 0
+symbols	|>\na*("^3.-	=>	bad	ok 0
+symbols	/*1a)=c.d	=>	bad	ok 0
+symbols	;>&3.||	=>	bad	ok 0
+symbols	-*e1\n*/	=>	bad	ok 0
+symbols	($_@b	=>	bad	ok 0
+symbols	*",[\\u0061e1	=>	bad	ok 0
+symbols	||/*.e1	=>	bad	ok 0
+symbols	1)23./	=>	bad	ok 0
+symbols	10.a2.51,\u00e9.5	=>	bad	ok 1	a2.51
+symbols	+//^^	=>	bad	ok 0
+symbols	|*/.5%^^/*	=>	bad	ok 0
+symbols	// 	=>	bad	ok 0
+symbols	\n*	=>	bad	ok 0
+symbols	^^%"1*-1e2)*>=	=>	bad	ok 0
+symbols	//(zz@b"	=>	bad	ok 0
+symbols	 1!=@@	=>	bad	ok 0
+symbols	+$_|10<="s"////+&&	=>	bad	ok 1	$_
+symbols	\\((!&& 	=>	bad	ok 0
+symbols	(zz\\u0061	=>	bad	ok 1	zza
+symbols	12.5"2;=	=>	bad	ok 0
+symbols	/"s",^||c.d*/&&*	=>	bad	ok 0
+symbols	c.d3./*^^/*	=>	bad	ok 1	c.d3.
+symbols	+\\u0061(\\a==&/=1e2	=>	bad	ok 1	a
+symbols	(	=>	bad	ok 0
+symbols	x y;^^//>=c.d//x y*==	=>	bad	ok 2	x	y
+symbols	.5^^==10\\=/	=>	bad	ok 0
+symbols	=2.5"s"><= <=10%	=>	bad	ok 0
+symbols	10")[	=>	bad	ok 0
+symbols	3.+>(	=>	bad	ok 0
+symbols	\u00e910+	=>	bad	ok 1	\u00e910
+symbols	&a$_/*"///|*/ 	=>	bad	ok 0
+symbols	.5]^1 [[-	=>	bad	ok 0
+symbols	;)2.52//	=>	bad	ok 0
+symbols	bzz1e2)+<=(+|	=>	bad	ok 1	bzz1e2
+symbols	1.<=x y &&a	=>	bad	ok 2	x	y
+symbols	==zz=.5\\u0061-(<	=>	bad	ok 0
+symbols	. %==||-//c.da<=	=>	bad	ok 0
+symbols	*|!	=>	bad	ok 0
+symbols	/>=/*\\u0061ab	=>	bad	ok 0
+symbols	 102.5	=>	good	ok 0
+symbols	c.d>=	=>	bad	ok 1	c.d
+symbols	3.,@e1,)//	=>	bad	ok 0
+symbols	^^.[	=>	bad	ok 0
+symbols	,/*\\a> %;	=>	bad	ok 0
+symbols	,"s"	=>	bad	ok 0
+symbols	b	=>	good	ok 1	b
+symbols	;1.5!//(<-%&&	=>	bad	ok 0
+symbols	((	=>	bad	ok 0
+symbols	@\\u0061\\-1^^[	=>	bad	ok 0
+symbols	>=//+\ra/*-	=>	bad	ok 0
+symbols	3.&2||>=&	=>	bad	ok 0
+symbols	 <=1e2	=>	bad	ok 0
+symbols	^=1=>1&&\\/>=	=>	bad	ok 0
+symbols	 /*1]/	=>	bad	ok 0
+symbols	","\u00e9\\zz+%	=>	bad	ok 1	\u00e9
+symbols	&&-	=>	bad	ok 0
+symbols	c.d2.5 =+	=>	bad	ok 1	c.d2.5
+symbols	*  -10/*x y	=>	bad	ok 0
+symbols	&& e1\\u00612*	=>	bad	ok 0
+symbols	10<=*1	=>	bad	ok 0
+symbols	a	=>	good	ok 1	a
+symbols	\u00e9(2.5)\r2.5	=>	bad	ok 1	\u00e9
+symbols	[	=>	bad	ok 0
+symbols	/-!=	=>	bad	ok 0
+symbols	zz,[^a2+(	=>	bad	ok 1	zz
+symbols	x y"s"	=>	bad	ok 2	x	y
+symbols	](x y!==(@"	=>	bad	ok 0
+symbols	$_2.5$_\\^^	=>	bad	ok 0
+symbols	^x y==c.d|	=>	bad	ok 0
+symbols	^^.*%	=>	bad	ok 0
+symbols	>=2.5	=>	bad	ok 0
+symbols	%,<=<!=	=>	bad	ok 0
+symbols	 e1x y	=>	bad	ok 2	e1x	y
+symbols	)b	=>	bad	ok 0
+symbols	!=!a	=>	bad	ok 0
+symbols	3.	=>	good	ok 0
+symbols	!)/*^)|@	=>	bad	ok 0
+symbols	-,/(	=>	bad	ok 0
+symbols	2.5b	=>	bad	ok 1	b
+symbols	\\"-.	=>	bad	ok 0
+symbols	;=*/-"s"(e11	=>	bad	ok 0
+symbols	"s"(*]*2.5	=>	bad	ok 0
+symbols	zz1]	=>	bad	ok 1	zz1
+symbols	(\n-=>ae1b/,	=>	bad	ok 0
+symbols	[1e2"s"@(%"s"	=>	bad	ok 0
+symbols	$_	=>	good	ok 1	$_
+symbols	(!=+&b.	=>	bad	ok 0
+symbols	/*	=>	bad	ok 0
+symbols	$_;	=>	good	ok 1	$_
+symbols	\n 2.5/*)&+.)	=>	bad	ok 0
+symbols	==^@	=>	bad	ok 0
+symbols	/*|	=>	bad	ok 0
+symbols	-($_|<	=>	bad	ok 0
+symbols	zza|<)"+c.d\\u0061	=>	bad	ok 0
+symbols	12.5[*>=/*"!<=3.	=>	bad	ok 0
+symbols	)x y>=$_!=/	=>	bad	ok 0
+symbols	%/*	=>	bad	ok 0
+symbols	||==>=^^zz<=zz	=>	bad	ok 0
+symbols	/*a|^^e1	=>	bad	ok 0
+symbols	)	=>	bad	ok 0
+symbols	2\n<)|| 1+<=	=>	bad	ok 0
+symbols	|\\u0061/a%||@\r	=>	bad	ok 0
+symbols	\u00e9!<)	=>	bad	ok 1	\u00e9
+symbols	x y>=1e2a||.\n+*\\u0061	=>	bad	ok 2	x	y
+symbols	1c.d^^\u00e9\r\u00e92.5(*	=>	bad	ok 1	c.d
+symbols	=;	=>	bad	ok 0
+symbols	\\$_+||	=>	bad	ok 0
+symbols	(	=>	bad	ok 0
+symbols	*e1a"s"\n==(>+	=>	bad	ok 0
+symbols	e1*%/*/*c.d1	=>	bad	ok 1	e1
+symbols	 @	=>	bad	ok 0
+symbols	"s"!=	=>	bad	ok 0
+symbols	)(*-c.d,	=>	bad	ok 0
+symbols	a^^^\r(*1*	=>	bad	ok 1	a
+symbols	\r"s"3.1	=>	bad	ok 0
+symbols	<!a==.5c.d.	=>	bad	ok 0
+symbols	@]\\u00611e2	=>	bad	ok 0
+symbols	3.!=["%<-\r\ra	=>	bad	ok 0
+symbols	2.5)//b=\u00e9||.51e2	=>	bad	ok 0
+symbols	c.d.5c.d "	=>	bad	ok 0
+symbols	e1\\/*"s"\n 2.5;(	=>	bad	ok 0
+symbols	- !=	=>	bad	ok 0
+symbols	=*e1\r\u00e9c.d]	=>	bad	ok 0
+symbols	[+[101[%!.5^^	=>	bad	ok 0
+symbols	) 	=>	bad	ok 0
+symbols	/&&//(&	=>	bad	ok 0
+symbols	=)	=>	bad	ok 0
+symbols	.^&&	=>	bad	ok 0
+symbols	||b\\||\n3. @ &	=>	bad	ok 0
+symbols	/*	=>	bad	ok 0
+symbols	"s"[.<=+"s"/*	=>	bad	ok 0
+symbols	b&&>&&	=>	bad	ok 1	b
+symbols	-|&/=$_<|(	=>	bad	ok 0
+symbols	c.d!=3.e1	=>	good	ok 1	c.d
+symbols	*\n	=>	bad	ok 0
+symbols	]+10b|, 2.5*||	=>	bad	ok 0
+symbols	\n1e2zz(&\raa/\\u0061	=>	bad	ok 1	zz
+symbols	>c.d==e1!++,*>	=>	bad	ok 0
+symbols	*-^^	=>	bad	ok 0
+symbols	)e1*\r\r$_\\2	=>	bad	ok 0
+symbols	$_^^2.5/*=	=>	bad	ok 1	$_
+symbols	<\\u006110="s""s"^%*/	=>	bad	ok 0
+symbols	e1(x y\r	=>	bad	ok 3	x	e1	y
+symbols	2.5|	=>	bad	ok 0
+symbols	<=||e1!<=	=>	bad	ok 0
+symbols	zz)-\rzz\\	=>	bad	ok 1	zz
+symbols	||<==!(\\u00612.5*||	=>	bad	ok 0
+symbols	<=[2.5/<=*"s"	=>	bad	ok 0
+symbols	||,>\\	=>	bad	ok 0
+symbols	^*|)-&&/*2	=>	bad	ok 0
+symbols	23.||&&.;>c.d@	=>	bad	ok 0
+symbols	|>2%);c.d1c.d	=>	bad	ok 0
+symbols	/*<>=**	=>	bad	ok 0
+symbols	1e2	=>	good	ok 0
+symbols	2!^^*	=>	bad	ok 0
+symbols	c.d<=2()+	=>	bad	ok 1	c.d
+symbols	(= 1"@\\x y	=>	bad	ok 0
+symbols	2.5//\\u0061e1a|b &&	=>	bad	ok 0
+symbols	^^&&==.5*+\n+<=	=>	bad	ok 0
+symbols	$_a	=>	good	ok 1	$_a
+symbols	1e22.5	=>	bad	ok 0
+symbols	21	=>	good	ok 0
+symbols	.5(x yzz/*1+	=>	bad	ok 2	yzz	x
+symbols	e1*/1e2 /+	=>	bad	ok 1	e1
+symbols	<	=>	bad	ok 0
+symbols	^^+>=*@&)	=>	bad	ok 0
+symbols	]$_a	=>	bad	ok 0
+symbols	(\\x y&@+e1&&	=>	bad	ok 0
+symbols	x y	=>	bad	ok 2	x	y
+symbols	*1	=>	bad	ok 0
+symbols	e1$_1	=>	good	ok 1	e1$_1
+symbols	)=!2 3.	=>	bad	ok 0
+symbols	\\u00611e2>>1e2$_	=>	bad	ok 1	a1e2
+symbols	ax y	=>	bad	ok 2	ax	y
+symbols	1e2	=>	good	ok 0
+symbols	]	=>	bad	ok 0
+symbols	x y"	=>	bad	ok 2	x	y
+symbols	*^11e2	=>	bad	ok 0
+symbols	zz|2	=>	bad	ok 0
+symbols	1$_1e2==	=>	bad	ok 1	$_1e2
+symbols	]!&&+	=>	bad	ok 0
+symbols	;*1e2/*10e1*	=>	bad	ok 0
+symbols	|>=c.d$_/^^)11	=>	bad	ok 0
+symbols	>\r+(.5>=*/- 	=>	bad	ok 0
+symbols	3.	=>	good	ok 0
+symbols	\u00e9^^|\\!.e1>=*	=>	bad	ok 1	\u00e9
+symbols	&1	=>	bad	ok 0
+symbols	!=/c.d//	=>	bad	ok 0
+symbols	+\\u0061!@/||zz\u00e9+==	=>	bad	ok 1	a
+symbols	<=\u00e9);	=>	bad	ok 0
+symbols	.5**// ||c.d@2>=	=>	bad	ok 0
+symbols	a	=>	good	ok 1	a
+symbols	|e1*>=<=	=>	bad	ok 0
+symbols	;*/	=>	bad	ok 0
+symbols	//>=>"	=>	bad	ok 0
+symbols	".@	=>	bad	ok 0
+symbols	%2c.d=@	=>	bad	ok 0
+symbols	a(>"s"	=>	bad	ok 1	a
+symbols	||,(a/	=>	bad	ok 0
+symbols	>+/*&()==	=>	bad	ok 0
+symbols	+(2*&10x y/*	=>	bad	ok 0
+symbols	$_,+1<=!!	=>	bad	ok 1	$_
+symbols	.5^ )+/	=>	bad	ok 0
+symbols	.&1"	=>	bad	ok 0
+symbols	zz	=>	good	ok 1	zz
+symbols	$_||)&&	=>	bad	ok 1	$_
+symbols	\r3.\r^10\r3.+1^^	=>	bad	ok 0
+symbols	+\\u0061^<=	=>	bad	ok 1	a
+symbols	\\a\n\n==^^	=>	bad	ok 0
+symbols	 1a	=>	bad	ok 1	a
+symbols	2.510>=(->=[^1e2	=>	bad	ok 0
+symbols	==	=>	bad	ok 0
+symbols	!!)&zz>.5	=>	bad	ok 0
+symbols	(	=>	bad	ok 0
+symbols	>=&&)*.5<1||>=+	=>	bad	ok 0
+symbols	x y=12	=>	bad	ok 2	x	y
+symbols	!=+< .//	=>	bad	ok 0
+symbols	;	=>	bad	ok 0
+symbols	3.)=	=>	bad	ok 0
+symbols	;" ,a!=<b	=>	bad	ok 0
+symbols	,||/*/*\nb"s"10&&	=>	bad	ok 0
+symbols	>=*/(a1e2110\\u0061!=(	=>	bad	ok 0
+symbols	*/>=c.d.5	=>	bad	ok 0
+symbols	a!3.+(<"s"-.	=>	bad	ok 1	a
+symbols	\u00e9\r\n2.5 \\u0061 $_ab	=>	bad	ok 1	\u00e9
+symbols	*c.dzz& =   	=>	bad	ok 0
+symbols	$_/"s"<=	=>	bad	ok 1	$_
+symbols	ax y||2* .5	=>	bad	ok 2	ax	y
+symbols	] =	=>	bad	ok 0
+symbols	2*@\\u0061^^==	=>	bad	ok 0
+symbols	b *12.5*\\u0061;^	=>	good	ok 2	b	a
+symbols	\ra	=>	good	ok 1	a
+symbols	$_*&\\&&;	=>	bad	ok 1	$_
+symbols	||==)	=>	bad	ok 0
+symbols	//-&&=;1|	=>	bad	ok 0
+symbols	&||(|||!=*	=>	bad	ok 0
+symbols	-&)10/zz	=>	bad	ok 0
+symbols	/*^1e2\nx yb1e2^x y	=>	bad	ok 0
+symbols	3.x yzz"zz/2	=>	bad	ok 1	x
+symbols	=]@	=>	bad	ok 0
+symbols	+]\\ )!=//\u00e9<,	=>	bad	ok 0
+symbols	e1(	=>	bad	ok 1	e1
+symbols	1	=>	good	ok 0
+symbols	.+.5	=>	bad	ok 0
+symbols	),]^^*/10	=>	bad	ok 0
+symbols	///*,"s"//%	=>	bad	ok 0
+symbols	]1e2>=/*\rzz	=>	bad	ok 0
+symbols	zz 2.5	=>	bad	ok 1	zz
+symbols	101e2*	=>	bad	ok 0
+symbols	.[|,3.\\u00611\u00e9[a	=>	bad	ok 0
+symbols	//"&\\[	=>	bad	ok 0
+symbols	10(a(.5"	=>	bad	ok 1	a
+symbols	==|//>=[/	=>	bad	ok 0
+symbols	]	=>	bad	ok 0
+symbols	=1\\u0061	=>	bad	ok 0
+symbols	(1]	=>	bad	ok 0
+symbols	>=*c.d+== &+	=>	bad	ok 0
+symbols	a)%	=>	bad	ok 1	a
+symbols	10|*]	=>	bad	ok 0
+symbols	.	=>	bad	ok 0
+symbols	>=3. a||,	=>	bad	ok 0
+symbols	$_.)\\u00611//==	=>	bad	ok 1	$_.
+symbols	!=3. )	=>	bad	ok 0
+symbols	\r//$_]"s"/e1	=>	bad	ok 0
+symbols	1c.d!=a&&<=$_*(!=	=>	bad	ok 1	c.d
+symbols	&2.5c.d	=>	bad	ok 0
+symbols	zz// 	=>	bad	ok 1	zz
+symbols	<=b==)1! >c.d	=>	bad	ok 0
+symbols	/*2"s"&>=;==//	=>	bad	ok 0
+symbols	>(*/@(& 	=>	bad	ok 0
+symbols	 1e12.5a;]1e2	=>	bad	ok 0
+symbols	]"s"2**3. [	=>	bad	ok 0
+symbols	1e2 a)^&&3.	=>	bad	ok 1	a
+symbols	>=b	=>	bad	ok 0
+symbols	\n>	=>	bad	ok 0
+symbols	<=%1<=\u00e9(10-a<=	=>	bad	ok 0
+symbols	zz;/*\nc.d^\n |	=>	good	ok 1	zz
+symbols	\n>1/*>=	=>	bad	ok 0
+symbols	e1||a1+/*^^	=>	bad	ok 2	a1	e1
+symbols	!=%1"s"	=>	bad	ok 0
+symbols	>.5\u00e91e2/a"s"[<=1	=>	bad	ok 0
+symbols	\r]/*+10>/*(e1	=>	bad	ok 0
+symbols	\n\\&&>[\\	=>	bad	ok 0
+symbols	3.+/-&&*<=\\[$_	=>	bad	ok 0
+symbols	|^^	=>	bad	ok 0
+symbols	+&"s"*/b	=>	bad	ok 0
+symbols	<&a2.5==%[*/&&	=>	bad	ok 0
+symbols	<[)>=+;	=>	bad	ok 0
+symbols	^b\u00e9b\\u0061+	=>	bad	ok 0
+symbols	"== 	=>	bad	ok 0
+symbols	"s"/+()	=>	bad	ok 0
+symbols	)+,	=>	bad	ok 0
+symbols	;;@[;1)2=	=>	bad	ok 0
+symbols	\\"	=>	bad	ok 0
+symbols	$_<a	=>	good	ok 2	a	$_
+symbols	>=||.])1e21azz	=>	bad	ok 0
+symbols	1 ]	=>	bad	ok 0
+symbols	1^^	=>	bad	ok 0
+symbols	\n.<=\\u0061	=>	bad	ok 0
+symbols	=	=>	bad	ok 0
+symbols	,\u00e9)%(.5[	=>	bad	ok 0
+symbols	,.^c.d*]+=	=>	bad	ok 0
+symbols	10	=>	good	ok 0
+symbols	&&)13.a1.	=>	bad	ok 0
+symbols	\n	=>	bad	ok 0
+symbols	"^+>=	=>	bad	ok 0
+symbols	1\\u00611&&=\rzz	=>	bad	ok 1	a1
+symbols	zzc.dx y="^^^(<=%	=>	bad	ok 2	zzc.dx	y
+symbols	\u00e9.5e1/*=||$_,a&&	=>	bad	ok 1	\u00e9.5e1
+symbols	!.5	=>	good	ok 0
+symbols	| +a<=+b"<	=>	bad	ok 0
+symbols	=^^2.5	=>	bad	ok 0
+symbols	!3.c.d!)1e2;\r@@	=>	bad	ok 1	c.d
+symbols	\\u00611e2	=>	good	ok 1	a1e2
+symbols	b$_\rx ya\r==	=>	bad	ok 2	x	b$_
+symbols	>=&=!+>=\\u0061\rzz"	=>	bad	ok 0
+symbols	%<=<1e21e2	=>	bad	ok 0
+symbols	e1$_\\\\u0061)(\\(1	=>	bad	ok 0
+symbols	*/-"-;[.51^^@	=>	bad	ok 0
+symbols	1	=>	good	ok 0
+symbols	13.b\\=+//	=>	bad	ok 1	b
+symbols	//*/	=>	bad	ok 0
+symbols	/*a"s"2.5"c.dzza==^	=>	bad	ok 0
+symbols	%==[(^^\\u0061^	=>	bad	ok 0
+symbols	!^^^^\n;	=>	bad	ok 0
+symbols	<(c.d+!=*\r	=>	bad	ok 0
+symbols	,3.%e1&	=>	bad	ok 0
+symbols	>]&&\\u0061.\\	=>	bad	ok 0
+symbols	(\u00e9/*"2.5+2,,	=>	bad	ok 1	\u00e9
+symbols	1\\u0061 \u00e9\\b-/*	=>	bad	ok 1	a
+symbols	a*2!=	=>	bad	ok 1	a
+symbols	2<=a2.5	=>	good	ok 1	a2.5
+symbols	e1(<||+	=>	bad	ok 1	e1
+symbols	1e2!=!@*"s",,	=>	bad	ok 0
+symbols	////"s"+zzzz&&"s"[-	=>	bad	ok 0
+symbols	/*//	=>	bad	ok 0
+symbols	%e1/	=>	bad	ok 0
+symbols	^^^	=>	bad	ok 0
+symbols	x y3.10c.d>=<"s"	=>	bad	ok 2	x	y3.10c.d
+symbols	\\u0061^(/**<=2	=>	bad	ok 1	a
+symbols	="\rax y	=>	bad	ok 0
+symbols	.5"%@\u00e9.5x y	=>	bad	ok 0
+symbols	^^,x y10.5()*/	=>	bad	ok 0
+symbols	%;a>=//!=<=	=>	bad	ok 0
+symbols	\\u00612.53.	=>	good	ok 1	a2.53.
+symbols	%(a	=>	bad	ok 0
+symbols	\\e11a+3.\u00e93.2.5	=>	bad	ok 0
+symbols	/*.5 2.5\r	=>	bad	ok 0
+symbols	* zz	=>	bad	ok 0
+symbols	+	=>	bad	ok 0
+symbols	;] 	=>	bad	ok 0
+symbols	<=1e2	=>	bad	ok 0
+symbols	\\u0061e1	=>	good	ok 1	ae1
+symbols	^^>===\r1	=>	bad	ok 0
+symbols	\\ @	=>	bad	ok 0
+symbols	<b&&"@	=>	bad	ok 0
+symbols	=%x y!^c.d%b	=>	bad	ok 0
+symbols	&/1*1e2//&<="s"	=>	bad	ok 0
+symbols	 ( ae1\\u0061<=\n	=>	bad	ok 1	ae1a
+symbols	^^	=>	bad	ok 0
+symbols	c.d*/<=!\\u0061e1	=>	bad	ok 1	c.d
+symbols	&&[[1e2[	=>	bad	ok 0
+symbols	/)..*(\\1e2 $_	=>	bad	ok 0
+symbols	) 	=>	bad	ok 0
+symbols	c.d!()(c.d3.=]	=>	bad	ok 1	c.d
+symbols	a	=>	good	ok 1	a
+symbols	>10 \\\u00e9(e1/*.!	=>	bad	ok 0
+symbols	a+	=>	bad	ok 1	a
+symbols	\r1e210\n	=>	good	ok 0
+symbols	//>=^^3.x y 	=>	bad	ok 0
+symbols	.5$_^^	=>	bad	ok 1	$_
+symbols	&	=>	bad	ok 0
+symbols	$_ ]/e1	=>	bad	ok 1	$_
+symbols	x y\\e1=)||1e23.	=>	bad	ok 2	x	y
+symbols	c.d	=>	good	ok 1	c.d
+symbols	10&&$_-\r>=[!<||	=>	bad	ok 1	$_
+symbols	..**	=>	bad	ok 0
+symbols	1*/<;102.5	=>	bad	ok 0
+symbols	-**/(zza	=>	bad	ok 0
+symbols	**x yc.d\\22.5a	=>	bad	ok 0
+symbols	+*/ba,	=>	bad	ok 0
+symbols	||	=>	bad	ok 0
+symbols	 !	=>	bad	ok 0
+symbols	<]2.5&	=>	bad	ok 0
+symbols	*/<<)	=>	bad	ok 0
+symbols	c.d*/*/<=\\$_b	=>	bad	ok 1	c.d
+symbols	>=//(	=>	bad	ok 0
+symbols	(10"s")(	=>	bad	ok 0
+symbols	<=* ."s"2.5[\u00e9!&	=>	bad	ok 0
+symbols	%=zz&&/1<=+	=>	bad	ok 0
+symbols	^([2.5^^x y||	=>	bad	ok 0
+symbols	(a//.5==	=>	bad	ok 1	a
+symbols	^)>= ^^	=>	bad	ok 0
+symbols	c.d>||(-	=>	bad	ok 1	c.d
+symbols	/*	=>	bad	ok 0
+symbols	[ 	=>	bad	ok 0
+symbols	||"s"1e1\r-\\>b	=>	bad	ok 0
+symbols	["s"[(	=>	bad	ok 0
+symbols	\n||	=>	bad	ok 0
+symbols	*\u00e9x y	=>	bad	ok 0
+symbols	1e2+a	=>	good	ok 1	a
+symbols	e1	=>	good	ok 1	e1
+symbols	>.*@||1e2\n	=>	bad	ok 0
+symbols	1e2*/.^^1]1&&a	=>	bad	ok 0
+symbols	(^]\r2.5^^(	=>	bad	ok 0
+symbols	=3.+zz\n	=>	bad	ok 0
+symbols	1010%$_	=>	good	ok 1	$_
+symbols	.5]ab($_!=	=>	bad	ok 0
+symbols	+!=!=	=>	bad	ok 0
+symbols	="s").51e2	=>	bad	ok 0
+symbols	-)	=>	bad	ok 0
+symbols	zz	=>	good	ok 1	zz
+symbols	!,	=>	bad	ok 0
+symbols	@	=>	bad	ok 0
+symbols	a(>=)|	=>	bad	ok 1	a
+symbols	|1e2(\u00e9	=>	bad	ok 0
+symbols	.!=.5\u00e9+<	=>	bad	ok 0
+symbols	.(&&*(-,	=>	bad	ok 0
+symbols	a||==|c.d<|^	=>	bad	ok 1	a
+symbols	c.de1\n3.==[1	=>	bad	ok 1	c.de1
+symbols	zz\r+	=>	bad	ok 1	zz
+symbols	)//\\>>>=!||zz	=>	bad	ok 0
+symbols	10^^a1a$_2.5[zz	=>	bad	ok 2	zz	a1a$_2.5
+symbols	==&&(%)1(a.	=>	bad	ok 0
+symbols	"@a	=>	bad	ok 0
+symbols	b	=>	good	ok 1	b
+symbols	|3.&*/+	=>	bad	ok 0
+symbols	*!.5$_b	=>	bad	ok 0
+symbols	\r	=>	bad	ok 0
+symbols	zz(\\u0061\r11e2|	=>	bad	ok 2	zz	a
+symbols	)"=+	=>	bad	ok 0
+symbols	!=103.*/|/a(	=>	bad	ok 0
+symbols	[*(/*/*1	=>	bad	ok 0
+symbols	-&x y>)	=>	bad	ok 0
+symbols	==&^^>*/2.5=	=>	bad	ok 0
+symbols	("s"3.\r\\u0061*>	=>	bad	ok 0
+symbols	23..	=>	bad	ok 0
+symbols	10.5>)>= 	=>	bad	ok 0
+symbols	> <=!=""s"	=>	bad	ok 0
+symbols	\ra; \n^1	=>	good	ok 1	a
+symbols	../*\\u0061x yazz(^^)	=>	bad	ok 0
+symbols	1|=\rc.d	=>	bad	ok 0
+symbols	!=)[=	=>	bad	ok 0
+symbols	1e2a1!2*/c.d||<=;	=>	bad	ok 1	a1
+symbols	10(	=>	bad	ok 0
+symbols	2)\\u0061"	=>	bad	ok 0
+symbols	1*](-!= [x y\\	=>	bad	ok 0
+symbols	2.5.5) \u00e9&&>	=>	bad	ok 0
+symbols	+)	=>	bad	ok 0
+symbols	,%$_2||==/\u00e9$_//	=>	bad	ok 0
+symbols	==<=+2/*	=>	bad	ok 0
+symbols	"^$_x y;\\x y<	=>	bad	ok 0
+symbols	|*==|&+	=>	bad	ok 0
+symbols	zz*	=>	bad	ok 1	zz
+symbols	&&(10>%	=>	bad	ok 0
+symbols	/*+	=>	bad	ok 0
+symbols	3.\n+@	=>	bad	ok 0
+symbols	<//e1,"s"*\u00e910zz	=>	bad	ok 0
+symbols	&&//*x ye1!zz1e2]<	=>	bad	ok 0
+symbols	*//*//*$_x y1\ne1	=>	bad	ok 0
+symbols	.5//	=>	bad	ok 0
+symbols	^+%>= \n)>	=>	bad	ok 0
+symbols	*3.==(!	=>	bad	ok 0
+symbols	e1||13."s"zz==	=>	bad	ok 1	e1
+symbols	!=[c.d2=	=>	bad	ok 0
+symbols	\\(a	=>	bad	ok 0
+symbols	=-b10(	=>	bad	ok 0
+symbols	!2.5\r!\u00e9&^^zz\u00e9	=>	bad	ok 0
+symbols	$_+zz//3.!=>//>.5	=>	bad	ok 2	zz	$_
+symbols	e12.5.5zz1e2c.d\\u0061^*/	=>	bad	ok 1	e12.5.5zz1e2c.da
+symbols	\u00e9c.d==.2	=>	good	ok 1	\u00e9c.d
+symbols	*1(*/"s".<=1.5	=>	bad	ok 0
+symbols	(<|a10*zz"s"[	=>	bad	ok 0
+symbols	/*)"s"^!%	=>	bad	ok 0
+symbols	2c.d==(^	=>	bad	ok 1	c.d
+symbols	]@ e12.5	=>	bad	ok 0
+symbols	|	=>	bad	ok 0
+symbols	;,;<=	=>	bad	ok 0
+symbols	2.5101%a1$_==c.d	=>	good	ok 2	c.d	a1$_
+symbols	2	=>	good	ok 0
+symbols	x y&&)|3.b!.5 &	=>	bad	ok 2	x	y
+symbols	1&%	=>	bad	ok 0
+symbols	zz1>=*)\\u0061/	=>	bad	ok 1	zz1
+symbols	"s"	=>	good	ok 0
+symbols	c.d12.5	=>	good	ok 1	c.d12.5
+symbols	[aa+2<=	=>	bad	ok 1	aa
+symbols	"s"	=>	good	ok 0
+symbols	[	=>	bad	ok 0
+symbols	&a^>%/*/*<=	=>	bad	ok 0
+symbols	)(<()^%	=>	bad	ok 0
+symbols	x y	=>	bad	ok 2	x	y
+symbols	x y>=[(%!=,x y\u00e9(	=>	bad	ok 2	x	y
+symbols	^+[b.5a	=>	bad	ok 0
+symbols	*	=>	bad	ok 0
+symbols	(/b\u00e9	=>	bad	ok 0
+symbols	--*1&&]$_	=>	bad	ok 0
+symbols	a/	=>	bad	ok 1	a
+symbols	*/&&// .5$_*//>=%	=>	bad	ok 0
+symbols	a||"s"1%	=>	bad	ok 1	a
+symbols	,//*/+<=&	=>	bad	ok 0
+symbols	@*\\u0061.52.5%	=>	bad	ok 0
+symbols	\\u0061a\\u0061	=>	good	ok 1	aaa
+symbols	[*&&)2.5 @b>=	=>	bad	ok 0
+symbols	>=- a2//<=)|	=>	bad	ok 0
+symbols	;^^&&/*(x y	=>	bad	ok 0
+symbols	. ==(^zz	=>	bad	ok 0
+symbols	a$_	=>	good	ok 1	a$_
+symbols	"s"|+\u00e9^<= \\zz	=>	bad	ok 0
+symbols	^^a;|[.5&&1)"	=>	bad	ok 0
+symbols	1\u00e9\ra@-x y 	=>	bad	ok 1	\u00e9
+symbols	.5<"s"\r+2	=>	good	ok 0
+symbols	\\2.5^^"s""&*	=>	bad	ok 0
+symbols	\u00e9<<$_*23.	=>	bad	ok 1	\u00e9
+symbols	||-	=>	bad	ok 0
+symbols	 ||zzx y%@	=>	bad	ok 0
+symbols	//=\\u0061	=>	bad	ok 0
+symbols	)b	=>	bad	ok 0
+symbols	3.;1|\r	=>	good	ok 0
+symbols	/\r//^//bc.d	=>	bad	ok 0
+symbols	1.a<===1	=>	bad	ok 1	a
+symbols	@)^^/	=>	bad	ok 0
+symbols	(&"s"!-1<===\\	=>	bad	ok 0
+symbols	x y"s"	=>	bad	ok 2	x	y
+symbols	//*110	=>	bad	ok 0
+symbols	a<=//||;//	=>	bad	ok 1	a
+symbols	//	=>	bad	ok 0
+symbols	/||&"(	=>	bad	ok 0
+symbols	\u00e9&&>&2.5 (\n	=>	bad	ok 1	\u00e9
+symbols	)\\u0061..5||	=>	bad	ok 0
+symbols	-"(<	=>	bad	ok 0
+symbols	$_//&&\\u0061-!\u00e9	=>	bad	ok 1	$_
+symbols	1	=>	good	ok 0
+symbols	bzzzz\r/c.d	=>	good	ok 2	c.d	bzzzz
+symbols	/ <=)	=>	bad	ok 0
+symbols	/x y.5;1c.d<=$_2.5	=>	bad	ok 0
+symbols	^3.x y2.5&&1.=	=>	bad	ok 0
+symbols	1">\\=3.\u00e9/.5(	=>	bad	ok 0
+symbols	1e2+&	=>	bad	ok 0
+symbols	\n"-1*||=	=>	bad	ok 0
+symbols	"s"<=e1,2.5/*==	=>	bad	ok 1	e1
+symbols	&+/^^$_1/*a	=>	bad	ok 0
+symbols	|@)"s"x yaa*/	=>	bad	ok 0
+symbols	@3.*^^/a1e2	=>	bad	ok 0
+symbols	*!=2.5/*)	=>	bad	ok 0
+symbols	bx y[)	=>	bad	ok 2	bx	y
+symbols	+"s" 2e1	=>	bad	ok 0
+symbols	^x y\n	=>	bad	ok 0
+symbols	3.,2	=>	bad	ok 0
+symbols	;1e22.5\n)1a&&	=>	bad	ok 0
+symbols	b-<=\u00e92%\n(	=>	bad	ok 1	b
+symbols	1e2+2	=>	good	ok 0
+symbols	\r[<=(a!)==	=>	bad	ok 0
+symbols	&&	=>	bad	ok 0
+symbols	a<1e2a||	=>	bad	ok 1	a
+symbols	\\u0061(*10.5*,	=>	bad	ok 1	a
+symbols	==2<=$_||a@\\x y@	=>	bad	ok 0
+symbols	^^$_\\u0061>	=>	bad	ok 0
+symbols	=10	=>	bad	ok 0
+symbols	)*&&	=>	bad	ok 0
+symbols	*	=>	bad	ok 0
+symbols	 )!===>=a].5c.d	=>	bad	ok 0
+symbols	\r!||//	=>	bad	ok 0
+symbols	*zz2c.d1+	=>	bad	ok 0
+symbols	||@//^^^x y&//2.5\u00e9	=>	bad	ok 0
+symbols	[]\n1	=>	bad	ok 0
+symbols	| bx y2.5	=>	bad	ok 0
+symbols	 <$_>=%]	=>	bad	ok 0
+symbols	"\ra1"&&-))\\u0061	=>	bad	ok 0
+symbols	"!=-+$_<=)>.5"	=>	good	ok 0
+symbols	% "s"<\u00e9;//^&<=	=>	bad	ok 0
+symbols	/&^(\u00e9	=>	bad	ok 0
+symbols	b!=>@ ]	=>	bad	ok 1	b
+symbols	/aa\r	=>	bad	ok 0
+symbols	x y%	=>	bad	ok 2	x	y
+symbols	2.5[/+x y+/	=>	bad	ok 0
+symbols	 a*	=>	bad	ok 1	a
+symbols	+,)	=>	bad	ok 0
+symbols	2!=10<<-*\\u0061)	=>	bad	ok 0
+symbols	*^^ !	=>	bad	ok 0
+symbols	-^||(>@!=x y/	=>	bad	ok 0
+symbols	*+>=	=>	bad	ok 0
+symbols	[$_\u00e9\u00e9@&%<=@	=>	bad	ok 0
+symbols	/==+x y||!=	=>	bad	ok 0
+symbols	%*|b(x y@2.5\\	=>	bad	ok 0
+symbols	^;&)12.5\\*	=>	bad	ok 0
+symbols	*10&&/*zz1e2|\\u0061	=>	bad	ok 0
+symbols	-$_^^ (	=>	bad	ok 1	$_
+symbols	2$_e1>=	=>	bad	ok 1	$_e1
+symbols	>==1	=>	bad	ok 0
+symbols	$_	=>	good	ok 1	$_
+symbols	a// -	=>	bad	ok 1	a
+symbols	<=<=!=[/*%*	=>	bad	ok 0
+symbols	+	=>	bad	ok 0
+symbols	+	=>	bad	ok 0
+symbols	@2-!(++&	=>	bad	ok 0
+symbols	b>==(x y/\u00e9a\u00e9	=>	bad	ok 1	b
+symbols	e1^^a[&&^	=>	bad	ok 2	a	e1
+symbols	1 /*&&*^ +\r==	=>	bad	ok 0
+symbols	>[\r>=2.5\r(	=>	bad	ok 0
+symbols	!=	=>	bad	ok 0
+symbols	^^ ^]1	=>	bad	ok 0
+symbols	^!|2.51e2	=>	bad	ok 0
+symbols	2	=>	good	ok 0
+symbols	c.d!/&\\u0061)	=>	bad	ok 1	c.d
+symbols	;e1.5)x y	=>	bad	ok 0
+symbols	x y\r;)%,!=c.d||	=>	bad	ok 2	x	y
+symbols	+//>===>12.5	=>	bad	ok 0
+symbols	/*10a/	=>	bad	ok 0
+symbols	|=a.<$_==,b\\	=>	bad	ok 0
+symbols	\n"*/x y\r)-	=>	bad	ok 0
+symbols	||\n^\\=>=	=>	bad	ok 0
+symbols	zz/*\r\\u0061\n)+-//2.5	=>	bad	ok 1	zz
+symbols	3.//(*/b<$_a	=>	bad	ok 0
+symbols	\\>b\n+*/+2^^%	=>	bad	ok 0
+symbols	c.d	=>	good	ok 1	c.d
+symbols	\u00e9	=>	good	ok 1	\u00e9
+symbols	+*==\u00e9	=>	bad	ok 0
+symbols	|"s"@(3.3.*/[zz	=>	bad	ok 0
+symbols	2.5102bx yc.d\\u0061	=>	bad	ok 1	bx
+symbols	(	=>	bad	ok 0
+symbols	*c.dx y1)	=>	bad	ok 0
+symbols	/)!=)	=>	bad	ok 0
+symbols	\r/*%!=^^b==&&	=>	bad	ok 0
+symbols	 	=>	bad	ok 0
+symbols	*/e1$_\n1010	=>	bad	ok 0
+symbols	-ba.5/)ax y]	=>	bad	ok 1	ba.5
+symbols	==\r	=>	bad	ok 0
+symbols	.5=	=>	bad	ok 0
+symbols	)*/1"a=>"s"	=>	bad	ok 0
+symbols	\\-"s">""	=>	bad	ok 0
+symbols	"s"2.5zz/*|<^^||2.5	=>	bad	ok 0
+symbols	>=	=>	bad	ok 0
+symbols	c.d$_b\r".\r	=>	bad	ok 0
+symbols	 <=||2.5+-;%\\.5	=>	bad	ok 0
+symbols	\\	=>	bad	ok 0
+symbols	(//*.5&&(	=>	bad	ok 0
+symbols	//==||\r2.5\\ 21	=>	bad	ok 0
+symbols	=/2]	=>	bad	ok 0
+symbols	&&/-	=>	bad	ok 0
+symbols	e1&)>=	=>	bad	ok 0
+symbols	,>=*/c.dc.d	=>	bad	ok 0
+symbols	>=	=>	bad	ok 0
+symbols	zz^^*&&2	=>	bad	ok 1	zz
+symbols	<="s"a ^|\\@	=>	bad	ok 0
+symbols	!&	=>	bad	ok 0
+symbols	1e2/*!=*/)!!<	=>	bad	ok 0
+symbols	&&	=>	bad	ok 0
+symbols	!\\u0061\r@]>c.d	=>	bad	ok 1	a
+symbols	==\r!=/+ 	=>	bad	ok 0
+symbols	 <=$_[c.d]	=>	bad	ok 0
+symbols	;!=	=>	bad	ok 0
+symbols	&&*/zz1^	=>	bad	ok 0
+symbols	, =a( */@c.d	=>	bad	ok 0
+symbols	&&	=>	bad	ok 0
+symbols	!1"s"|zz&&c.d2"s"	=>	bad	ok 0
+symbols	@-(a/*^"^3.	=>	bad	ok 0
+symbols	\u00e9|\n	=>	bad	ok 0
+symbols	+2*	=>	bad	ok 0
+symbols	*(	=>	bad	ok 0
+symbols	/*c.d10[>\\+)*	=>	bad	ok 0
+symbols	x y/a3.	=>	bad	ok 2	x	y
+symbols	].a(b/*|10	=>	bad	ok 0
+symbols	2@<=\\u0061b-%\u00e9||	=>	bad	ok 0
+symbols	@	=>	bad	ok 0
+symbols	%>=^^>	=>	bad	ok 0
+symbols	 ^ 1)a]	=>	bad	ok 0
+symbols	2	=>	good	ok 0
+symbols	b)1	=>	bad	ok 1	b
+symbols	||\\u0061-x y;	=>	bad	ok 0
+symbols	,11e2c.d \r<=!2.5	=>	bad	ok 0
+symbols	10\\u0061*	=>	bad	ok 1	a
+symbols	2.5-&&)%c.d[.5	=>	bad	ok 0
+symbols	zz.5==@$_==1.+	=>	bad	ok 1	zz.5
+symbols	<e1&)\r$_@||.<	=>	bad	ok 0
+symbols	 \\u0061	=>	good	ok 1	a
+symbols	12.	=>	good	ok 0
+symbols	.5]^1/	=>	bad	ok 0
+symbols	+ 2e1b\\	=>	bad	ok 1	b
+symbols	(	=>	bad	ok 0
+symbols	;!a-	=>	bad	ok 0
+symbols	%("\n;\n&1	=>	bad	ok 0
+symbols	>=/*1!=*1e2	=>	bad	ok 0
+symbols	(1	=>	bad	ok 0
+symbols	zz@!=	=>	bad	ok 0
+symbols	==\n	=>	bad	ok 0
+symbols	+,+>=!!ab	=>	bad	ok 0
+symbols	@	=>	bad	ok 0
+symbols	||2.5$_@"s".c.d3.a	=>	bad	ok 0
+symbols	/$_@*"	=>	bad	ok 0
+symbols	 <	=>	bad	ok 0
+symbols	*a3.(]e1+10	=>	bad	ok 0
+symbols	||,)	=>	bad	ok 0
+symbols	\u00e9[;/*$_><=;-	=>	bad	ok 1	\u00e9
+symbols	||\\u0061<+2||	=>	bad	ok 0
+symbols	a +	=>	bad	ok 1	a
+symbols	c.d[ ,$_==	=>	bad	ok 1	c.d
+symbols	^^\r)<]	=>	bad	ok 0
+symbols	+\\u0061<.	=>	bad	ok 1	a
+symbols	^!=$_e1>= !=<=&//	=>	bad	ok 0
+symbols	&&,!.c.dx y;	=>	bad	ok 0
+symbols	*/zz*/c.d].<-10	=>	bad	ok 0
+symbols	< &+b	=>	bad	ok 0
+symbols	^^/*-b10%)	=>	bad	ok 0
+symbols	^a!=2!1\\	=>	bad	ok 0
+symbols	\u00e9\\\n*&.	=>	bad	ok 0
+symbols	\r"s"*zzx y>zz+2=	=>	bad	ok 2	zzx	y
+symbols	1e1|2.5*c.d"	=>	bad	ok 0
+symbols	!= (10\u00e9&&	=>	bad	ok 0
+symbols	^	=>	bad	ok 0
+symbols	(1e2 [&/@	=>	bad	ok 0
+symbols	) 	=>	bad	ok 0
+symbols	 $_.;	=>	good	ok 1	$_.
+symbols	^^a2.5 )\n	=>	bad	ok 0
+symbols	\n.5102.5 !=]=^^>=	=>	bad	ok 0
+symbols	"s"$_</(!=	=>	bad	ok 1	$_
+symbols	b!-	=>	bad	ok 1	b
+symbols	|>=|$_\n	=>	bad	ok 0
+symbols	;^^ 1e2	=>	bad	ok 0
+symbols	a]a2==1//>>=*/	=>	bad	ok 1	a
+symbols	;;b!=+$_bb/*	=>	bad	ok 0
+symbols	&&3.10>&&2	=>	bad	ok 0
+symbols	zz\\u0061.5	=>	good	ok 1	zza.5
+symbols	e13.	=>	good	ok 1	e13.
+symbols	=^;2&-@2	=>	bad	ok 0
+symbols	^^x y;*2.53.1&&	=>	bad	ok 0
+symbols	 ^=10/>  <	=>	bad	ok 0
+symbols	(1||e1x y	=>	bad	ok 2	e1x	y
+symbols	;1\\u0061	=>	bad	ok 0
+symbols	e110c.d[a10.c.d\r\\u0061	=>	bad	ok 3	a	a10.c.d	e110c.d
+symbols	1e2"10\u00e9((>>= 	=>	bad	ok 0
+symbols	^^=+\\a=	=>	bad	ok 0
+symbols	1 ..<=-ae1@x y	=>	bad	ok 0
+symbols	==)!-^^\n/*1||	=>	bad	ok 0
+symbols	**^!=&&*/>!=]	=>	bad	ok 0
+symbols	1!\u00e9\u00e9*	=>	bad	ok 0
+symbols	"s"//<*^"\\;	=>	bad	ok 0
+symbols	!^^1e2;<.51e2< 2	=>	bad	ok 0
+symbols	>a^>	=>	bad	ok 0
+symbols	+	=>	bad	ok 0
+symbols	\r//a+1^)!=@\u00e9	=>	bad	ok 0
+symbols	2.5.5<*.5!=+)==	=>	bad	ok 0
+symbols	)10\\u0061.5[))1	=>	bad	ok 0
+symbols	10&&<[x y^1	=>	bad	ok 0
+symbols	1==\\u0061==<\\u0061"s"x y+	=>	bad	ok 1	a
+symbols	//(& 	=>	bad	ok 0
+symbols	zz&/./*	=>	bad	ok 0
+symbols	a"+10	=>	bad	ok 0
+symbols	a|*/>>||||==!=	=>	bad	ok 0
+symbols	/*|,*[||"$_>\n	=>	bad	ok 0
+symbols	 x y\n*\\u0061<*/+	=>	bad	ok 2	x	y
+symbols	//zz@!1&&e1	=>	bad	ok 0
+symbols	a)1e2(]>=*/	=>	bad	ok 1	a
+symbols	e1b	=>	good	ok 1	e1b
+symbols	[x y//\r!=	=>	bad	ok 2	x	y
+symbols	.5<|	=>	bad	ok 0
+symbols	)1e2(< ;!=*/	=>	bad	ok 0
+symbols	$_	=>	good	ok 1	$_
+symbols	//@\u00e92.5/	=>	bad	ok 0
+symbols	x y;\n&1	=>	bad	ok 2	x	y
+symbols	3./"s"!*10.5	=>	bad	ok 0
+symbols	x y.5	=>	bad	ok 2	x	y.5
+symbols	$_1+	=>	bad	ok 1	$_1
+symbols	==.5(	=>	bad	ok 0
+symbols	zz*a	=>	good	ok 2	zz	a
+symbols	||^^b)1\n\r	=>	bad	ok 0
+symbols	.5^^,x y\\u0061	=>	bad	ok 0
+symbols	(|@(1-	=>	bad	ok 0
+symbols	.)\\u0061"s"!>=/@e1//	=>	bad	ok 0
+symbols	\\\r1!.5>=*///||)	=>	bad	ok 0
+symbols	2.5*)/*	=>	bad	ok 0
+symbols	^||/*bc.d\u00e9&&	=>	bad	ok 0
+symbols	2a1(	=>	bad	ok 1	a1
+symbols	1(	=>	bad	ok 0
+symbols	a*\rb!=	=>	bad	ok 2	b	a
+symbols	);*x y	=>	bad	ok 0
+symbols	(1"s"(3.a,"@	=>	bad	ok 0
+symbols	*/"*/+zzbx y1e2zz)	=>	bad	ok 0
+symbols	)]\\@+	=>	bad	ok 0
+symbols	zz\\2\r(||.[||1e2	=>	bad	ok 0
+symbols	2.5,^^x y;=10	=>	bad	ok 0
+symbols	/||b^^ !=bzz\\&	=>	bad	ok 0
+symbols	b)	=>	bad	ok 1	b
+symbols	-1e2	=>	good	ok 0
+symbols	1e1	=>	good	ok 0
+symbols	^^zz==c.d^=\\u0061	=>	bad	ok 0
+symbols	*\n/	=>	bad	ok 0
+symbols	 x y\\	=>	bad	ok 2	x	y
+symbols	2.5[*"s""s"//c.d(	=>	bad	ok 0
+symbols	!=c.d>=.5	=>	bad	ok 0
+symbols	\u00e9>=101	=>	good	ok 1	\u00e9
+symbols	e1/*a&&]+1>!	=>	bad	ok 1	e1
+symbols	+2.5==&&|"3.\u00e9	=>	bad	ok 0
+symbols	2.5	=>	good	ok 0
+symbols	)x y,<$_\n3.zz	=>	bad	ok 0
+symbols	zz)	=>	bad	ok 1	zz
+symbols	.a(\\-1,	=>	bad	ok 0
+symbols	]"\\)	=>	bad	ok 0
+symbols	 	=>	bad	ok 0
+symbols	a\u00e9,|zz[", 10	=>	bad	ok 1	a\u00e9
+symbols	>^=a.	=>	bad	ok 0
+symbols	>	=>	bad	ok 0
+symbols	[;->&%//,*/2.5	=>	bad	ok 0
+symbols	<||;== 	=>	bad	ok 0
+symbols	.51"s"	=>	bad	ok 0
+symbols	$_"s".5!=(%	=>	bad	ok 1	$_
+symbols	\u00e9)*/	=>	bad	ok 1	\u00e9
+symbols	//$_*/*2]^	=>	bad	ok 0
+symbols	1012.51||a]+\\u0061*	=>	bad	ok 1	a
+symbols	||]^^.	=>	bad	ok 0
+symbols	$_.*/\r^[>	=>	bad	ok 1	$_.
+symbols	b//)\n\r210	=>	bad	ok 1	b
+symbols	\u00e9|.5!-	=>	bad	ok 0
+symbols	)1e2	=>	bad	ok 0
+symbols	<<=!.5%<=+<=	=>	bad	ok 0
+symbols	//$_/e1@1e2x y	=>	bad	ok 0
+symbols	ab^,\\2x y	=>	bad	ok 1	ab
+symbols	|@>=&	=>	bad	ok 0
+symbols	zz<	=>	bad	ok 1	zz
+symbols	e1||	=>	bad	ok 1	e1
+symbols	\n<=10"<=(e1]1c.d	=>	bad	ok 0
+symbols	@\nb10!"s"x ya	=>	bad	ok 0
+symbols	"s"(//||	=>	bad	ok 0
+symbols	(	=>	bad	ok 0
+symbols	(zz	=>	bad	ok 1	zz
+symbols	-/>c.de1	=>	bad	ok 0
+symbols	 a	=>	good	ok 1	a
+symbols	a!=&&!b&e1b\\u0061	=>	bad	ok 1	a
+symbols	a|> %c.da)	=>	bad	ok 0
+symbols	@;x yzz	=>	bad	ok 0
+symbols	1<^^2*//;"s".)	=>	bad	ok 0
+symbols	%&)a-/	=>	bad	ok 0
+symbols	<=x y\r1e2]\r	=>	bad	ok 0
+symbols	"/)@]	=>	bad	ok 0
+symbols	,!*//;(	=>	bad	ok 0
+symbols	>=^^	=>	bad	ok 0
+symbols	>]$_@*/	=>	bad	ok 0
+symbols	  *//*x ya	=>	bad	ok 0
+symbols	[101$_b.5/$_<=	=>	bad	ok 1	$_b.5
+symbols	x y*1!="\\u00611"s"@;	=>	bad	ok 2	x	y
+symbols	b2	=>	good	ok 1	b2
+symbols	10>	=>	bad	ok 0
+symbols	*/]3.&&	=>	bad	ok 0
+symbols	.$_]"s" /^^==[	=>	bad	ok 0
+symbols	1e2\u00e9,*/[%)!=^	=>	bad	ok 1	\u00e9
+symbols	^!],(&&	=>	bad	ok 0
+symbols	a.2.51 ]==@	=>	bad	ok 1	a.2.51
+symbols	==	=>	bad	ok 0
+symbols	b<+<\n	=>	bad	ok 1	b
+symbols	>\ra*\u00e9-[	=>	bad	ok 0
+symbols	;2.5<=%c.d;	=>	bad	ok 0
+symbols	3. \r[]||]*	=>	bad	ok 0
+symbols	//%2=	=>	bad	ok 0
+symbols	)	=>	bad	ok 0
+symbols	.5=>=/(\\u0061!]	=>	bad	ok 0
+symbols	a\\$_"s"	=>	bad	ok 0
+symbols	&^^,a	=>	bad	ok 0
+symbols	!>=,\\>10	=>	bad	ok 0
+symbols	|/(;>=	=>	bad	ok 0
+symbols	*+ ||	=>	bad	ok 0
+symbols	zz+a1$_(	=>	bad	ok 2	zz	a1$_
+symbols	2<=@ a;||	=>	bad	ok 0
+symbols	$_2|1e2	=>	bad	ok 0
+symbols	"/*3.]3.	=>	bad	ok 0
+symbols	\r1	=>	good	ok 0
+symbols	*]1zz,/	=>	bad	ok 0
+symbols	=.+\r(\\.	=>	bad	ok 0
+symbols	>|2-+@a	=>	bad	ok 0
+symbols	)\\u006110>	=>	bad	ok 0
+symbols	"s"	=>	good	ok 0
+symbols	+\\\\	=>	bad	ok 0
+symbols	 1||%2^	=>	bad	ok 0
+symbols	a!=//*/*x y1e2,	=>	bad	ok 1	a
+symbols	^^)\\u0061].5b^	=>	bad	ok 0
+symbols	<="s"1]/]e1+3..	=>	bad	ok 0
+symbols	\n2.5=b10	=>	bad	ok 0
+symbols	1.	=>	good	ok 0
+symbols	(	=>	bad	ok 0
+symbols	<=&\\u0061&@!	=>	bad	ok 0
+symbols	 &&/*@3.x y.5+1e2	=>	bad	ok 0
+symbols	1e21e2\u00e9>a)/*;	=>	bad	ok 1	e2\u00e9
+symbols	*1e2&&e1>$_	=>	bad	ok 0
+symbols	\\>=>=zzx yb\\u0061!1(	=>	bad	ok 0
+symbols	"!=^\u00e9\\u00612.5!=	=>	bad	ok 0
+symbols	]&&)10\r>=\u00e9	=>	bad	ok 0
+symbols	&&=!=	=>	bad	ok 0
+symbols	^^//=\\@e1	=>	bad	ok 0
+symbols	2.5\r/*\u00e9	=>	bad	ok 0
+symbols	!=.5|a	=>	bad	ok 0
+symbols	;^-\\u0061-*/10\r	=>	bad	ok 0
+symbols	@|ax y%)e1-a;	=>	bad	ok 0
+symbols	>=^>,)+<=.5[	=>	bad	ok 0
+symbols	b	=>	good	ok 1	b
+symbols	)==	=>	bad	ok 0
+symbols	%&"s"	=>	bad	ok 0
+symbols	 ==2.5	=>	bad	ok 0
+symbols	-"s"\n%1e2*/$_	=>	bad	ok 0
+symbols	")	=>	bad	ok 0
+symbols	>\u00e9=\n*"s"@$_	=>	bad	ok 0
+symbols	.5@x y2.5==<b-|b	=>	bad	ok 0
+symbols	\r*>=3.	=>	bad	ok 0
+symbols	10\n\n/*e1*/\n\r[	=>	bad	ok 0
+symbols	/&)|\\u0061]%&&	=>	bad	ok 0
+symbols	*/\n*\\u0061>1" \\u0061||	=>	bad	ok 0
+symbols	 	=>	bad	ok 0
+symbols	 \n3.*/>c.d"s"\r\\2.5	=>	bad	ok 0
+symbols	*.5	=>	bad	ok 0
+symbols	!=&&]10[-^||x y	=>	bad	ok 0
+symbols	%^^;\\u0061(1e23.&&\\u0061b	=>	bad	ok 0
+symbols	<10(\r^^x y	=>	bad	ok 0
+symbols	^^e11||10	=>	bad	ok 0
+symbols	\\u0061||\r	=>	bad	ok 1	a
+symbols	,a	=>	bad	ok 0
+symbols	+	=>	bad	ok 0
+symbols	^^^"s"&	=>	bad	ok 0
+symbols	)1(3.)	=>	bad	ok 0
+symbols	x y)zz(@11	=>	bad	ok 2	x	y
+symbols	*/==.zz>=	=>	bad	ok 0
+symbols	*"s"zz10+\r	=>	bad	ok 0
+symbols	 \\@.5<\u00e910+e1	=>	bad	ok 0
+symbols	(\\-	=>	bad	ok 0
+symbols	+.	=>	bad	ok 0
+symbols	e1x ya^]	=>	bad	ok 2	ya	e1x
+symbols	\r	=>	bad	ok 0
+symbols	1,2.5|2.5>=*/1	=>	bad	ok 0
+symbols	2.5+\\a	=>	bad	ok 0
+symbols	(>=*/*c.d10x y^^	=>	bad	ok 0
+symbols	\u00e91+*	=>	bad	ok 1	\u00e91
+symbols	>=) 	=>	bad	ok 0
+symbols	\n!]\n[^^	=>	bad	ok 0
+symbols	2.5e1	=>	good	ok 0
+symbols	)a<=a>=\r\\!=a!	=>	bad	ok 0
+symbols	=	=>	bad	ok 0
+symbols	"c.d@zz./*=="/\\u0061	=>	good	ok 1	a
+symbols	/*	=>	bad	ok 0
+symbols	+%,/-1e21/^^>=	=>	bad	ok 0
+symbols	2.5>"s"!=^10	=>	bad	ok 0
+symbols	]	=>	bad	ok 0
+symbols	+a)>=<;=@*<	=>	bad	ok 1	a
+symbols	|+^**/2+	=>	bad	ok 0
+symbols	c.d	=>	good	ok 1	c.d
+symbols	=a]|.-	=>	bad	ok 0
+symbols	e1.\\1e2||)1b)[	=>	bad	ok 0
+symbols	)*+>;*/	=>	bad	ok 0
+symbols	+// //*.5*/ +	=>	bad	ok 0
+symbols	&e1zz[+(a\u00e9	=>	bad	ok 0
+symbols	*(>=*<=!=^+	=>	bad	ok 0
+symbols	!(.2.5;x y^^$_@	=>	bad	ok 0
+symbols	-\\u0061.5%"s"a	=>	bad	ok 2	a	a.5
+symbols	 1	=>	good	ok 0
+symbols	\r\\u0061b==&<|	=>	bad	ok 1	ab
+symbols	.	=>	bad	ok 0
+symbols	.+^^ <	=>	bad	ok 0
+symbols	\\u0061  $_3.	=>	bad	ok 2	a	$_3.
+symbols	^^2>b||!"s",	=>	bad	ok 0
+symbols	(=[\nb!=^	=>	bad	ok 0
+symbols	x y*	=>	bad	ok 2	x	y
+symbols	 3.)<=\n\r>=$_	=>	bad	ok 0
+symbols	[\u00e9\\u0061!<=\\a=	=>	bad	ok 1	\u00e9a
+symbols	|&&e1%	=>	bad	ok 0
+symbols	\\3.=10\n\u00e9	=>	bad	ok 0
+symbols	@-	=>	bad	ok 0

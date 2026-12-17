@@ -1,0 +1,22 @@
+stderr	ConfigProperties: File inputs/classes.txt loaded.
+stderr	ConfigProperties: Property 'c.trail=GeneralNode ' set.
+stderr	ConfigProperties: Property 'c.lead=\\ GeneralNode' set.
+load	ok
+config	ok
+class	c.exact	=>	ok peersim.core.GeneralNode
+class	c.short	=>	ok peersim.core.GeneralNode
+class	c.wrongpkg	=>	ex	peersim.config.IllegalParameterException	Parameter "c.wrongpkg": Class foo.bar.GeneralNode does not exist. Possible candidate(s): peersim.core.GeneralNode
+class	c.none	=>	ex	peersim.config.IllegalParameterException	Parameter "c.none": Class Nonexistent not found
+class	c.none.pkg	=>	ex	peersim.config.IllegalParameterException	Parameter "c.none.pkg": Class foo.Nonexistent not found
+class	c.dup	=>	ex	peersim.config.IllegalParameterException	Parameter "c.dup": The non-qualified class name Dupcorresponds to multiple fully-qualified classes:dupa.Dup,dupb.Dup
+class	c.dup.exact	=>	ok dupb.Dup
+class	c.dup.wrongpkg	=>	ex	peersim.config.IllegalParameterException	Parameter "c.dup.wrongpkg": Class x.Dup does not exist. Possible candidate(s): dupa.Dup,dupb.Dup
+class	c.twice	=>	ex	peersim.config.IllegalParameterException	Parameter "c.twice": The class twice.Twice appears more than once in the classpath; please check your classpath to avoid duplications.
+class	c.twice.exact	=>	ok twice.Twice
+class	c.node	=>	ex	peersim.config.IllegalParameterException	Parameter "c.node": The non-qualified class name Nodecorresponds to multiple fully-qualified classes:peersim.core.Node,org.nfunk.jep.Node
+class	c.empty	=>	ex	peersim.config.IllegalParameterException	Parameter "c.empty": Class  not found
+class	c.inner	=>	ok peersim.core.Network
+class	c.case	=>	ex	peersim.config.IllegalParameterException	Parameter "c.case": Class generalnode not found
+class	c.trail	=>	ex	peersim.config.IllegalParameterException	Parameter "c.trail": Class GeneralNode  not found
+class	c.lead	=>	ex	peersim.config.IllegalParameterException	Parameter "c.lead": Class  GeneralNode not found
+class	c.missing	=>	ex	peersim.config.MissingParameterException	Parameter "c.missing" not found.

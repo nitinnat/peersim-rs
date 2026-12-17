@@ -1,0 +1,9 @@
+# Expected failure: WireKOut without its mandatory "k".
+random.seed 900
+simulation.cycles 3
+network.size 10
+protocol.lnk IdleProtocol
+init.rnd WireKOut
+init.rnd.protocol lnk
+control.deg DegreeStats
+control.deg.protocol lnk

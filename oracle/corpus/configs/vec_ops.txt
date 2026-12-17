@@ -1,0 +1,87 @@
+# Normalizer (default l1 and explicit l1, double and float), VectCopy
+# (with getter/setter and numeric conversion), VectAngle.
+random.seed 304
+simulation.cycles 2
+network.size 15
+
+protocol.a peersim.vector.SingleValueHolder
+protocol.b peersim.vector.SingleValueHolder
+protocol.tv peersim.vector.TestVectors
+
+init.0a LinearDistribution
+init.0a.protocol a
+init.0a.max 30
+init.0a.min 2
+init.0b UniformDistribution
+init.0b.protocol tv
+init.0b.setter setFValue
+init.0b.max 9
+init.0b.min 1
+init.1norm Normalizer
+init.1norm.protocol a
+init.2copy VectCopy
+init.2copy.protocol b
+init.2copy.source a
+init.3norm Normalizer
+init.3norm.protocol b
+init.3norm.l1 500
+init.4copy VectCopy
+init.4copy.protocol tv
+init.4copy.setter setIValue
+init.4copy.source b
+init.5copy VectCopy
+init.5copy.protocol tv
+init.5copy.setter setValue
+init.5copy.source tv
+init.5copy.getter getFValue
+init.6norm Normalizer
+init.6norm.protocol tv
+init.6norm.setter setFValue
+init.6norm.getter getFValue
+init.6norm.l1 3
+init.7copy VectCopy
+init.7copy.protocol tv
+init.7copy.setter setLValue
+init.7copy.source tv
+init.7copy.getter getValue
+
+control.ang1 VectAngle
+control.ang1.protocol1 a
+control.ang1.protocol2 b
+control.ang2 VectAngle
+control.ang2.protocol1 a
+control.ang2.protocol2 tv
+control.ang2.getter2 getFValue
+control.ang3 VectAngle
+control.ang3.protocol1 tv
+control.ang3.getter1 getIValue
+control.ang3.protocol2 tv
+control.ang3.getter2 getLValue
+control.va ValueDumper
+control.va.protocol a
+control.va.at 0
+control.vb ValueDumper
+control.vb.protocol b
+control.vb.at 0
+control.vf ValueDumper
+control.vf.protocol tv
+control.vf.getter getFValue
+control.vf.at 0
+control.vi ValueDumper
+control.vi.protocol tv
+control.vi.getter getIValue
+control.vi.at 0
+control.vl ValueDumper
+control.vl.protocol tv
+control.vl.getter getLValue
+control.vl.at 0
+control.vv ValueDumper
+control.vv.protocol tv
+control.vv.at 0
+# a control (not initializer) rewriting the vector every cycle
+control.xnorm Normalizer
+control.xnorm.protocol a
+control.xnorm.l1 15
+control.xobs VectorObserver
+control.xobs.protocol a
+control.xobs.FINAL

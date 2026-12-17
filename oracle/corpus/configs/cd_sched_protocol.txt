@@ -1,0 +1,50 @@
+# Per-protocol schedules: step, from/until, at.
+random.seed 48
+simulation.cycles 12
+network.size 40
+
+protocol.lnk IdleProtocol
+protocol.avg1 example.aggregation.AverageFunction
+protocol.avg1.linkable lnk
+protocol.avg1.step 3
+protocol.avg2 example.aggregation.AverageFunction
+protocol.avg2.linkable lnk
+protocol.avg2.from 2
+protocol.avg2.until 6
+protocol.avg3 example.aggregation.AverageFunction
+protocol.avg3.linkable lnk
+protocol.avg3.at 4
+protocol.avg4 example.aggregation.AverageFunction
+protocol.avg4.linkable lnk
+protocol.avg4.from 1
+protocol.avg4.step 4
+protocol.avg4.until 10
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+init.l1 LinearDistribution
+init.l1.protocol avg1
+init.l1.max 40
+init.l1.min 1
+init.l2 LinearDistribution
+init.l2.protocol avg2
+init.l2.max 40
+init.l2.min 1
+init.l3 LinearDistribution
+init.l3.protocol avg3
+init.l3.max 40
+init.l3.min 1
+init.l4 LinearDistribution
+init.l4.protocol avg4
+init.l4.max 40
+init.l4.min 1
+
+control.o1 SingleValueObserver
+control.o1.protocol avg1
+control.o2 SingleValueObserver
+control.o2.protocol avg2
+control.o3 SingleValueObserver
+control.o3.protocol avg3
+control.o4 SingleValueObserver
+control.o4.protocol avg4

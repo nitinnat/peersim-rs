@@ -1,0 +1,7 @@
+# Expected failure: a bracket block before any configuration entry.
+{
+	seed 900
+}
+simulation.cycles 3
+network.size 10
+random.seed 900

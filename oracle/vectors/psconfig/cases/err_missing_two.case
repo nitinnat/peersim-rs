@@ -1,0 +1,4 @@
+arg	before=1
+arg	inputs/err_missing_two.txt
+arg	after=1
+dumpall

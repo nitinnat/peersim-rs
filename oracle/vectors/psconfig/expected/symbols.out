@@ -1,0 +1,138 @@
+symbols	1	=>	good	ok 0
+symbols	a	=>	good	ok 1	a
+symbols	a+b	=>	good	ok 2	b	a
+symbols	b+a	=>	good	ok 2	b	a
+symbols	a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t+u+v+w+x+y+z	=>	good	ok 26	z	y	x	w	v	u	t	s	r	q	p	o	n	m	l	k	j	i	h	g	f	e	d	c	b	a
+symbols	z+y+x+w+v+u+t+s+r+q+p+o+n+m+l+k+j+i+h+g+f+e+d+c+b+a	=>	good	ok 26	z	y	x	w	v	u	t	s	r	q	p	o	n	m	l	k	j	i	h	g	f	e	d	c	b	a
+symbols	a1+a2+a3+a4+a5+a6+a7+a8	=>	good	ok 8	a2	a1	a8	a7	a6	a5	a4	a3
+symbols	a1+a2+a3+a4+a5+a6+a7+a8+a9	=>	good	ok 9	a3	a2	a1	a9	a8	a7	a6	a5	a4
+symbols	a1+a2+a3+a4+a5+a6+a7+a8+a9+a10+a11+a12+a13+a14+a15+a16+a17	=>	good	ok 17	a3	a2	a1	a17	a16	a15	a14	a9	a13	a8	a12	a7	a11	a6	a10	a5	a4
+symbols	a1+a2+a3+a4+a5+a6+a7+a8+a9+a10+a11+a12+a13+a14+a15+a16+a17+a18	=>	good	ok 18	a18	a17	a16	a15	a14	a13	a12	a11	a10	a9	a8	a7	a6	a5	a4	a3	a2	a1
+symbols	a1+a2+a3+a4+a5+a6+a7+a8+a9+a10+a11+a12+a13+a14+a15+a16+a17+a18+a19+a20+a21+a22+a23+a24+a25+a26+a27+a28+a29+a30+a31+a32+a33+a34+a35+a36+a37+a38+a39+a40	=>	good	ok 40	a19	a18	a17	a16	a15	a14	a13	a12	a11	a10	a40	a39	a38	a37	a36	a35	a34	a33	a32	a31	a30	a9	a8	a7	a6	a5	a4	a3	a2	a1	a29	a28	a27	a26	a25	a24	a23	a22	a21	a20
+symbols	Aa+BB+C#+Ab+BC	=>	bad	ok 3	C	BB	Aa
+symbols	BB+Aa	=>	good	ok 2	Aa	BB
+symbols	Aa+BB	=>	good	ok 2	BB	Aa
+symbols	network.size*protocol.lnk.degree+network.size	=>	good	ok 2	network.size	protocol.lnk.degree
+symbols	control.shf.step/CYCLE*CYCLES+MINDELAY-MAXDELAY	=>	good	ok 5	MINDELAY	CYCLE	control.shf.step	MAXDELAY	CYCLES
+symbols	a = b	=>	bad	ok 2	b	a
+symbols	a = b + c	=>	bad	ok 3	b	a	c
+symbols	a = )	=>	bad	ok 1	a
+symbols	a = * b	=>	bad	ok 1	a
+symbols	a = 	=>	bad	ok 1	a
+symbols	a =	=>	bad	ok 1	a
+symbols	a = (b	=>	bad	ok 2	b	a
+symbols	a = [b	=>	bad	ok 2	b	a
+symbols	a = !b	=>	bad	ok 2	b	a
+symbols	a = -b	=>	bad	ok 2	b	a
+symbols	a = "s"	=>	bad	ok 1	a
+symbols	a = 1 + c	=>	bad	ok 2	a	c
+symbols	a = b = c	=>	bad	ok 3	b	a	c
+symbols	(a = b) + c	=>	bad	ok 2	b	a
+symbols	c + (a = b)	=>	bad	ok 3	b	a	c
+symbols	c + a = b	=>	bad	ok 2	a	c
+symbols	a == b	=>	good	ok 2	b	a
+symbols	a @	=>	bad	ok 0
+symbols	a @ b	=>	bad	ok 0
+symbols	a + @	=>	bad	ok 1	a
+symbols	a + b @	=>	bad	ok 2	b	a
+symbols	a = @	=>	bad	ok 0
+symbols	a = b @	=>	bad	ok 1	a
+symbols	(a @	=>	bad	ok 0
+symbols	a (b	=>	bad	ok 2	b	a
+symbols	a b	=>	bad	ok 2	b	a
+symbols	a b c	=>	bad	ok 2	b	a
+symbols	a (b + c) d	=>	bad	ok 3	b	a	c
+symbols	a b^c	=>	bad	ok 3	b	a	c
+symbols	a b^c d	=>	bad	ok 3	b	a	c
+symbols	2 a	=>	bad	ok 1	a
+symbols	a 2 b	=>	bad	ok 1	a
+symbols	a + b ) c	=>	bad	ok 2	b	a
+symbols	a + b ; c	=>	good	ok 2	b	a
+symbols	a ; b	=>	good	ok 1	a
+symbols	; a	=>	bad	ok 0
+symbols		=>	bad	ok 0
+symbols	   	=>	bad	ok 0
+symbols	a +	=>	bad	ok 1	a
+symbols	a + * b	=>	bad	ok 1	a
+symbols	a * (b + (c * (d	=>	bad	ok 4	b	a	d	c
+symbols	[a, b, c]	=>	good	ok 3	b	a	c
+symbols	[a, b	=>	bad	ok 2	b	a
+symbols	[a b]	=>	bad	ok 2	b	a
+symbols	a.b.c + a . b . c	=>	good	ok 4	b	a.b.c	a	c
+symbols	a.b+a.b+a.b	=>	good	ok 1	a.b
+symbols	f(x)	=>	bad	ok 2	x	f
+symbols	f(x, y)	=>	bad	ok 2	x	f
+symbols	sin(x) + cos(y)	=>	bad	ok 2	x	sin
+symbols	a "s" b	=>	bad	ok 1	a
+symbols	"a + b"	=>	good	ok 0
+symbols	a // b\n + c	=>	good	ok 2	a	c
+symbols	a // b	=>	bad	ok 1	a
+symbols	a /* b */ + c	=>	good	ok 2	a	c
+symbols	a /* b + c	=>	bad	ok 1	a
+symbols	a /*** b */ + c	=>	good	ok 2	a	c
+symbols	a /* b **/ + c	=>	bad	ok 1	a
+symbols	a /* b ***/ + c	=>	good	ok 2	a	c
+symbols	a /* b */ c */ + d	=>	bad	ok 2	a	c
+symbols	a /* * / */ + d	=>	good	ok 2	a	d
+symbols	a //\r\n+ b	=>	good	ok 2	b	a
+symbols	a //\r+ b	=>	good	ok 2	b	a
+symbols	a\n+\tb\r+ c	=>	good	ok 3	b	a	c
+symbols	a\\u002bb	=>	good	ok 2	b	a
+symbols	a\\u002b\\u0062	=>	good	ok 2	b	a
+symbols	a\\\\u002bb	=>	bad	ok 0
+symbols	a+\\u00zzb	=>	bad	ok 1	a
+symbols	a\\u00zz	=>	bad	ok 0
+symbols	a \\u00zz	=>	bad	ok 0
+symbols	a+b\\u00zz	=>	bad	ok 1	a
+symbols	a+b \\u00zz	=>	bad	ok 2	b	a
+symbols	a+b\\	=>	bad	ok 2	b	a
+symbols	a+b\\x	=>	bad	ok 2	b	a
+symbols	a+b\\u	=>	bad	ok 1	a
+symbols	a+b\\u00	=>	bad	ok 1	a
+symbols	"a\\\\u0041"+b	=>	good	ok 1	b
+symbols	été + Ω + 中文 + naïve	=>	good	ok 4	\u00e9t\u00e9	\u03a9	na\u00efve	\u4e2d\u6587
+symbols	a + ×	=>	bad	ok 1	a
+symbols	a + ÷b	=>	bad	ok 1	a
+symbols	a + ☃	=>	bad	ok 1	a
+symbols	a + 😀	=>	bad	ok 1	a
+symbols	a1.2e3 + 1.2e3a	=>	bad	ok 2	a1.2e3	a
+symbols	1e5e	=>	bad	ok 1	e
+symbols	1.e	=>	bad	ok 1	e
+symbols	1.e+	=>	bad	ok 1	e
+symbols	.e	=>	bad	ok 0
+symbols	.5e	=>	bad	ok 1	e
+symbols	a.5	=>	good	ok 1	a.5
+symbols	5.a	=>	bad	ok 1	a
+symbols	a$b_c.d$	=>	good	ok 1	a$b_c.d$
+symbols	_ + $ + _$ + $_	=>	good	ok 4	_	$	$_	_$
+symbols	a^b^c	=>	good	ok 3	b	a	c
+symbols	a^^b	=>	good	ok 2	b	a
+symbols	a^ ^b	=>	bad	ok 1	a
+symbols	a&&b||c	=>	good	ok 3	b	a	c
+symbols	a&b	=>	bad	ok 0
+symbols	a|b	=>	bad	ok 0
+symbols	a&&&b	=>	bad	ok 1	a
+symbols	a<b>c<=d>=e==f!=g	=>	good	ok 7	b	a	g	f	e	d	c
+symbols	a=<b	=>	bad	ok 1	a
+symbols	a=>b	=>	bad	ok 1	a
+symbols	a<>b	=>	bad	ok 1	a
+symbols	a!b	=>	bad	ok 1	a
+symbols	a!=!b	=>	good	ok 2	b	a
+symbols	!a!	=>	bad	ok 1	a
+symbols	a<=>b	=>	bad	ok 1	a
+symbols	a===b	=>	bad	ok 1	a
+symbols	a,b	=>	bad	ok 1	a
+symbols	a]	=>	bad	ok 1	a
+symbols	a)	=>	bad	ok 1	a
+symbols	(a))	=>	bad	ok 1	a
+symbols	((a)	=>	bad	ok 1	a
+symbols	a + (b = c	=>	bad	ok 3	b	a	c
+symbols	a + (b = c) + d	=>	bad	ok 3	b	a	c
+symbols	x = y = z = w	=>	bad	ok 4	x	w	z	y
+symbols	x = (y = z)	=>	bad	ok 3	x	z	y
+symbols	[x = y, z]	=>	bad	ok 2	x	y
+symbols	x.y = 1	=>	bad	ok 1	x.y
+symbols	1 = x	=>	bad	ok 0
+symbols	(x) = y	=>	bad	ok 1	x
+symbols	x = = y	=>	bad	ok 1	x
+symbols	x == = y	=>	bad	ok 1	x

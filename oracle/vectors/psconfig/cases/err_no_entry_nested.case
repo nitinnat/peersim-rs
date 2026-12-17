@@ -1,0 +1,4 @@
+arg	before=1
+arg	inputs/err_no_entry_nested.txt
+arg	after=1
+dumpall

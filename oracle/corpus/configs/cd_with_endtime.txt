@@ -1,0 +1,21 @@
+# Both simulation.cycles and simulation.endtime are set: the cycle-driven
+# engine wins and endtime is ignored.
+random.seed 54
+simulation.cycles 8
+simulation.endtime 5
+network.size 30
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 30
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg

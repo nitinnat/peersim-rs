@@ -1,0 +1,3 @@
+protocol.a A
+protocol.b B
+protocol.b.linkable

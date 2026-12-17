@@ -1,0 +1,29 @@
+# WireScaleFreeDM (Dorogovtsev-Mendes): k 1 and 2 (initial clique of 3),
+# k 4 (clique of k). Always wires both directions itself.
+random.seed 105
+simulation.cycles 1
+network.size 50
+
+protocol.k1 IdleProtocol
+protocol.k2 IdleProtocol
+protocol.k4 IdleProtocol
+
+init.k1 WireScaleFreeDM
+init.k1.protocol k1
+init.k1.k 1
+init.k2 WireScaleFreeDM
+init.k2.protocol k2
+init.k2.k 2
+init.k2.undir
+init.k4 WireScaleFreeDM
+init.k4.protocol k4
+init.k4.k 4
+init.k4.pack
+
+control.g1 GraphPrinter
+control.g1.protocol k1
+control.g2 GraphPrinter
+control.g2.protocol k2
+control.d4 DegreeStats
+control.d4.protocol k4
+control.d4.method freq

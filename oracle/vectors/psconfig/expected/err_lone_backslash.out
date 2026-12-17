@@ -1,0 +1,32 @@
+stderr	ConfigProperties: java.lang.StringIndexOutOfBoundsException: Range [0, -1) out of bounds for length 1
+stderr	ConfigProperties: Property 'after=1' set.
+stderr	ConfigProperties: java.lang.StringIndexOutOfBoundsException: Range [0, -1) out of bounds for length 1
+stderr	ConfigProperties: Property 'after2=2' set.
+load	ok
+config	ok
+string	a	=>	ok 1
+int	a	=>	ok 1
+long	a	=>	ok 1
+double	a	=>	ok 3ff0000000000000
+bool	a	=>	ok false
+string	after	=>	ok 1
+int	after	=>	ok 1
+long	after	=>	ok 1
+double	after	=>	ok 3ff0000000000000
+bool	after	=>	ok false
+string	after2	=>	ok 2
+int	after2	=>	ok 2
+long	after2	=>	ok 2
+double	after2	=>	ok 4000000000000000
+bool	after2	=>	ok false
+string	p	=>	ok 1
+int	p	=>	ok 1
+long	p	=>	ok 1
+double	p	=>	ok 3ff0000000000000
+bool	p	=>	ok false
+string	p.q	=>	ok 2
+int	p.q	=>	ok 2
+long	p.q	=>	ok 2
+double	p.q	=>	ok 4000000000000000
+bool	p.q	=>	ok false
+names	p	=>	ok 1	p.q

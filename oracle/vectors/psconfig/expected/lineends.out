@@ -1,0 +1,53 @@
+stderr	ConfigProperties: File inputs/lineends.txt loaded.
+stderr	ConfigProperties: File inputs/encoding.txt loaded.
+load	ok
+config	ok
+string	bom.free	=>	ok 6
+int	bom.free	=>	ok 6
+long	bom.free	=>	ok 6
+double	bom.free	=>	ok 4018000000000000
+bool	bom.free	=>	ok false
+string	cr.next	=>	ok 5
+int	cr.next	=>	ok 5
+long	cr.next	=>	ok 5
+double	cr.next	=>	ok 4014000000000000
+bool	cr.next	=>	ok false
+string	cr.only	=>	ok 4
+int	cr.only	=>	ok 4
+long	cr.only	=>	ok 4
+double	cr.only	=>	ok 4010000000000000
+bool	cr.only	=>	ok false
+string	crlf.a	=>	ok 1
+int	crlf.a	=>	ok 1
+long	crlf.a	=>	ok 1
+double	crlf.a	=>	ok 3ff0000000000000
+bool	crlf.a	=>	ok false
+string	crlf.b	=>	ok 2 3
+int	crlf.b	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.intValue()" because "<local2>" is null
+long	crlf.b	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.longValue()" because "<local2>" is null
+double	crlf.b	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.doubleValue()" because "<local2>" is null
+bool	crlf.b	=>	ok false
+string	latin	=>	ok \ufffd\ufffd bad utf8
+int	latin	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.intValue()" because "<local2>" is null
+long	latin	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.longValue()" because "<local2>" is null
+double	latin	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.doubleValue()" because "<local2>" is null
+bool	latin	=>	ok false
+string	nonl	=>	ok 7
+int	nonl	=>	ok 7
+long	nonl	=>	ok 7
+double	nonl	=>	ok 401c000000000000
+bool	nonl	=>	ok false
+string	ok	=>	ok 2
+int	ok	=>	ok 2
+long	ok	=>	ok 2
+double	ok	=>	ok 4000000000000000
+bool	ok	=>	ok false
+string	\ufeffbom.key	=>	ok 1
+int	\ufeffbom.key	=>	ok 1
+long	\ufeffbom.key	=>	ok 1
+double	\ufeffbom.key	=>	ok 3ff0000000000000
+bool	\ufeffbom.key	=>	ok false
+names	bom	=>	ok 1	bom.free
+names	cr	=>	ok 2	cr.next	cr.only
+names	crlf	=>	ok 2	crlf.a	crlf.b
+names	\ufeffbom	=>	ok 1	\ufeffbom.key

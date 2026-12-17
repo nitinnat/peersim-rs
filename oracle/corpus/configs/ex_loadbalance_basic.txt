@@ -1,0 +1,30 @@
+# BasicBalance with quota, LBObserver (show_values), QuotaObserver,
+# ResetQuota and the example LinearDistributionInitializer.
+random.seed 502
+simulation.cycles 20
+network.size 30
+
+protocol.lnk IdleProtocol
+protocol.bb example.loadbalance.BasicBalance
+protocol.bb.linkable lnk
+protocol.bb.quota 3
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.lin example.loadbalance.LinearDistributionInitializer
+init.lin.protocol bb
+init.lin.max 100
+init.lin.min 1
+
+control.lbo example.loadbalance.LBObserver
+control.lbo.protocol bb
+control.lbo.show_values
+control.lbo.step 5
+control.lbo2 example.loadbalance.LBObserver
+control.lbo2.protocol bb
+control.qo example.loadbalance.QuotaObserver
+control.qo.protocol bb
+control.rq example.loadbalance.ResetQuota
+control.rq.protocol bb
+control.rq.step 2

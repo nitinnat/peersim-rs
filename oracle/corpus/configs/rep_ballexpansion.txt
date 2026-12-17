@@ -1,0 +1,42 @@
+# BallExpansion: per-node expansion lines (n, maxd) and the "stats" mode,
+# on a connected ring and on a directed star with unreachable nodes.
+random.seed 406
+simulation.cycles 2
+network.size 30
+
+protocol.ring IdleProtocol
+protocol.star IdleProtocol
+protocol.kout IdleProtocol
+
+init.ring WireRingLattice
+init.ring.protocol ring
+init.ring.k 4
+init.star WireStar
+init.star.protocol star
+init.kout WireKOut
+init.kout.protocol kout
+init.kout.k 2
+
+control.b1 BallExpansion
+control.b1.protocol ring
+control.b1.n 4
+control.b1.maxd 6
+control.b2 BallExpansion
+control.b2.protocol kout
+control.b2.n 5
+control.b3 BallExpansion
+control.b3.protocol kout
+control.b3.undir
+control.b3.n 3
+control.b3.maxd 3
+control.b4 BallExpansion
+control.b4.protocol ring
+control.b4.stats
+control.b4.n 10
+control.b5 BallExpansion
+control.b5.protocol star
+control.b5.stats
+control.b6 BallExpansion
+control.b6.protocol kout
+control.b6.stats
+control.b6.undir

@@ -1,0 +1,4 @@
+stderr	ConfigProperties: File inputs/names.txt loaded.
+stderr	ConfigProperties: Property 'include.protocol=b zzz' set.
+load	ok
+config	ex	peersim.config.IllegalParameterException	Parameter "include.protocol": protocol.zzz is not defined.

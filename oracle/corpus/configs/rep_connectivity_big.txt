@@ -1,0 +1,23 @@
+# ConnectivityObserver on a larger sparse graph that fragments under churn,
+# so the printed Hashtable has many entries (iteration order matters).
+random.seed 405
+simulation.cycles 6
+network.size 150
+
+protocol.lnk IdleProtocol
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 1
+
+control.a_dn DynamicNetwork
+control.a_dn.add -0.1
+control.wcc ConnectivityObserver
+control.wcc.protocol lnk
+control.scc ConnectivityObserver
+control.scc.protocol lnk
+control.scc.type scc
+control.scc.step 3
+control.stats ConnectivityObserver
+control.stats.protocol lnk
+control.stats.stats

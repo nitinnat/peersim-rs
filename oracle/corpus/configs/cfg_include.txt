@@ -1,0 +1,32 @@
+# include.*: only the listed items exist, in the listed order. Items left
+# out are never instantiated, so their class does not even have to exist.
+random.seed 13
+simulation.cycles 5
+network.size 30
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+protocol.unused no.such.ProtocolClass
+include.protocol lnk avg
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 30
+init.lin.min 1
+init.peak example.aggregation.PeakDistributionInitializer
+init.peak.protocol avg
+init.peak.value 3000
+init.broken NoSuchInitializer
+include.init rnd peak
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.sv SingleValueObserver
+control.sv.protocol avg
+control.broken NoSuchControl
+control.shf Shuffle
+include.control sv shf avgo

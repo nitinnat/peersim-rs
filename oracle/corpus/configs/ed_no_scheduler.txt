@@ -1,0 +1,26 @@
+# Event-driven run without CDScheduler: nothing but control events.
+random.seed 619
+network.size 20
+simulation.endtime 5000
+
+protocol.link IdleProtocol
+protocol.sv peersim.vector.SingleValueHolder
+
+init.rndlink WireKOut
+init.rndlink.k 3
+init.rndlink.protocol link
+init.vals UniformDistribution
+init.vals.protocol sv
+init.vals.max 10
+init.vals.min 0
+
+control.obs SingleValueObserver
+control.obs.protocol sv
+control.obs.step 1000
+control.dn DynamicNetwork
+control.dn.add -1
+control.dn.step 700
+control.deg DegreeStats
+control.deg.protocol link
+control.deg.step 2500
+control.deg.FINAL

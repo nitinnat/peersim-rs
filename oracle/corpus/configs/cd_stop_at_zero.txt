@@ -1,0 +1,26 @@
+# AverageObserver stops at cycle 0 when all values are already equal;
+# SingleValueObserver requires time > 0 before it may stop.
+random.seed 52
+simulation.cycles 10
+network.size 20
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+protocol.sv example.aggregation.AverageFunction
+protocol.sv.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+init.pk PeakDistribution
+init.pk.protocol avg
+init.pk.value 3.5
+init.pk.background 3.5
+
+control.a SingleValueObserver
+control.a.protocol sv
+control.a.accuracy 0
+control.b example.aggregation.AverageObserver
+control.b.protocol avg
+control.b.accuracy 0

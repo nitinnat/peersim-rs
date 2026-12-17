@@ -1,0 +1,41 @@
+# DynamicNetwork with 0 < add < 1 (fraction of the current size, rounded),
+# a from/until window and two node initializers whose order is forced with
+# order.control.dn.init (both draw random numbers).
+random.seed 202
+simulation.cycles 12
+network.size 50
+
+control.dn DynamicNetwork
+control.dn.add 0.1
+control.dn.from 2
+control.dn.until 9
+control.dn.init.rnd RandNI
+control.dn.init.rnd.protocol lnk
+control.dn.init.rnd.k 3
+control.dn.init.rnd.pack
+control.dn.init.val UniformDistribution
+control.dn.init.val.protocol avg
+control.dn.init.val.max 60
+control.dn.init.val.min 40
+order.control.dn.init val rnd
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 50
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.zdeg DegreeStats
+control.zdeg.protocol lnk
+control.zdead DegreeStats
+control.zdead.protocol lnk
+control.zdead.linktype dead
+

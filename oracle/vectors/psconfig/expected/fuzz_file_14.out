@@ -1,0 +1,30 @@
+stderr	ConfigProperties: File inputs/fuzz_file_14.txt loaded.
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string		=>	ok a
+int		=>	ex	peersim.config.IllegalParameterException	Parameter "": Probable recursive definition - exceeded maximum depth 100
+long		=>	ex	peersim.config.IllegalParameterException	Parameter "": Probable recursive definition - exceeded maximum depth 100
+double		=>	ex	peersim.config.IllegalParameterException	Parameter "": Probable recursive definition - exceeded maximum depth 100
+bool		=>	ok false
+string	a	=>	ok a
+int	a	=>	ex	peersim.config.IllegalParameterException	Parameter "a": Probable recursive definition - exceeded maximum depth 100
+long	a	=>	ex	peersim.config.IllegalParameterException	Parameter "a": Probable recursive definition - exceeded maximum depth 100
+double	a	=>	ex	peersim.config.IllegalParameterException	Parameter "a": Probable recursive definition - exceeded maximum depth 100
+bool	a	=>	ok false
+string	k	=>	ok v
+int	k	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property k
+long	k	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property k
+double	k	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property k
+bool	k	=>	ok false
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false
+string	x.y	=>	ok z
+int	x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property x.y
+long	x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property x.y
+double	x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property x.y
+bool	x.y	=>	ok false
+names	x	=>	ok 1	x.y

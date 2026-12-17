@@ -1,0 +1,4 @@
+arg	before=1
+arg	inputs/err_extra_close.txt
+arg	after=1
+dumpall

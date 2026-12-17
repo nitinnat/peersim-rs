@@ -1,0 +1,20 @@
+stderr	ConfigProperties: File inputs/maxdepth.txt loaded.
+stderr	ConfigProperties: Property 'expressions.maxdepth=2.9' set.
+load	ok
+config	ok
+int	a0	=>	ex	peersim.config.IllegalParameterException	Parameter "a0": Probable recursive definition - exceeded maximum depth 2
+int	a1	=>	ex	peersim.config.IllegalParameterException	Parameter "a1": Probable recursive definition - exceeded maximum depth 2
+int	a2	=>	ex	peersim.config.IllegalParameterException	Parameter "a2": Probable recursive definition - exceeded maximum depth 2
+int	a3	=>	ex	peersim.config.IllegalParameterException	Parameter "a3": Probable recursive definition - exceeded maximum depth 2
+int	a4	=>	ok 3
+int	a5	=>	ok 2
+int_d	a0	-1	=>	ex	peersim.config.IllegalParameterException	Parameter "a0": Probable recursive definition - exceeded maximum depth 2
+long	a0	=>	ex	peersim.config.IllegalParameterException	Parameter "a0": Probable recursive definition - exceeded maximum depth 2
+double	a1	=>	ex	peersim.config.IllegalParameterException	Parameter "a1": Probable recursive definition - exceeded maximum depth 2
+int	loop	=>	ex	peersim.config.IllegalParameterException	Parameter "loop": Probable recursive definition - exceeded maximum depth 2
+int_d	loop	9	=>	ex	peersim.config.IllegalParameterException	Parameter "loop": Probable recursive definition - exceeded maximum depth 2
+int	wide	=>	ok 3
+int	D	=>	ok 5
+int	expressions.maxdepth	=>	ok 2
+string	expressions.maxdepth	=>	ok 2.9
+bool	a0	=>	ok false

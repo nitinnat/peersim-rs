@@ -1,0 +1,24 @@
+stderr	ConfigProperties: File inputs/fuzz_file_40.txt loaded.
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string		=>	ok a a
+int		=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.intValue()" because "<local2>" is null
+long		=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.longValue()" because "<local2>" is null
+double		=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.doubleValue()" because "<local2>" is null
+bool		=>	ok false
+string	a	=>	ok 1
+int	a	=>	ok 1
+long	a	=>	ok 1
+double	a	=>	ok 3ff0000000000000
+bool	a	=>	ok false
+string	blk5	=>	ok v
+int	blk5	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk5
+long	blk5	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk5
+double	blk5	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk5
+bool	blk5	=>	ok false
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false

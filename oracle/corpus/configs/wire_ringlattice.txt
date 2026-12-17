@@ -1,0 +1,27 @@
+# WireRingLattice: even k, odd k (k/2 predecessors, k-k/2 successors), undir.
+random.seed 102
+simulation.cycles 1
+network.size 16
+
+protocol.even IdleProtocol
+protocol.odd IdleProtocol
+protocol.und IdleProtocol
+
+init.even WireRingLattice
+init.even.protocol even
+init.even.k 4
+init.odd WireRingLattice
+init.odd.protocol odd
+init.odd.k 5
+init.und WireRingLattice
+init.und.protocol und
+init.und.k 3
+init.und.undir
+init.und.pack
+
+control.g1 GraphPrinter
+control.g1.protocol even
+control.g2 GraphPrinter
+control.g2.protocol odd
+control.g3 GraphPrinter
+control.g3.protocol und

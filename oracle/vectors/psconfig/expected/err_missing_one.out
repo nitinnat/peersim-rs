@@ -1,0 +1,3 @@
+stderr	ConfigProperties: Property 'before=1' set.
+stderr	Error: One closing bracket ('}') is missing
+exit

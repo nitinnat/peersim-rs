@@ -1,0 +1,53 @@
+protocol.b B
+protocol.a A
+protocol.c C
+protocol.a.sub x
+protocol.c.linkable a
+protocolx.z 1
+protocol. emptyname
+control.c1 X
+control.c2 Y
+control.c3 Z
+control.c10 W
+control.C0 V
+order.control c3,c1
+init.i1 1
+init.i2 2
+init.i3 3
+include.init i3 i1
+e.x 1
+e.y 2
+include.e
+bad.a 1
+order.bad nosuch
+dup.a 1
+dup.b 2
+order.dup a a
+lead.a 1
+lead.b 2
+order.lead ,a
+seps.b 1
+seps.a 2
+order.seps ,;,
+both.a 1
+both.b 2
+both.c 3
+include.both b
+order.both a
+incbad.a 1
+include.incbad a zzz
+plain.z 1
+plain.y 2
+plain.x.deeper 3
+plain.x 4
+punct.a-b 1
+punct.a 2
+punct.b 3
+order.punct a-b
+x.protocol a
+x.protocol2   c
+x.badproto zzz
+x.emptyproto
+nested.order.k1 1
+nested.order.k2 2
+order.nested.order k2

@@ -1,0 +1,24 @@
+# FullNextCycle with both "getpair" and "shuffle": getpair wins, and the
+# default FullNextCycle is still appended because nodefaultcycle is absent,
+# so every cycle runs the protocols twice.
+random.seed 46
+simulation.cycles 8
+network.size 40
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 40
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.nc FullNextCycle
+control.nc.getpair
+control.nc.shuffle

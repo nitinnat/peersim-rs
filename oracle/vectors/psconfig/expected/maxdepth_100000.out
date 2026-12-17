@@ -1,0 +1,20 @@
+stderr	ConfigProperties: File inputs/maxdepth.txt loaded.
+stderr	ConfigProperties: Property 'expressions.maxdepth=100000' set.
+load	ok
+config	ok
+int	a0	=>	ok 7
+int	a1	=>	ok 6
+int	a2	=>	ok 5
+int	a3	=>	ok 4
+int	a4	=>	ok 3
+int	a5	=>	ok 2
+int_d	a0	-1	=>	ok 7
+long	a0	=>	ok 7
+double	a1	=>	ok 4018000000000000
+int	wide	=>	ok 3
+int	D	=>	ok 5
+int	expressions.maxdepth	=>	ok 100000
+string	expressions.maxdepth	=>	ok 100000
+bool	a0	=>	ok false
+int	deep0	=>	ok 1
+int	deep1	=>	ok 1

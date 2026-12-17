@@ -1,0 +1,19 @@
+random.seed 901
+network.size 10
+simulation.endtime 3000
+protocol.link IdleProtocol
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable link
+protocol.avg.transport tr
+protocol.tr UniformRandomTransport
+protocol.tr.mindelay 0
+init.rndlink WireKOut
+init.rndlink.k 3
+init.rndlink.protocol link
+init.sch CDScheduler
+init.sch.protocol avg
+control.obs SingleValueObserver
+control.obs.protocol avg
+
+# Expected failure: event-driven controls have no default step.
+protocol.avg.step 1000
