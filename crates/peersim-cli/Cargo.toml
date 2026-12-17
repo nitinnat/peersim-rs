@@ -1,0 +1,11 @@
+[package]
+name = "peersim-cli"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pscore = { path = "../pscore" }
+
+[[bin]]
+name = "peersim"
+path = "src/main.rs"

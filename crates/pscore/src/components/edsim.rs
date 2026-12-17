@@ -1,0 +1,181 @@
+//! `peersim.edsim`: `CDScheduler` and the `NextCycleEvent` family.
+
+use super::split_whitespace_java;
+use crate::error::{SimError, SimResult};
+use crate::network::NodeId;
+use crate::protocol::{Control, NextCycleEvent, NodeInitializer, Pid};
+use crate::sim::{Payload, Sim, SimRng};
+
+/// Schedules the first cycle of cycle-driven protocols under the event-driven engine.
+pub struct CDScheduler<R: SimRng> {
+    events: Vec<Box<dyn NextCycleEvent<R>>>,
+    pids: Vec<Pid>,
+    randstart: bool,
+}
+
+impl<R: SimRng> CDScheduler<R> {
+    pub fn new(prefix: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        if sim.cd_schedules.is_none() {
+            // the static initializer of the Java class: runs once, and its failure is an Error
+            let init_failed = |_| SimError::Java {
+                class: "java.lang.ExceptionInInitializerError",
+                message: None,
+            };
+            let names = sim
+                .config
+                .get_names("protocol")
+                .map_err(|_| init_failed(()))?;
+            let mut schedules = Vec::with_capacity(names.len());
+            for (pid, name) in names.iter().enumerate() {
+                schedules.push(if sim.protocols.get_mut(pid)?.cd().is_some() {
+                    Some(sim.scheduler(name, false).map_err(|_| init_failed(()))?)
+                } else {
+                    None
+                });
+            }
+            sim.cd_schedules = Some(schedules);
+        }
+        let parameter = format!("{prefix}.protocol");
+        let protocols = sim.config.get_string(&parameter)?;
+        let nextcycle = format!("{prefix}.nextcycle");
+        let mut pids = Vec::new();
+        let mut events = Vec::new();
+        for name in split_whitespace_java(&protocols) {
+            let pid = sim.config.lookup_pid(name)? as Pid;
+            if sim.protocols.get_mut(pid)?.cd().is_none() {
+                return Err(SimError::illegal_parameter(
+                    parameter,
+                    "Only CDProtocols are accepted here",
+                ));
+            }
+            pids.push(pid);
+            events.push(if sim.config.contains(&nextcycle) {
+                sim.new_next_cycle(&nextcycle)?
+            } else {
+                Box::new(FixedNextCycle)
+            });
+        }
+        Ok(CDScheduler {
+            events,
+            pids,
+            randstart: sim.config.contains(&format!("{prefix}.randstart")),
+        })
+    }
+}
+
+impl<R: SimRng> Control<R> for CDScheduler<R> {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        let mut i = 0;
+        while i < sim.network.size() {
+            self.initialize(sim.network.get(i), sim)?;
+            i += 1;
+        }
+        Ok(false)
+    }
+}
+
+impl<R: SimRng> NodeInitializer<R> for CDScheduler<R> {
+    fn initialize(&mut self, node: NodeId, sim: &mut Sim<R>) -> SimResult<()> {
+        let time = sim.time();
+        for (event, &pid) in self.events.iter().zip(&self.pids) {
+            let schedule = sim
+                .cd_schedules
+                .as_ref()
+                .and_then(|all| all.get(pid)?.as_ref());
+            let Some((step, from, until)) = schedule.map(|s| (s.step, s.from, s.until)) else {
+                return Err(SimError::Java {
+                    class: "java.lang.NullPointerException",
+                    message: None,
+                });
+            };
+            let event = event.clone_event();
+            let delay = if self.randstart {
+                sim.rng.next_long_bound(step)
+            } else {
+                0
+            };
+            let next = time.max(from).wrapping_add(delay);
+            if next < until {
+                sim.schedule(
+                    next.wrapping_sub(time),
+                    Payload::NextCycle(event),
+                    node,
+                    pid,
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `NextCycleEvent`: the next cycle starts exactly one step later.
+#[derive(Clone)]
+pub struct FixedNextCycle;
+
+impl<R: SimRng> NextCycleEvent<R> for FixedNextCycle {
+    fn java_class(&self) -> &'static str {
+        "peersim.edsim.NextCycleEvent"
+    }
+
+    fn clone_event(&self) -> Box<dyn NextCycleEvent<R>> {
+        Box::new(self.clone())
+    }
+
+    fn next_delay(&mut self, step: i64, _sim: &mut Sim<R>) -> i64 {
+        step
+    }
+}
+
+/// The next cycle starts after a uniform random delay of 1 to twice the step, less one.
+#[derive(Clone)]
+pub struct RandNextCycle;
+
+impl<R: SimRng> NextCycleEvent<R> for RandNextCycle {
+    fn java_class(&self) -> &'static str {
+        "peersim.edsim.RandNextCycle"
+    }
+
+    fn clone_event(&self) -> Box<dyn NextCycleEvent<R>> {
+        Box::new(self.clone())
+    }
+
+    fn next_delay(&mut self, step: i64, sim: &mut Sim<R>) -> i64 {
+        1 + sim.rng.next_long_bound((step << 1) - 1)
+    }
+}
+
+/// One cycle start at a random point of every interval of one step.
+#[derive(Clone)]
+pub struct RegRandNextCycle {
+    next_cycle_start: i64,
+}
+
+impl Default for RegRandNextCycle {
+    fn default() -> Self {
+        RegRandNextCycle {
+            next_cycle_start: -1,
+        }
+    }
+}
+
+impl<R: SimRng> NextCycleEvent<R> for RegRandNextCycle {
+    fn java_class(&self) -> &'static str {
+        "peersim.edsim.RegRandNextCycle"
+    }
+
+    fn clone_event(&self) -> Box<dyn NextCycleEvent<R>> {
+        Box::new(self.clone())
+    }
+
+    fn next_delay(&mut self, step: i64, sim: &mut Sim<R>) -> i64 {
+        let now = sim.time();
+        if self.next_cycle_start < 0 {
+            self.next_cycle_start = now + step;
+        }
+        while self.next_cycle_start <= now {
+            self.next_cycle_start += step;
+        }
+        self.next_cycle_start += step;
+        self.next_cycle_start - now - sim.rng.next_long_bound(step) - 1
+    }
+}

@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Stand-in for the `peersim` binary, used to test the conformance runner. It honours the same
+# command line by running the Java oracle, then injects the fault named by the suffix of the
+# name it is called under (peersim-fake.trace, peersim-fake.exit, ...; none for a correct run).
+# `mixed` picks a fault per entry from its arguments, so one run shows every verdict.
+set -u
+fault=${0##*/peersim-fake}
+fault=${fault#.}
+
+out= mode=digest step=
+while (( $# )); do
+	case $1 in
+		--trace-out) out=$2; shift 2 ;;
+		--trace-mode) mode=$2; shift 2 ;;
+		--trace-step) step=$2; shift 2 ;;
+		*) break ;;
+	esac
+done
+
+if [[ $fault == mixed ]]; then
+	faults=(trace stdout exit crash missing hang stderr notrace)
+	fault=${faults[$(cksum <<<"$*" | cut -d' ' -f1) % 16]:-}
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+java_run() { # <trace mode> <trace file> <config and arguments...>
+	java ${step:+-Dtrace.step=$step} -Dtrace.mode="$1" -Dtrace.out="$2" trace.Main "${@:3}" \
+		>"$tmp/stdout" 2>"$tmp/stderr"
+}
+middle() { echo $(( ($(wc -l <"$1") + 1) / 2 )); }
+
+# Changes the full trace's middle random draw (or stdout line, failing that) and reseals it.
+corrupt() { # <full trace>
+	local line
+	line=$(awk -v half="$(middle "$1")" '/^R / { last = NR; if (NR >= half) exit } END { print last + 0 }' "$1")
+	(( line )) || line=$(awk '/^O / { print NR; exit }' "$1")
+	head -n -1 "$1" | sed "${line}{/^O /s/\$/7/;/^R /{s/7\$/_/;s/[0-9]\$/7/;s/_\$/3/;};}" >"$tmp/body"
+	{ cat "$tmp/body"; echo "Z $(wc -l <"$tmp/body") $(sha256sum <"$tmp/body" | cut -d' ' -f1)"; } >"$1"
+}
+
+to_digest() { # <full trace>
+	echo "H peersim-digest 1"
+	awk '/^C / { if (dump) print seq, time, last; dump = 1; seq = $2; time = $3; last = NR; next }
+		dump && /^[NP] / { last = NR; next }
+		dump { print seq, time, last; dump = 0 }' "$1" \
+	| while read -r seq time records; do
+		echo "D $seq $time $records $(head -n "$records" "$1" | sha256sum | cut -d' ' -f1)"
+	done
+	tail -n 1 "$1"
+}
+
+case $fault in
+	hang) exec sleep 3600 ;;
+	crash)
+		echo "thread 'main' panicked at crates/pscore/src/network.rs:42:9:" >&2
+		echo "index out of bounds: the len is 10 but the index is 10" >&2
+		exit 101 ;;
+	missing)
+		echo "peersim: protocol peersim.extras.am.epidemic.xtman.XtmanProtocol is not implemented" >&2
+		exit 1 ;;
+esac
+
+if [[ $fault == trace ]]; then
+	java_run full "$tmp/full" "$@"; code=$?
+	if [[ -f $tmp/full ]]; then
+		corrupt "$tmp/full"
+		if [[ $mode == full ]]; then cp "$tmp/full" "$out"; else to_digest "$tmp/full" >"$out"; fi
+	fi
+else
+	java_run "$mode" "$out" "$@"; code=$?
+fi
+
+case $fault in
+	stdout) [[ -s $tmp/stdout ]] && sed -i "$(middle "$tmp/stdout")s/\$/ fake/" "$tmp/stdout" || echo fake >"$tmp/stdout" ;;
+	exit) code=$((code + 3)) ;;
+	stderr) echo "peersim: something went wrong" >"$tmp/stderr" ;;
+	notrace) rm -f "$out" ;;
+esac
+cat "$tmp/stdout"
+cat "$tmp/stderr" >&2
+exit $code
