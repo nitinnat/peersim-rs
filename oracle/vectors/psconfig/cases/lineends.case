@@ -1,0 +1,3 @@
+arg	inputs/lineends.txt
+arg	inputs/encoding.txt
+dumpall

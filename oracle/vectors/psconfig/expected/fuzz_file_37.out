@@ -1,0 +1,19 @@
+stderr	ConfigProperties: File inputs/fuzz_file_37.txt loaded.
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string	a	=>	ok a
+int	a	=>	ex	peersim.config.IllegalParameterException	Parameter "a": Probable recursive definition - exceeded maximum depth 100
+long	a	=>	ex	peersim.config.IllegalParameterException	Parameter "a": Probable recursive definition - exceeded maximum depth 100
+double	a	=>	ex	peersim.config.IllegalParameterException	Parameter "a": Probable recursive definition - exceeded maximum depth 100
+bool	a	=>	ok false
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false
+string	z	=>	ok {
+int	z	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.intValue()" because "<local2>" is null
+long	z	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.longValue()" because "<local2>" is null
+double	z	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.doubleValue()" because "<local2>" is null
+bool	z	=>	ok false

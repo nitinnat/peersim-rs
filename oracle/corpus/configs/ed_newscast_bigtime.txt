@@ -1,0 +1,39 @@
+# Newscast + aggregation in the event-driven engine with an end time above
+# 2^32, so CommonState.getIntTime() (used for newscast timestamps) shifts
+# the time right by 8 bits.
+CYCLE 10^10
+random.seed 618
+network.size 40
+simulation.endtime CYCLE*100
+simulation.logtime CYCLE*10
+
+protocol.nc example.newscast.SimpleNewscast
+protocol.nc.cache 8
+protocol.nc.step CYCLE
+
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable nc
+protocol.avg.step CYCLE
+protocol.avg.transport tr
+
+protocol.tr UniformRandomTransport
+protocol.tr.mindelay CYCLE/100
+protocol.tr.maxdelay CYCLE/2
+
+init.rndlink WireKOut
+init.rndlink.k 4
+init.rndlink.protocol nc
+init.vals LinearDistribution
+init.vals.protocol avg
+init.vals.max 40
+init.vals.min 1
+init.sch CDScheduler
+init.sch.protocol nc avg
+init.sch.randstart
+
+control.obs SingleValueObserver
+control.obs.protocol avg
+control.obs.step CYCLE*10
+control.deg DegreeStats
+control.deg.protocol nc
+control.deg.step CYCLE*25

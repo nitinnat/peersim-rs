@@ -1,0 +1,5 @@
+stderr	ConfigProperties: File inputs/fast_empty_linkable.txt loaded.
+load	ok
+config	ok
+names	protocol	=>	ok 2	protocol.a	protocol.b
+fast	=>	ex	peersim.config.MissingParameterException	Parameter "protocol." not found.

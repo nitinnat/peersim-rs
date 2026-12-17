@@ -1,0 +1,21 @@
+random.seed 901
+network.size 10
+simulation.endtime 3000
+protocol.link IdleProtocol
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable link
+protocol.avg.transport tr
+protocol.tr UniformRandomTransport
+protocol.tr.mindelay 0
+init.rndlink WireKOut
+init.rndlink.k 3
+init.rndlink.protocol link
+init.sch CDScheduler
+init.sch.protocol avg
+control.obs SingleValueObserver
+control.obs.protocol avg
+
+# Expected failure: priority bits outside [8, 31).
+protocol.avg.step 1000
+control.obs.step 1000
+simulation.timebits 40

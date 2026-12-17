@@ -1,0 +1,3 @@
+ï»¿bom.key 1
+latin éÿ bad utf8
+ok 2

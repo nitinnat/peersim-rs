@@ -1,0 +1,56 @@
+# DynamicNetwork "substitute": remove and add the same number (size bounds
+# are ignored). Positive and negative add; node initializers StarNI,
+# MethodInvoker (IdleProtocol.pack) and VectCopy.
+random.seed 205
+simulation.cycles 10
+network.size 50
+protocol.src peersim.vector.SingleValueHolder
+
+init.src PeakDistribution
+init.src.protocol src
+init.src.value 77
+init.src.peaks 1
+init.src.background 33
+
+control.dn1 DynamicNetwork
+control.dn1.add 5
+control.dn1.substitute
+control.dn1.maxsize 10
+control.dn1.init.0 StarNI
+control.dn1.init.0.protocol lnk
+control.dn1.init.0.pack
+control.dn1.init.1 MethodInvoker
+control.dn1.init.1.protocol lnk
+control.dn1.init.1.method pack
+
+control.dn2 DynamicNetwork
+control.dn2.add -3
+control.dn2.substitute
+control.dn2.minsize 1000
+control.dn2.step 3
+control.dn2.init.0 StarNI
+control.dn2.init.0.protocol lnk
+control.dn2.init.1 VectCopy
+control.dn2.init.1.protocol avg
+control.dn2.init.1.source src
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 50
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.zdeg DegreeStats
+control.zdeg.protocol lnk
+control.zdead DegreeStats
+control.zdead.protocol lnk
+control.zdead.linktype dead
+

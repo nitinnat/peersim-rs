@@ -1,0 +1,30 @@
+# SimpleNewscast as the topology for aggregation, with graph observers.
+random.seed 501
+simulation.cycles 15
+network.size 100
+
+protocol.nc example.newscast.SimpleNewscast
+protocol.nc.cache 10
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable nc
+
+init.rnd WireRingLattice
+init.rnd.protocol nc
+init.rnd.k 2
+init.pk example.aggregation.PeakDistributionInitializer
+init.pk.value 100
+init.pk.protocol avg
+
+control.ao example.aggregation.AverageObserver
+control.ao.protocol avg
+control.deg DegreeStats
+control.deg.protocol nc
+control.cl Clustering
+control.cl.protocol nc
+control.cl.undir
+control.cl.step 5
+control.gs GraphStats
+control.gs.protocol nc
+control.gs.undir
+control.gs.nl 5
+control.gs.step 5

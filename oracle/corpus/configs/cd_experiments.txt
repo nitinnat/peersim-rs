@@ -1,0 +1,29 @@
+# simulation.experiments > 1: the engine is re-run with a seed drawn from the
+# previous experiment's generator. Node IDs keep counting across experiments.
+random.seed 50
+simulation.experiments 3
+simulation.cycles 6
+network.size 30
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+init.uni UniformDistribution
+init.uni.protocol avg
+init.uni.max 100
+init.uni.min 0
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.avgo.FINAL
+control.dn DynamicNetwork
+control.dn.add 2
+control.dn.init.0 RandNI
+control.dn.init.0.protocol lnk
+control.dn.init.0.k 3
+control.deg DegreeStats
+control.deg.protocol lnk

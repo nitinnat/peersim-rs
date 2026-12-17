@@ -1,0 +1,5 @@
+arg	inputs/err_lone_backslash.txt
+arg	after=1
+arg	inputs/err_lone_backslash_nested.txt
+arg	after2=2
+dumpall

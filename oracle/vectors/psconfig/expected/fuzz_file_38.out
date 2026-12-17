@@ -1,0 +1,52 @@
+stderr	ConfigProperties: File inputs/fuzz_file_38.txt loaded.
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string	a	=>	ok a\t=\t1
+int	a	=>	ex	peersim.config.IllegalParameterException	Parameter "a": Probable recursive definition - exceeded maximum depth 100
+long	a	=>	ex	peersim.config.IllegalParameterException	Parameter "a": Probable recursive definition - exceeded maximum depth 100
+double	a	=>	ex	peersim.config.IllegalParameterException	Parameter "a": Probable recursive definition - exceeded maximum depth 100
+bool	a	=>	ok false
+string	b	=>	ok 1
+int	b	=>	ok 1
+long	b	=>	ok 1
+double	b	=>	ok 3ff0000000000000
+bool	b	=>	ok false
+string	blk11	=>	ok v
+int	blk11	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk11
+long	blk11	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk11
+double	blk11	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk11
+bool	blk11	=>	ok false
+string	blk11.blk13	=>	ok v
+int	blk11.blk13	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk11.blk13
+long	blk11.blk13	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk11.blk13
+double	blk11.blk13	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk11.blk13
+bool	blk11.blk13	=>	ok false
+string	blk11.x.y	=>	ok z
+int	blk11.x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property blk11.x.y
+long	blk11.x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property blk11.x.y
+double	blk11.x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property blk11.x.y
+bool	blk11.x.y	=>	ok false
+string	c	=>	ok 2
+int	c	=>	ok 2
+long	c	=>	ok 2
+double	c	=>	ok 4000000000000000
+bool	c	=>	ok false
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false
+string	x.y	=>	ok z
+int	x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property x.y
+long	x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property x.y
+double	x.y	=>	ex	peersim.config.MissingParameterException	Parameter "z" not found  when evaluating property x.y
+bool	x.y	=>	ok false
+string	\u00e9	=>	ok \u00fc
+int	\u00e9	=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property \u00e9
+long	\u00e9	=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property \u00e9
+double	\u00e9	=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property \u00e9
+bool	\u00e9	=>	ok false
+names	blk11	=>	ok 1	blk11.blk13
+names	blk11.x	=>	ok 1	blk11.x.y
+names	x	=>	ok 1	x.y

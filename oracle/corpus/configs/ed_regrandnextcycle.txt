@@ -1,0 +1,37 @@
+# CDScheduler with nextcycle RegRandNextCycle: one execution at a random
+# point of every regular cycle; combined with randstart.
+SIZE 40
+CYCLE 1000
+random.seed 608
+network.size SIZE
+simulation.endtime CYCLE*15
+
+protocol.tr UniformRandomTransport
+protocol.tr.mindelay 5
+protocol.tr.maxdelay 50
+
+init.sch CDScheduler
+init.sch.protocol avg
+init.sch.nextcycle peersim.edsim.RegRandNextCycle
+init.sch.randstart
+
+protocol.link IdleProtocol
+
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable link
+protocol.avg.step CYCLE
+protocol.avg.transport tr
+
+init.rndlink WireKOut
+init.rndlink.k 5
+init.rndlink.protocol link
+
+init.vals LinearDistribution
+init.vals.protocol avg
+init.vals.max SIZE
+init.vals.min 1
+
+control.obs SingleValueObserver
+control.obs.protocol avg
+control.obs.step CYCLE
+

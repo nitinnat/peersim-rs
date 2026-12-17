@@ -1,0 +1,6 @@
+arg	../../vendor/peersim-1.0.5/example/config-example3.txt
+dumpall
+names	protocol
+names	init
+names	control
+fast

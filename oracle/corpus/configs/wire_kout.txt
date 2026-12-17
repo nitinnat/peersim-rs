@@ -1,0 +1,41 @@
+# WireKOut: directed, undir, undirected (alias), pack, k >= network size.
+# Paths in "file"-like parameters are relative to oracle/ (the run directory).
+random.seed 101
+simulation.cycles 1
+network.size 30
+
+protocol.d IdleProtocol
+protocol.u IdleProtocol
+protocol.p IdleProtocol
+protocol.p.capacity 2
+protocol.big IdleProtocol
+protocol.big.capacity 100
+
+init.d WireKOut
+init.d.protocol d
+init.d.k 4
+init.u WireKOut
+init.u.protocol u
+init.u.k 3
+init.u.undir
+init.p WireKOut
+init.p.protocol p
+init.p.k 5
+init.p.pack
+init.big WireKOut
+init.big.protocol big
+init.big.k 100
+init.big.undirected
+init.big.pack
+
+control.gd GraphPrinter
+control.gd.protocol d
+control.gu GraphPrinter
+control.gu.protocol u
+control.gp GraphPrinter
+control.gp.protocol p
+control.sbig DegreeStats
+control.sbig.protocol big
+control.su DegreeStats
+control.su.protocol u
+control.su.method freq

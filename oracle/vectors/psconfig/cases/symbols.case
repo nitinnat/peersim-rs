@@ -1,0 +1,138 @@
+symbols	1
+symbols	a
+symbols	a+b
+symbols	b+a
+symbols	a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t+u+v+w+x+y+z
+symbols	z+y+x+w+v+u+t+s+r+q+p+o+n+m+l+k+j+i+h+g+f+e+d+c+b+a
+symbols	a1+a2+a3+a4+a5+a6+a7+a8
+symbols	a1+a2+a3+a4+a5+a6+a7+a8+a9
+symbols	a1+a2+a3+a4+a5+a6+a7+a8+a9+a10+a11+a12+a13+a14+a15+a16+a17
+symbols	a1+a2+a3+a4+a5+a6+a7+a8+a9+a10+a11+a12+a13+a14+a15+a16+a17+a18
+symbols	a1+a2+a3+a4+a5+a6+a7+a8+a9+a10+a11+a12+a13+a14+a15+a16+a17+a18+a19+a20+a21+a22+a23+a24+a25+a26+a27+a28+a29+a30+a31+a32+a33+a34+a35+a36+a37+a38+a39+a40
+symbols	Aa+BB+C#+Ab+BC
+symbols	BB+Aa
+symbols	Aa+BB
+symbols	network.size*protocol.lnk.degree+network.size
+symbols	control.shf.step/CYCLE*CYCLES+MINDELAY-MAXDELAY
+symbols	a = b
+symbols	a = b + c
+symbols	a = )
+symbols	a = * b
+symbols	a = 
+symbols	a =
+symbols	a = (b
+symbols	a = [b
+symbols	a = !b
+symbols	a = -b
+symbols	a = "s"
+symbols	a = 1 + c
+symbols	a = b = c
+symbols	(a = b) + c
+symbols	c + (a = b)
+symbols	c + a = b
+symbols	a == b
+symbols	a @
+symbols	a @ b
+symbols	a + @
+symbols	a + b @
+symbols	a = @
+symbols	a = b @
+symbols	(a @
+symbols	a (b
+symbols	a b
+symbols	a b c
+symbols	a (b + c) d
+symbols	a b^c
+symbols	a b^c d
+symbols	2 a
+symbols	a 2 b
+symbols	a + b ) c
+symbols	a + b ; c
+symbols	a ; b
+symbols	; a
+symbols	
+symbols	   
+symbols	a +
+symbols	a + * b
+symbols	a * (b + (c * (d
+symbols	[a, b, c]
+symbols	[a, b
+symbols	[a b]
+symbols	a.b.c + a . b . c
+symbols	a.b+a.b+a.b
+symbols	f(x)
+symbols	f(x, y)
+symbols	sin(x) + cos(y)
+symbols	a "s" b
+symbols	"a + b"
+symbols	a // b\n + c
+symbols	a // b
+symbols	a /* b */ + c
+symbols	a /* b + c
+symbols	a /*** b */ + c
+symbols	a /* b **/ + c
+symbols	a /* b ***/ + c
+symbols	a /* b */ c */ + d
+symbols	a /* * / */ + d
+symbols	a //\r\n+ b
+symbols	a //\r+ b
+symbols	a\n+\tb\r+ c
+symbols	a\\u002bb
+symbols	a\\u002b\\u0062
+symbols	a\\\\u002bb
+symbols	a+\\u00zzb
+symbols	a\\u00zz
+symbols	a \\u00zz
+symbols	a+b\\u00zz
+symbols	a+b \\u00zz
+symbols	a+b\\
+symbols	a+b\\x
+symbols	a+b\\u
+symbols	a+b\\u00
+symbols	"a\\\\u0041"+b
+symbols	été + Ω + 中文 + naïve
+symbols	a + ×
+symbols	a + ÷b
+symbols	a + ☃
+symbols	a + 😀
+symbols	a1.2e3 + 1.2e3a
+symbols	1e5e
+symbols	1.e
+symbols	1.e+
+symbols	.e
+symbols	.5e
+symbols	a.5
+symbols	5.a
+symbols	a$b_c.d$
+symbols	_ + $ + _$ + $_
+symbols	a^b^c
+symbols	a^^b
+symbols	a^ ^b
+symbols	a&&b||c
+symbols	a&b
+symbols	a|b
+symbols	a&&&b
+symbols	a<b>c<=d>=e==f!=g
+symbols	a=<b
+symbols	a=>b
+symbols	a<>b
+symbols	a!b
+symbols	a!=!b
+symbols	!a!
+symbols	a<=>b
+symbols	a===b
+symbols	a,b
+symbols	a]
+symbols	a)
+symbols	(a))
+symbols	((a)
+symbols	a + (b = c
+symbols	a + (b = c) + d
+symbols	x = y = z = w
+symbols	x = (y = z)
+symbols	[x = y, z]
+symbols	x.y = 1
+symbols	1 = x
+symbols	(x) = y
+symbols	x = = y
+symbols	x == = y

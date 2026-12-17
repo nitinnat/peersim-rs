@@ -1,0 +1,17 @@
+//! PeerSim 1.0.5's configuration system: property loading, typed getters with
+//! JEP expression evaluation, protocol ids, `FastConfig` and class-name lookup.
+//! Behaviour follows the Java original including its quirks; `tests/vectors.rs`
+//! checks it against outputs of the real classes.
+
+mod class;
+mod config;
+mod fast;
+mod jep;
+mod props;
+
+pub use class::{short_class_name, ClassRegistry};
+pub use config::{expression_symbols, Config, ConfigError, DEFAULT_MAXDEPTH};
+pub use fast::FastConfig;
+pub use jep::Number;
+pub use num_bigint::BigInt;
+pub use props::{LoadError, LoadExit, Loaded, Properties};

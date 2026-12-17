@@ -1,0 +1,14 @@
+c.exact peersim.core.GeneralNode
+c.short GeneralNode
+c.wrongpkg foo.bar.GeneralNode
+c.none Nonexistent
+c.none.pkg foo.Nonexistent
+c.dup Dup
+c.dup.exact dupb.Dup
+c.dup.wrongpkg x.Dup
+c.twice Twice
+c.twice.exact twice.Twice
+c.node Node
+c.empty
+c.inner peersim.core.Network
+c.case generalnode

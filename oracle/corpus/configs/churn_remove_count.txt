@@ -1,0 +1,29 @@
+# DynamicNetwork removing a fixed number of random nodes down to minsize.
+random.seed 203
+simulation.cycles 12
+network.size 50
+
+control.dn DynamicNetwork
+control.dn.add -4
+control.dn.minsize 21
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 50
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.zdeg DegreeStats
+control.zdeg.protocol lnk
+control.zdead DegreeStats
+control.zdead.protocol lnk
+control.zdead.linktype dead
+

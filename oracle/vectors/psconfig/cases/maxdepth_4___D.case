@@ -1,0 +1,18 @@
+arg	inputs/maxdepth.txt
+arg	expressions.maxdepth=4 ; D
+int	a0
+int	a1
+int	a2
+int	a3
+int	a4
+int	a5
+int_d	a0	-1
+long	a0
+double	a1
+int	loop
+int_d	loop	9
+int	wide
+int	D
+int	expressions.maxdepth
+string	expressions.maxdepth
+bool	a0

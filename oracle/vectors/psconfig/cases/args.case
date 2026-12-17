@@ -1,0 +1,67 @@
+arg	inputs/syntax.txt
+arg	simple=43
+arg	new.key  =  spaced value 
+arg	esc=a\\tb\\u0041\\n\\q\\\\z
+arg	key\\ with\\ space=v
+arg	key\\=eq\\:col=v2
+arg	colon:sep
+arg	ws sep
+arg	ws2   =   sep2
+arg	ws3   :   sep3
+arg	ws4 = = sep4
+arg	ws5\tsep5
+arg	ws6\u000csep6
+arg	#comment=1
+arg	!bang=1
+arg	  #indented.comment=1
+arg	not#comment=1
+arg	nonexistentfile.txt
+arg	
+arg	   
+arg	inputs
+arg	bad=\\u12G4
+arg	bad2=\\u12
+arg	good.after.bad=1\nbad3=\\uZZZZ\nnot.reached=1
+arg	multi=1\nline2=2\n\n#c\nline3 3
+arg	uni=\u00e9\u4e2d
+arg	\u00e9key=1
+arg	uniesc=\\u00e9\\u4e2d
+arg	surr=\\ud83d\\ude00
+arg	trail=b\\
+arg	trail2=b\\\\
+arg	cont=1\\\n   2
+arg	cont2=1\\\r\n\t 2\\\r3
+arg	cont3\\\n=x
+arg	\\\n#cont.comment=1
+arg	=emptykey
+arg	justkey
+arg	justkey2=
+arg	justkey3 
+arg	sp=\\ 
+arg	tb=\\t
+arg	nb=\u00a0
+arg	tsp=true 
+arg	lsp=  true
+arg	expr.sp=  1 + 2  
+arg	cr.in=a\rcr.next=b
+arg	\tlead.tab=1
+arg	\u000clead.ff=1
+arg	dup=cmdline
+arg	block.a.x=overridden
+arg	{
+arg	}
+arg	a=b=c:d e
+arg	inputs/lineends.txt
+arg	nonl=8
+dumpall
+bool	sp
+bool	tb
+bool	nb
+bool	tsp
+bool	lsp
+bool_d	sp	true
+bool_d	tb	true
+bool_d	nb	true
+int	expr.sp
+string	expr.sp
+string	new.key

@@ -1,0 +1,27 @@
+# AvgBalance: nodes switch themselves to DOWN once they are within 1 of the
+# average, so the trace shows fail state 2.
+random.seed 504
+simulation.cycles 25
+network.size 40
+
+protocol.lnk IdleProtocol
+protocol.ab example.loadbalance.AvgBalance
+protocol.ab.linkable lnk
+protocol.ab.quota 20
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 5
+init.lin LinearDistribution
+init.lin.protocol ab
+init.lin.max 100
+init.lin.min 1
+
+control.lbo example.loadbalance.LBObserver
+control.lbo.protocol ab
+control.qo example.loadbalance.QuotaObserver
+control.qo.protocol ab
+control.rq example.loadbalance.ResetQuota
+control.rq.protocol ab
+control.zdeg DegreeStats
+control.zdeg.protocol lnk

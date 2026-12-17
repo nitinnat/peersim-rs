@@ -1,0 +1,62 @@
+# UniformDistribution: double, float, int with a non power-of-two range,
+# long with a power-of-two range and with a huge range.
+random.seed 303
+simulation.cycles 1
+network.size 25
+
+protocol.sv peersim.vector.SingleValueHolder
+protocol.sd peersim.vector.SingleValueHolder
+protocol.tv peersim.vector.TestVectors
+protocol.tw peersim.vector.TestVectors
+
+init.a UniformDistribution
+init.a.protocol sv
+init.a.max 5
+init.a.min 2
+init.b UniformDistribution
+init.b.protocol sd
+init.b.max 1
+init.c UniformDistribution
+init.c.protocol tv
+init.c.setter setFValue
+init.c.max 100
+init.c.min 0
+init.d UniformDistribution
+init.d.protocol tv
+init.d.setter setIValue
+init.d.max 107
+init.d.min 7
+init.e UniformDistribution
+init.e.protocol tv
+init.e.setter setLValue
+init.e.max 64
+init.e.min 0
+init.f UniformDistribution
+init.f.protocol tw
+init.f.setter setLValue
+init.f.max 6*10^18
+init.f.min 0
+init.g UniformDistribution
+init.g.protocol tw
+init.g.setter setIValue
+init.g.max 10
+
+control.v1 ValueDumper
+control.v1.protocol sv
+control.v2 ValueDumper
+control.v2.protocol sd
+control.v3 ValueDumper
+control.v3.protocol tv
+control.v3.getter getFValue
+control.v4 ValueDumper
+control.v4.protocol tv
+control.v4.getter getIValue
+control.v5 ValueDumper
+control.v5.protocol tv
+control.v5.getter getLValue
+control.v6 ValueDumper
+control.v6.protocol tw
+control.v6.getter getLValue
+control.v7 VectorObserver
+control.v7.protocol tw
+control.v7.getter getIValue

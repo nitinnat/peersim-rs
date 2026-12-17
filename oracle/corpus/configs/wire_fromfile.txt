@@ -1,0 +1,30 @@
+# WireFromFile: neighbour-list file with comments, blank lines and
+# out-of-range entries; "k" caps the neighbours read per line; undir.
+# The file path is relative to oracle/ (the run directory).
+random.seed 108
+simulation.cycles 1
+network.size 12
+
+protocol.all IdleProtocol
+protocol.k1 IdleProtocol
+protocol.und IdleProtocol
+
+init.all WireFromFile
+init.all.protocol all
+init.all.file corpus/data/graph12.txt
+init.k1 WireFromFile
+init.k1.protocol k1
+init.k1.file corpus/data/graph12.txt
+init.k1.k 1
+init.und WireFromFile
+init.und.protocol und
+init.und.file corpus/data/graph12.txt
+init.und.undir
+init.und.pack
+
+control.g1 GraphPrinter
+control.g1.protocol all
+control.g2 GraphPrinter
+control.g2.protocol k1
+control.g3 GraphPrinter
+control.g3.protocol und

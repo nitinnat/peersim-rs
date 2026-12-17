@@ -1,0 +1,30 @@
+# A control returning true stops the run. Because CDSimulator evaluates
+# "stop = stop || control.execute()", controls sorted after the stopping one
+# are skipped in the final cycle.
+random.seed 51
+simulation.cycles 100
+network.size 50
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 5
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 50
+init.lin.min 1
+
+control.a_before VectorObserver
+control.a_before.protocol avg
+control.b_stop example.aggregation.AverageObserver
+control.b_stop.protocol avg
+control.b_stop.accuracy 0.5
+control.c_after SingleValueObserver
+control.c_after.protocol avg
+control.c_after.accuracy 0.001
+control.d_final VectorObserver
+control.d_final.protocol avg
+control.d_final.FINAL

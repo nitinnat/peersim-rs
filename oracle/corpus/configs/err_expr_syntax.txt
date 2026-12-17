@@ -1,0 +1,14 @@
+random.seed 900
+simulation.cycles 3
+network.size 10
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+
+# Expected failure: malformed expression.
+control.avgo.step 2 +

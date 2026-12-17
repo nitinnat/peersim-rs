@@ -1,0 +1,6 @@
+crlf.a 1
+crlf.b 2 \
+ 3
+cr.only 4cr.next 5
+bom.free 6
+nonl 7

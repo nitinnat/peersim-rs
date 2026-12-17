@@ -1,0 +1,33 @@
+# WireRegRootedTree: k 2, k 3 undir, k 0 (no-op), k larger than the network.
+random.seed 107
+simulation.cycles 1
+network.size 20
+
+protocol.k2 IdleProtocol
+protocol.k3 IdleProtocol
+protocol.k0 IdleProtocol
+protocol.k99 IdleProtocol
+
+init.k2 WireRegRootedTree
+init.k2.protocol k2
+init.k2.k 2
+init.k3 WireRegRootedTree
+init.k3.protocol k3
+init.k3.k 3
+init.k3.undir
+init.k0 WireRegRootedTree
+init.k0.protocol k0
+init.k0.k 0
+init.k99 WireRegRootedTree
+init.k99.protocol k99
+init.k99.k 99
+init.k99.pack
+
+control.g2 GraphPrinter
+control.g2.protocol k2
+control.g3 GraphPrinter
+control.g3.protocol k3
+control.g0 GraphPrinter
+control.g0.protocol k0
+control.g99 GraphPrinter
+control.g99.protocol k99

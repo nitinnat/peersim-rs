@@ -1,0 +1,30 @@
+stderr	ConfigProperties: File inputs/fuzz_file_23.txt loaded.
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string	a	=>	ok 
+int	a	=>	ex	peersim.config.MissingParameterException	Parameter "a" not found  when evaluating property a
+long	a	=>	ex	peersim.config.MissingParameterException	Parameter "a" not found  when evaluating property a
+double	a	=>	ex	peersim.config.MissingParameterException	Parameter "a" not found  when evaluating property a
+bool	a	=>	ex	peersim.config.MissingParameterException	Parameter "a" not found Blank value is not accepted when parsing Boolean.
+string	a{	=>	ok 
+int	a{	=>	ex	peersim.config.MissingParameterException	Parameter "a{" not found  when evaluating property a{
+long	a{	=>	ex	peersim.config.MissingParameterException	Parameter "a{" not found  when evaluating property a{
+double	a{	=>	ex	peersim.config.MissingParameterException	Parameter "a{" not found  when evaluating property a{
+bool	a{	=>	ex	peersim.config.MissingParameterException	Parameter "a{" not found Blank value is not accepted when parsing Boolean.
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false
+string	x.y	=>	ok z
+int	x.y	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.intValue()" because "<local2>" is null
+long	x.y	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.longValue()" because "<local2>" is null
+double	x.y	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.doubleValue()" because "<local2>" is null
+bool	x.y	=>	ok false
+string	z	=>	ok {
+int	z	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.intValue()" because "<local2>" is null
+long	z	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.longValue()" because "<local2>" is null
+double	z	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.doubleValue()" because "<local2>" is null
+bool	z	=>	ok false
+names	x	=>	ok 1	x.y

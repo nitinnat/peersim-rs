@@ -1,0 +1,29 @@
+# DynamicNetwork with -1 < add < 0: removes a fraction of the current size.
+random.seed 204
+simulation.cycles 10
+network.size 50
+
+control.dn DynamicNetwork
+control.dn.add -0.15
+control.dn.step 2
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 50
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.zdeg DegreeStats
+control.zdeg.protocol lnk
+control.zdead DegreeStats
+control.zdead.protocol lnk
+control.zdead.linktype dead
+

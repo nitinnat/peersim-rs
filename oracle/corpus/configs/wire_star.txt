@@ -1,0 +1,20 @@
+# WireStar: directed (all point to node 0), undir, pack.
+random.seed 106
+simulation.cycles 1
+network.size 12
+
+protocol.d IdleProtocol
+protocol.u IdleProtocol
+protocol.u.capacity 2
+
+init.d WireStar
+init.d.protocol d
+init.d.pack
+init.u WireStar
+init.u.protocol u
+init.u.undir
+
+control.gd GraphPrinter
+control.gd.protocol d
+control.gu GraphPrinter
+control.gu.protocol u

@@ -1,0 +1,18 @@
+random.seed 901
+network.size 10
+simulation.endtime 3000
+protocol.link IdleProtocol
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable link
+init.rndlink WireKOut
+init.rndlink.k 3
+init.rndlink.protocol link
+init.sch CDScheduler
+init.sch.protocol avg
+control.obs SingleValueObserver
+control.obs.protocol avg
+
+# Expected failure: AverageED without "transport" fails when it first
+# tries to send (IllegalParameterException thrown from inside the run).
+protocol.avg.step 1000
+control.obs.step 1000

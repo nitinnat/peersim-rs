@@ -1,0 +1,32 @@
+# DegreeStats linktype live / all / dead while nodes are being removed
+# (links to removed nodes stay in the IdleProtocol neighbour lists).
+random.seed 402
+simulation.cycles 8
+network.size 60
+
+protocol.lnk IdleProtocol
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 5
+
+control.a_dn DynamicNetwork
+control.a_dn.add -5
+control.a_dn.minsize 30
+control.live DegreeStats
+control.live.protocol lnk
+control.live.linktype live
+control.all DegreeStats
+control.all.protocol lnk
+control.all.linktype all
+control.dead DegreeStats
+control.dead.protocol lnk
+control.dead.linktype dead
+control.deadf DegreeStats
+control.deadf.protocol lnk
+control.deadf.linktype dead
+control.deadf.method freq
+control.deadf.step 4
+control.und DegreeStats
+control.und.protocol lnk
+control.und.undir

@@ -1,0 +1,49 @@
+# PeakDistribution: default single peak, several peaks (value is split),
+# fractional peaks, background, integer setters (integer division).
+random.seed 302
+simulation.cycles 1
+network.size 16
+
+protocol.p1 peersim.vector.SingleValueHolder
+protocol.p3 peersim.vector.SingleValueHolder
+protocol.pf peersim.vector.SingleValueHolder
+protocol.tv peersim.vector.TestVectors
+
+init.p1 PeakDistribution
+init.p1.protocol p1
+init.p1.value 1000
+init.p3 PeakDistribution
+init.p3.protocol p3
+init.p3.value 1000
+init.p3.peaks 3
+init.p3.background -1.5
+init.pf PeakDistribution
+init.pf.protocol pf
+init.pf.value 10
+init.pf.peaks 0.25
+init.pi PeakDistribution
+init.pi.protocol tv
+init.pi.setter setIValue
+init.pi.value 100
+init.pi.peaks 3
+init.pi.background 7
+init.pl PeakDistribution
+init.pl.protocol tv
+init.pl.setter setLValue
+init.pl.value 2^40
+init.pl.peaks 0.5
+
+control.v1 ValueDumper
+control.v1.protocol p1
+control.v2 ValueDumper
+control.v2.protocol p3
+control.v3 ValueDumper
+control.v3.protocol pf
+control.v4 ValueDumper
+control.v4.protocol tv
+control.v4.getter getIValue
+control.v5 ValueDumper
+control.v5.protocol tv
+control.v5.getter getLValue
+control.o1 SingleValueObserver
+control.o1.protocol p3

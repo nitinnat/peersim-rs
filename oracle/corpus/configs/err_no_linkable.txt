@@ -1,0 +1,15 @@
+random.seed 900
+simulation.cycles 3
+network.size 10
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 3
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+
+# Expected failure: AverageFunction without its "linkable" parameter fails
+# on first use (see the second protocol).
+protocol.avg2 example.aggregation.AverageFunction

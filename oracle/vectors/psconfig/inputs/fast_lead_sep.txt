@@ -1,0 +1,2 @@
+protocol.a A
+protocol.a.linkable  -a

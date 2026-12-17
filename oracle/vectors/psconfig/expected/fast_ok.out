@@ -1,0 +1,45 @@
+stderr	ConfigProperties: File inputs/fast_ok.txt loaded.
+load	ok
+config	ok
+names	protocol	=>	ok 6	protocol.tr	protocol.lnk	protocol.app	protocol.multi	protocol.none	protocol.seponly
+fast	=>	ok 6
+fast.has_linkable	0	=>	ok false
+fast.num_linkables	0	=>	ok 0
+fast.linkable	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.tr": Protocol 0 has no linkable parameter with index0
+fast.linkable_at	0	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.tr": Protocol 0 has no linkable parameter with index0
+fast.has_transport	0	=>	ok false
+fast.transport	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.tr": Protocol 0 has no transport parameter
+fast.has_linkable	1	=>	ok false
+fast.num_linkables	1	=>	ok 0
+fast.linkable	1	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.lnk": Protocol 1 has no linkable parameter with index0
+fast.linkable_at	1	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.lnk": Protocol 1 has no linkable parameter with index0
+fast.has_transport	1	=>	ok false
+fast.transport	1	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.lnk": Protocol 1 has no transport parameter
+fast.has_linkable	2	=>	ok true
+fast.num_linkables	2	=>	ok 1
+fast.linkable	2	=>	ok 1
+fast.linkable_at	2	0	=>	ok 1
+fast.linkable_at	2	1	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.app": Protocol 2 has no linkable parameter with index1
+fast.has_transport	2	=>	ok true
+fast.transport	2	=>	ok 0
+fast.has_linkable	3	=>	ok true
+fast.num_linkables	3	=>	ok 3
+fast.linkable	3	=>	ok 1
+fast.linkable_at	3	0	=>	ok 1
+fast.linkable_at	3	1	=>	ok 2
+fast.linkable_at	3	2	=>	ok 3
+fast.linkable_at	3	3	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.multi": Protocol 3 has no linkable parameter with index3
+fast.has_transport	3	=>	ok true
+fast.transport	3	=>	ok 2
+fast.has_linkable	4	=>	ok false
+fast.num_linkables	4	=>	ok 0
+fast.linkable	4	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.none": Protocol 4 has no linkable parameter with index0
+fast.linkable_at	4	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.none": Protocol 4 has no linkable parameter with index0
+fast.has_transport	4	=>	ok false
+fast.transport	4	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.none": Protocol 4 has no transport parameter
+fast.has_linkable	5	=>	ok false
+fast.num_linkables	5	=>	ok 0
+fast.linkable	5	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.seponly": Protocol 5 has no linkable parameter with index0
+fast.linkable_at	5	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.seponly": Protocol 5 has no linkable parameter with index0
+fast.has_transport	5	=>	ok false
+fast.transport	5	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.seponly": Protocol 5 has no transport parameter

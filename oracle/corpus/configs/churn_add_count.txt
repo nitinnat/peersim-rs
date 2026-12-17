@@ -1,0 +1,35 @@
+# DynamicNetwork adding a fixed number of nodes up to maxsize (the last
+# batch is clipped), RandNI node initializer, array growth past
+# network.initialCapacity.
+random.seed 201
+simulation.cycles 10
+network.size 50
+network.initialCapacity 55
+
+control.dn DynamicNetwork
+control.dn.add 7
+control.dn.maxsize 80
+control.dn.init.rnd RandNI
+control.dn.init.rnd.protocol lnk
+control.dn.init.rnd.k 4
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 50
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.zdeg DegreeStats
+control.zdeg.protocol lnk
+control.zdead DegreeStats
+control.zdead.protocol lnk
+control.zdead.linktype dead
+

@@ -1,0 +1,6 @@
+arg	inputs/maxdepth.txt
+int	a0
+int	loop
+int	loop2
+int	deep0
+int	deep1

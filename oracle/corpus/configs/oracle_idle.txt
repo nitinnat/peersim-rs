@@ -1,0 +1,27 @@
+# OracleIdleProtocol: every node sees the whole (current) network as its
+# neighbourhood; combined with churn and a shuffle.
+random.seed 208
+simulation.cycles 10
+network.size 40
+
+protocol.lnk OracleIdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 40
+init.lin.min 1
+
+control.shf Shuffle
+control.shf.step 3
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.dn DynamicNetwork
+control.dn.add -2
+control.dn.from 2
+control.dn.until 6
+control.zdeg DegreeStats
+control.zdeg.protocol lnk
+control.zdeg.n 5
+control.zdeg.method list

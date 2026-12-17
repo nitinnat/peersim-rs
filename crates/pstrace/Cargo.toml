@@ -4,3 +4,9 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+sha2 = "0.11"
+flate2 = "1"
+
+[[bin]]
+name = "tracediff"
+path = "src/bin/tracediff.rs"

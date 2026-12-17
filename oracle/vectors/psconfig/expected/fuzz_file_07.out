@@ -1,0 +1,29 @@
+stderr	ConfigProperties: File inputs/fuzz_file_07.txt loaded.
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string		=>	ok z \u00e9 \u00fc
+int		=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property 
+long		=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property 
+double		=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property 
+bool		=>	ok false
+string	k	=>	ok v
+int	k	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property k
+long	k	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property k
+double	k	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property k
+bool	k	=>	ok false
+string	p	=>	ok q r
+int	p	=>	ex	peersim.config.MissingParameterException	Parameter "r" not found  when evaluating property p
+long	p	=>	ex	peersim.config.MissingParameterException	Parameter "r" not found  when evaluating property p
+double	p	=>	ex	peersim.config.MissingParameterException	Parameter "r" not found  when evaluating property p
+bool	p	=>	ok false
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false
+string	\u00e9	=>	ok \u00fc
+int	\u00e9	=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property \u00e9
+long	\u00e9	=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property \u00e9
+double	\u00e9	=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property \u00e9
+bool	\u00e9	=>	ok false

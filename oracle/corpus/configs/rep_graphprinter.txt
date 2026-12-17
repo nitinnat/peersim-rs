@@ -1,0 +1,44 @@
+# GraphPrinter: every output format, directed and undirected views.
+random.seed 407
+simulation.cycles 1
+network.size 8
+
+protocol.lnk IdleProtocol
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 2
+
+control.p1 GraphPrinter
+control.p1.protocol lnk
+control.p2 GraphPrinter
+control.p2.protocol lnk
+control.p2.format neighborlist
+control.p2.undir
+control.p3 GraphPrinter
+control.p3.protocol lnk
+control.p3.format edgelist
+control.p4 GraphPrinter
+control.p4.protocol lnk
+control.p4.format chaco
+control.p4.undir
+control.p5 GraphPrinter
+control.p5.protocol lnk
+control.p5.format netmeter
+control.p6 GraphPrinter
+control.p6.protocol lnk
+control.p6.format gml
+control.p7 GraphPrinter
+control.p7.protocol lnk
+control.p7.format dot
+control.p8 GraphPrinter
+control.p8.protocol lnk
+control.p8.format dot
+control.p8.undirected
+control.p9 GraphPrinter
+control.p9.protocol lnk
+control.p9.format gml
+control.p9.undir
+control.q1 GraphPrinter
+control.q1.protocol lnk
+control.q1.format nosuchformat

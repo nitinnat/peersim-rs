@@ -1,0 +1,23 @@
+# FullNextCycle with "getpair": each step picks a uniformly random node
+# (with replacement).
+random.seed 45
+simulation.cycles 10
+simulation.nodefaultcycle
+network.size 50
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 50
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+control.nc peersim.cdsim.FullNextCycle
+control.nc.getpair

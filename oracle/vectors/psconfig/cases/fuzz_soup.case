@@ -1,0 +1,2 @@
+arg	inputs/fuzz_soup.txt
+dumpall

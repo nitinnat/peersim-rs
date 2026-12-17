@@ -1,0 +1,8 @@
+stderr	ConfigProperties: File inputs/names.txt loaded.
+stderr	ConfigProperties: Property 'include.protocol' set.
+load	ok
+config	ok
+names	protocol	=>	ok 0
+lookup	a	=>	ex	peersim.config.MissingParameterException	Parameter "protocol.a" not found.
+lookup_i	0	=>	ok \0
+fast	=>	ok 0

@@ -1,0 +1,21 @@
+# BasicBalance with the default quota (1), never reset, over newscast.
+random.seed 503
+simulation.cycles 10
+network.size 40
+
+protocol.ncast example.newscast.SimpleNewscast
+protocol.ncast.cache 6
+protocol.bb example.loadbalance.BasicBalance
+protocol.bb.linkable ncast
+
+init.rnd WireKOut
+init.rnd.protocol ncast
+init.rnd.k 6
+init.pk example.aggregation.PeakDistributionInitializer
+init.pk.value 400
+init.pk.protocol bb
+
+control.lbo example.loadbalance.LBObserver
+control.lbo.protocol bb
+control.qo example.loadbalance.QuotaObserver
+control.qo.protocol bb

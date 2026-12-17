@@ -1,0 +1,34 @@
+# WireScaleFreeBA: k 1, k 3, undir, and k >= network size (no-op).
+random.seed 104
+simulation.cycles 1
+network.size 60
+
+protocol.k1 IdleProtocol
+protocol.k3 IdleProtocol
+protocol.und IdleProtocol
+protocol.noop IdleProtocol
+
+init.k1 WireScaleFreeBA
+init.k1.protocol k1
+init.k1.k 1
+init.k3 WireScaleFreeBA
+init.k3.protocol k3
+init.k3.k 3
+init.und WireScaleFreeBA
+init.und.protocol und
+init.und.k 2
+init.und.undir
+init.und.pack
+init.noop WireScaleFreeBA
+init.noop.protocol noop
+init.noop.k 60
+
+control.g1 GraphPrinter
+control.g1.protocol k1
+control.g3 GraphPrinter
+control.g3.protocol k3
+control.d1 DegreeStats
+control.d1.protocol und
+control.d1.method freq
+control.d2 DegreeStats
+control.d2.protocol noop

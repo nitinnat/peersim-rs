@@ -1,0 +1,47 @@
+# WireByMethod: static wiring methods found by reflection. Arguments after
+# the graph come from arg1, arg2, ...; a trailing Random is supplied.
+random.seed 109
+simulation.cycles 1
+network.size 20
+
+protocol.kout IdleProtocol
+protocol.cube IdleProtocol
+protocol.ws IdleProtocol
+protocol.ring IdleProtocol
+protocol.ba IdleProtocol
+
+init.kout WireByMethod
+init.kout.protocol kout
+init.kout.method wireKOut
+init.kout.arg1 3
+init.cube WireByMethod
+init.cube.protocol cube
+init.cube.class peersim.graph.GraphFactory
+init.cube.method wireHypercube
+init.ws WireByMethod
+init.ws.protocol ws
+init.ws.class GraphFactory
+init.ws.method wireWS
+init.ws.arg1 4
+init.ws.arg2 0.25
+init.ws.undir
+init.ring WireByMethod
+init.ring.protocol ring
+init.ring.method wireRingLattice
+init.ring.arg1 2
+init.ring.pack
+init.ba WireByMethod
+init.ba.protocol ba
+init.ba.method wireScaleFreeBA
+init.ba.arg1 2
+
+control.g1 GraphPrinter
+control.g1.protocol kout
+control.g2 GraphPrinter
+control.g2.protocol cube
+control.g3 GraphPrinter
+control.g3.protocol ws
+control.g4 GraphPrinter
+control.g4.protocol ring
+control.g5 GraphPrinter
+control.g5.protocol ba

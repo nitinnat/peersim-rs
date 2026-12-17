@@ -1,0 +1,12 @@
+protocol.lnk IdleProtocol
+protocol.tr UniformRandomTransport
+protocol.app Foo
+protocol.app.linkable lnk
+protocol.app.transport tr
+protocol.multi Bar
+protocol.multi.linkable lnk, app;multi
+protocol.multi.transport   app
+protocol.none Baz
+protocol.seponly Q
+protocol.seponly.linkable ,
+order.protocol tr lnk

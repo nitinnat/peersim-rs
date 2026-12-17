@@ -1,0 +1,59 @@
+# LinearDistribution on double, float, int and long setters; default min
+# (-max); VectorObserver and ValueDumper with explicit getters.
+random.seed 301
+simulation.cycles 1
+network.size 12
+
+protocol.sv peersim.vector.SingleValueHolder
+protocol.tv peersim.vector.TestVectors
+
+init.a LinearDistribution
+init.a.protocol sv
+init.a.max 10
+init.b LinearDistribution
+init.b.protocol tv
+init.b.setter setIValue
+init.b.max 100
+init.b.min 3
+init.c LinearDistribution
+init.c.protocol tv
+init.c.setter setLValue
+init.c.max 10^12
+init.c.min -5
+init.d LinearDistribution
+init.d.protocol tv
+init.d.setter setFValue
+init.d.max 1
+init.d.min 0
+init.e LinearDistribution
+init.e.protocol tv
+init.e.max 7.5
+init.e.min 2.5
+
+control.o1 VectorObserver
+control.o1.protocol sv
+control.o2 VectorObserver
+control.o2.protocol tv
+control.o2.getter getIValue
+control.o3 VectorObserver
+control.o3.protocol tv
+control.o3.getter getLValue
+control.o4 VectorObserver
+control.o4.protocol tv
+control.o4.getter getFValue
+control.o5 VectorObserver
+control.o5.protocol tv
+control.o5.getter getValue
+control.v1 ValueDumper
+control.v1.protocol sv
+control.v2 ValueDumper
+control.v2.protocol tv
+control.v2.getter getIValue
+control.v3 ValueDumper
+control.v3.protocol tv
+control.v3.getter getLValue
+control.v4 ValueDumper
+control.v4.protocol tv
+control.v4.getter getFValue
+control.v5 ValueDumper
+control.v5.protocol tv

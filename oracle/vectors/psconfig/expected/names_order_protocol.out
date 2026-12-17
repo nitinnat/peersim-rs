@@ -1,0 +1,40 @@
+stderr	ConfigProperties: File inputs/names.txt loaded.
+stderr	ConfigProperties: Property 'order.protocol=c;a' set.
+load	ok
+config	ok
+names	protocol	=>	ok 4	protocol.c	protocol.a	protocol.	protocol.b
+lookup	a	=>	ok 1
+lookup	b	=>	ok 3
+lookup	c	=>	ok 0
+lookup		=>	ok 2
+lookup_i	0	=>	ok c
+lookup_i	1	=>	ok a
+lookup_i	2	=>	ok 
+lookup_i	3	=>	ok b
+pid	x.protocol	=>	ok 1
+fast	=>	ok 4
+fast.has_linkable	0	=>	ok true
+fast.num_linkables	0	=>	ok 1
+fast.linkable	0	=>	ok 1
+fast.linkable_at	0	0	=>	ok 1
+fast.linkable_at	0	1	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.c": Protocol 0 has no linkable parameter with index1
+fast.has_transport	0	=>	ok false
+fast.transport	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.c": Protocol 0 has no transport parameter
+fast.has_linkable	1	=>	ok false
+fast.num_linkables	1	=>	ok 0
+fast.linkable	1	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.a": Protocol 1 has no linkable parameter with index0
+fast.linkable_at	1	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.a": Protocol 1 has no linkable parameter with index0
+fast.has_transport	1	=>	ok false
+fast.transport	1	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.a": Protocol 1 has no transport parameter
+fast.has_linkable	2	=>	ok false
+fast.num_linkables	2	=>	ok 0
+fast.linkable	2	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.": Protocol 2 has no linkable parameter with index0
+fast.linkable_at	2	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.": Protocol 2 has no linkable parameter with index0
+fast.has_transport	2	=>	ok false
+fast.transport	2	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.": Protocol 2 has no transport parameter
+fast.has_linkable	3	=>	ok false
+fast.num_linkables	3	=>	ok 0
+fast.linkable	3	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.b": Protocol 3 has no linkable parameter with index0
+fast.linkable_at	3	0	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.b": Protocol 3 has no linkable parameter with index0
+fast.has_transport	3	=>	ok false
+fast.transport	3	=>	ex	peersim.config.IllegalParameterException	Parameter "protocol.b": Protocol 3 has no transport parameter

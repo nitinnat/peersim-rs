@@ -1,0 +1,43 @@
+# E2ETransport: latencies from a router matrix loaded by KingParser (with
+# ratio) and routers assigned by UniformRouterAssignment; "local" adds a
+# fixed delay at both ends. The file path is relative to oracle/.
+SIZE 40
+CYCLE 2000
+random.seed 606
+network.size SIZE
+simulation.endtime CYCLE*12
+
+protocol.tr E2ETransport
+protocol.tr.local 7
+
+init.king KingParser
+init.king.file corpus/data/king8.map
+init.king.ratio 1.5
+init.routers UniformRouterAssignment
+init.routers.protocol tr
+
+init.sch CDScheduler
+init.sch.protocol avg
+init.sch.randstart
+order.init king routers
+
+protocol.link IdleProtocol
+
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable link
+protocol.avg.step CYCLE
+protocol.avg.transport tr
+
+init.rndlink WireKOut
+init.rndlink.k 5
+init.rndlink.protocol link
+
+init.vals LinearDistribution
+init.vals.protocol avg
+init.vals.max SIZE
+init.vals.min 1
+
+control.obs SingleValueObserver
+control.obs.protocol avg
+control.obs.step CYCLE
+

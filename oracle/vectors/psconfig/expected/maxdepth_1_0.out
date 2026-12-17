@@ -1,0 +1,4 @@
+stderr	ConfigProperties: File inputs/maxdepth.txt loaded.
+stderr	ConfigProperties: Property 'expressions.maxdepth=1/0' set.
+load	ok
+config	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.intValue()" because "<local3>" is null

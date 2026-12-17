@@ -1,0 +1,10 @@
+a{
+blk1 v
+{
+x.y z
+a b
+p q r
+a	=	1
+a \
+}
+a b

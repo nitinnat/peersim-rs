@@ -1,0 +1,40 @@
+stderr	ConfigProperties: File inputs/fuzz_file_54.txt loaded.
+stderr	ConfigProperties: Property 'tail=1' set.
+load	ok
+config	ok
+string	a	=>	ok b
+int	a	=>	ex	peersim.config.MissingParameterException	Parameter "b" not found  when evaluating property a
+long	a	=>	ex	peersim.config.MissingParameterException	Parameter "b" not found  when evaluating property a
+double	a	=>	ex	peersim.config.MissingParameterException	Parameter "b" not found  when evaluating property a
+bool	a	=>	ok false
+string	blk1	=>	ok v
+int	blk1	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk1
+long	blk1	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk1
+double	blk1	=>	ex	peersim.config.MissingParameterException	Parameter "v" not found  when evaluating property blk1
+bool	blk1	=>	ok false
+string	blk1.	=>	ok }
+int	blk1.	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.intValue()" because "<local2>" is null
+long	blk1.	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.longValue()" because "<local2>" is null
+double	blk1.	=>	ex	java.lang.NullPointerException	Cannot invoke "java.lang.Number.doubleValue()" because "<local2>" is null
+bool	blk1.	=>	ok false
+string	blk1.a	=>	ok 1
+int	blk1.a	=>	ok 1
+long	blk1.a	=>	ok 1
+double	blk1.a	=>	ok 3ff0000000000000
+bool	blk1.a	=>	ok false
+string	blk1.{	=>	ok a
+int	blk1.{	=>	ex	peersim.config.MissingParameterException	Parameter "b" not found  when evaluating property blk1.{
+long	blk1.{	=>	ex	peersim.config.MissingParameterException	Parameter "b" not found  when evaluating property blk1.{
+double	blk1.{	=>	ex	peersim.config.MissingParameterException	Parameter "b" not found  when evaluating property blk1.{
+bool	blk1.{	=>	ok false
+string	blk1.\u00e9	=>	ok \u00fc
+int	blk1.\u00e9	=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property blk1.\u00e9
+long	blk1.\u00e9	=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property blk1.\u00e9
+double	blk1.\u00e9	=>	ex	peersim.config.MissingParameterException	Parameter "\u00fc" not found  when evaluating property blk1.\u00e9
+bool	blk1.\u00e9	=>	ok false
+string	tail	=>	ok 1
+int	tail	=>	ok 1
+long	tail	=>	ok 1
+double	tail	=>	ok 3ff0000000000000
+bool	tail	=>	ok false
+names	blk1	=>	ok 4	blk1.	blk1.a	blk1.{	blk1.\u00e9

@@ -1,0 +1,6 @@
+# Expected failure: no network.size.
+random.seed 900
+simulation.cycles 3
+protocol.lnk IdleProtocol
+control.deg DegreeStats
+control.deg.protocol lnk

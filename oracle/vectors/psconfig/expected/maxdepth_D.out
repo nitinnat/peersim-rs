@@ -1,0 +1,4 @@
+stderr	ConfigProperties: File inputs/maxdepth.txt loaded.
+stderr	ConfigProperties: Property 'expressions.maxdepth=D' set.
+load	ok
+config	ex	peersim.config.IllegalParameterException	Parameter "expressions.maxdepth": Probable recursive definition - exceeded maximum depth 0

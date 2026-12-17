@@ -1,0 +1,59 @@
+# comment line
+   # indented comment
+simple 42
+colon:value with spaces
+equals=5
+mixed :=  7
+tabbed	9
+trailing   12   # trailing comment
+novalue
+empty=
+multi word value   here
+weird =:= : x=y:z
+=leading
+cont one \
+   two \
+   three
+contbug onex\
+two
+cont.blank a \
+
+   # comment in between
+   b
+cont.hash a \ # comment after backslash
+cont.next 5
+block.a Class
+{
+  x 1
+  y 2
+  inner Foo
+  {
+     deep 3
+     deeper
+     {
+        bottom 4
+     }
+  }
+  z
+  a.b.c 9
+}
+after 1
+quoted " spaced "
+unicode.ключ значение
+dup 1
+dup 2
+bracket.inline { x }
+bracket.trail } x
+hash.in.value a#b
+vt.sep	 	value	with	tabs
+long.line 1 + \
+ 2 + \
+ 3
+x\
+y z
+only.key.then.sep :=
+  indented.key   v
+last.block B
+{
+}
+eofcont a \

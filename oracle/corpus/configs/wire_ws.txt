@@ -1,0 +1,39 @@
+# WireWS (Watts-Strogatz): beta 0, intermediate, 1; odd k; undir.
+random.seed 103
+simulation.cycles 1
+network.size 40
+
+protocol.b0 IdleProtocol
+protocol.b3 IdleProtocol
+protocol.b1 IdleProtocol
+protocol.und IdleProtocol
+
+init.b0 WireWS
+init.b0.protocol b0
+init.b0.k 4
+init.b0.beta 0
+init.b3 WireWS
+init.b3.protocol b3
+init.b3.k 6
+init.b3.beta 0.3
+init.b1 WireWS
+init.b1.protocol b1
+init.b1.k 5
+init.b1.beta 1
+init.und WireWS
+init.und.protocol und
+init.und.k 4
+init.und.beta 0.1
+init.und.undir
+
+control.g0 GraphPrinter
+control.g0.protocol b0
+control.g3 GraphPrinter
+control.g3.protocol b3
+control.g1 GraphPrinter
+control.g1.protocol b1
+control.gu GraphPrinter
+control.gu.protocol und
+control.cl Clustering
+control.cl.protocol und
+control.cl.undir

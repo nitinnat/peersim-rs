@@ -1,0 +1,5 @@
+stderr	ConfigProperties: File inputs/fast_none.txt loaded.
+load	ok
+config	ok
+names	protocol	=>	ok 0
+fast	=>	ok 0

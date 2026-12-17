@@ -1,0 +1,74 @@
+arg	inputs/getters.txt
+arg	sp=\\ 
+arg	tb=\\t\\t \\t
+arg	tsp=true 
+arg	nl=\\n
+arg	numsp=  5  
+dumpall
+contains	i
+contains	blank
+contains	nosuch
+contains	I
+int_d	i	-1
+int_d	nosuch	-1
+int_d	blank	-1
+int_d	missref	-1
+int_d	missref2	-1
+int_d	ref.dotted	-1
+int_d	blankref	-1
+int_d	divzero	-1
+int_d	cmp	-1
+int_d	strlit	-1
+int_d	selfref	-1
+int_d	cyc.a	-1
+int_d	sym	-1
+int_d	big	-1
+int_d	d	-1
+int_d	assign	-1
+int_d	assign.def	-1
+int_d	impl.missing	-1
+long_d	i	-1
+long_d	nosuch	-99999999999
+long_d	blank	-1
+long_d	missref	-1
+long_d	divzero	-1
+long_d	cmp	-1
+long_d	selfref	-1
+long_d	huge	-1
+double_d	i	-1.5
+double_d	nosuch	-1.5
+double_d	blank	-1.5
+double_d	missref	-1.5
+double_d	divzero	-1.5
+double_d	cmp	-1.5
+double_d	selfref	-1.5
+double_d	huge	-1.5
+bool_d	t	false
+bool_d	f	true
+bool_d	nosuch	true
+bool_d	nosuch	false
+bool_d	blank	true
+bool_d	sp	true
+bool_d	tb	true
+bool_d	nl	true
+bool_d	yes	true
+bool_d	one	true
+bool	sp
+bool	tb
+bool	nl
+bool	tsp
+bool	nosuch
+string_d	s	dflt
+string_d	nosuch	dflt
+string_d	nosuch	 padded default 
+string_d	blank	dflt
+string_d	sp	dflt
+string	nosuch
+string	sp
+string	tb
+string	numsp
+int	numsp
+int	nosuch
+long	nosuch
+double	nosuch
+int	

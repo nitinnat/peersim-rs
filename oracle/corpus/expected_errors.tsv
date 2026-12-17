@@ -1,0 +1,36 @@
+# name	expected exit code	extended regex that stderr must match
+# Expectations are for the unmodified original (peersim.Simulator). stdout of these runs is not empty in
+# general: "\n\n\n" is printed when the first experiment starts, and observers may run before the failure.
+err_ambiguous_class	1	corresponds to multiple fully-qualified classes
+err_brace_duplicate	1	multiple bracket blocks
+err_brace_extra	1	Additional } at line
+err_brace_orphan	1	bracket block not associated
+err_brace_unclosed	1	One closing bracket .* is missing
+err_class_candidate	1	Possible candidate\(s\): peersim\.cdsim\.Shuffle
+err_clustering_directed	1	IllegalArgumentException: graph is directed
+err_degreestats_undir_all	1	must not be defined if
+err_ed_control_no_step	1	MissingParameterException: Parameter "control\.obs\.step" not found
+err_ed_maxdelay	1	maximum latency cannot be smaller
+err_ed_no_transport	1	has no transport parameter
+err_ed_protocol_no_step	1	ExceptionInInitializerError
+err_ed_scheduler_not_cd	1	Only CDProtocols are accepted
+err_ed_timebits	1	should be >= 8 or < 31
+err_expr_boolean	1	ClassCastException
+err_expr_syntax	1	Encountered "<EOF>"
+err_idle_capacity1	1	ArrayIndexOutOfBoundsException
+err_illegal_sched	1	Cannot use "at" together
+err_illegal_step	1	"step" must be >= 1
+err_include_undefined	1	protocol\.ghost is not defined
+err_missing_network_size	1	Parameter "network\.size" not found
+err_missing_param	1	Parameter "init\.rnd\.k" not found
+err_no_constructor	1	has no IncrementalStats\(String\) constructor
+err_no_engine	0	unable to determine simulation engine type
+err_no_linkable	1	has no linkable parameter
+err_normalizer_integer	1	setter value must be floating point
+err_order_undefined	1	control\.nosuch is not defined
+err_recursive_expr	1	Probable recursive definition
+err_setter_missing	1	No setter method for method setNothing
+err_undefined_symbol	1	Parameter "UNDEFINED" not found
+err_unknown_class	1	Class NoSuchControlClass not found
+err_unknown_protocol_ref	1	Parameter "protocol\.nosuch" not found
+err_wirebymethod_no_method	1	No method wire in class GraphFactory
