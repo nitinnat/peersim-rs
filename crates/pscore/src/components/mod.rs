@@ -9,6 +9,9 @@ pub mod newscast;
 pub mod reports;
 pub mod transport;
 pub mod vector;
+pub mod wave3_graph;
+pub mod wave3_vector;
+pub mod wave3_misc;
 
 use crate::error::SimResult;
 use crate::protocol::Control;
@@ -121,6 +124,9 @@ pub fn register<R: SimRng>(r: &mut Registry<R>) {
     r.protocol("example.edaggregation.AverageED", |_, _| {
         Ok(Box::new(example::AverageED::new()))
     });
+    wave3_graph::register(r);
+    wave3_vector::register(r);
+    wave3_misc::register(r);
 }
 
 /// The oracle's `trace.StateDump`: the control that takes the checkpoints of cycle-driven runs.
