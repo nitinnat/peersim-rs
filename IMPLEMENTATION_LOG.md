@@ -52,3 +52,30 @@ Open items for wave 2:
 - `pskernel` has its own `RandomSource` trait; replace it with `javarand`'s.
 - Check every use of `HashSet`/`HashMap`/`Hashtable` in the original for output that depends on iteration order (`ConnectivityObserver` prints a `Hashtable`).
 - Quirks of the original found so far are collected in `docs/QUIRKS.md`.
+
+## 2026-12-17: Waves 2 and 3 results
+
+All 119 corpus entries now match the Java goldens (trace, stdout, exit code). Check with `conformance/run.sh`.
+
+New crates and tools:
+- **`pscore`** and **`peersim-cli`** (binary `peersim`): node and network model, component registry keyed by Java class name, both engines, tracing. `peersim [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] <config> [key=value ...]`.
+- **`psgraph`**: port of `peersim.graph`. **`javamath`**: Java-exact `sin`, `cos`, `exp`, `log`, `pow`, `acos`, `round`, `min`, `max` for JDK 21 on aarch64. **`javacoll`**: `HashMap`, `HashSet`, `Hashtable` with Java iteration order, including tree bins.
+- **`conformance/run.sh`**: scores the port against the corpus; `--explain <entry>` prints the first differing trace line; `--baseline FILE` flags regressions.
+
+Design decisions in `pscore`:
+- Protocol state is stored as one column per pid over all nodes, not one object per node. The running protocol's column is checked out of `sim.protocols` for the call.
+- `Sim<R: SimRng>` is generic over the generator and tracer, so tracing off costs nothing.
+- Java reflection (getters, setters, `MethodInvoker`) is replaced by `Protocol::methods()`, a table of named methods with their Java types (`reflect.rs`).
+- Java exceptions are `SimError` values; errors raised inside `psgraph` code travel as unwinding `SimError`s because its `Graph` trait cannot fail.
+
+Known gaps and cleanup still open:
+- `pskernel::RandomSource` is still a second trait, bridged by `KernelRng` in `pscore`.
+- `psgraph` has a private copy of the Java collections (`jcoll.rs`); switch it to `javacoll`. `psconfig`'s `hashtable_order` can also use `javacoll`.
+- `core.rs` holds an unused old `OverlayGraph`.
+- Slots are not reused within an experiment, so memory grows under churn.
+- If a protocol kills a node during its own step, its own `on_kill` is skipped; a getter or setter aimed at the running protocol from its own step errors.
+- Wrong-kind class (for example a transport named as a control): same exit code and trace as Java, different stderr text.
+- File output (`GraphPrinter.outf`, `ValueDumper.outf`, `InetObserver`), `simulation.stdout`, custom node, random and queue classes, and `rangesim` are not ported.
+- Four `err_brace_*` entries have no golden and empty stdout, so only their exit code is checked; make their stderr regex mandatory.
+
+In progress: a differential config fuzzer under `conformance/fuzz` (generated configs, both sides, automatic minimization).

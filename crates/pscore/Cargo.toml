@@ -1,0 +1,13 @@
+[package]
+name = "pscore"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+javafmt = { path = "../javafmt" }
+javamath = { path = "../javamath" }
+javarand = { path = "../javarand" }
+psconfig = { path = "../psconfig" }
+psgraph = { path = "../psgraph" }
+pskernel = { path = "../pskernel" }
+pstrace = { path = "../pstrace" }
