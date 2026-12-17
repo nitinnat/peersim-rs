@@ -37,7 +37,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - Event engine: the priority draw happens before the heap's overflow check, so the draw is consumed even when the add fails. (done in `pskernel::Heap::add`)
 - Event engine: at most 127 protocols; a control count above `max_priority + 1` is an error.
 - An undefined name in `include.protocol` throws outside the simulator's try block. A missing `step` on a protocol used by `CDScheduler` surfaces as `ExceptionInInitializerError`.
-- `Network.remove(i)` swaps node `i` with the last node. A dead `GeneralNode` has index -1 and a null protocol array.
+- `Network.remove(i)` swaps node `i` with the last node. A dead `GeneralNode` has index -1 and keeps its protocol array, but `Cleanable` protocols have been cleared by `onKill` (a killed `SimpleNewscast` has a null cache), so the trace dumps no `P` lines for dead nodes.
 - `getIntTime` uses a shift that is off by one, so for end times in [2^31, 2^32) it wraps negative. (done)
 - Scheduler: a negative `from` means the control is never scheduled; `at = Long.MAX` overflows to an empty schedule. Java reads `at`, then `step` (validated at once), then `from`, `until`, `FINAL`. (done, except read order, which is the caller's)
 
