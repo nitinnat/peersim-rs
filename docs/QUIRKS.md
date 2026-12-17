@@ -56,6 +56,33 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `StringListParser`: `1:4.5` truncates the stop to 4; the real step syntax is `min:max|*step`. (done)
 - `OracleIdleProtocol` reports a degree equal to the network size.
 
+## Found while porting the engines and components
+
+- `Math.sin` and `Math.cos` on aarch64 come from a HotSpot stub that differs from fdlibm by up to 1 ulp on about 7% of arguments above π/4. It uses fused multiply-add, and its cosine kernel always takes the `qx = 0.28125` branch after a reduction. Interpreted and compiled Java agree.
+- Java's `HashMap` turns a crowded bucket into a tree, which changes iteration order even for `Integer` keys. The `HashSet`-based graph classes are not reachable from the simulator's components; the `Hashtable` cluster maps are.
+- Both engines construct every initializer before running the first, so `LinearDistribution` fixes its step from the network size at construction.
+- The default `FullNextCycle` and its scheduler are built before the named controls, though they run last.
+- `CDScheduler.sch` is static: computed from experiment 0's prototype and reused by later experiments.
+- Setters resolve in the constructors of the distributions; getters resolve on first use, so observer config errors surface at first execute.
+- `SingleValueObserver` stops only when time is above 0; `AverageObserver` has no such condition.
+- `FullNextCycle` with `getpair` draws before the `isUp` check.
+- `NextCycle` and `CDScheduler` split the `protocol` list on single whitespace characters, so a double space gives a missing-parameter error.
+- A traced run sets `simulation.eventqueue`, so the heap reads `simulation.eventqueue.pbits` instead of `.pbits`. A config that sets either can behave differently traced and untraced, in the original as well as in the port.
+- `SimpleNewscast` draws one `nextBoolean` per merge even with no tie.
+- `GraphObserver`'s cache is keyed on time, phase and pid only. If the network changes between two observers in a cycle, the later one mixes old incoming edges with the live overlay; `RandRemoval` with `n` above 1 does this to itself. The cache survives across experiments.
+- An undirected observer that hits a cache filled before any `undir` observer existed gets a `NullPointerException`.
+- `WireScaleFreeDM` builds a clique of at least 3 nodes whatever `k` is.
+- `WireByMethod` sees `Object`'s methods, so `method wait` is "Multiple methods called wait".
+- `GraphStats` prints its name before touching the graph, so a failure leaves a partial stdout line.
+- `AvgBalance.getUnderloadedPeer` never finds a peer, so nodes above the average never start a transfer.
+- `KingParser` without `file` dies with a `NullPointerException`, and exits 1 on any blank line.
+- `E2ETransport` and `E2ENetwork` state is static: it survives experiments, and with two `E2ETransport` protocols the last one constructed wins.
+- `OscillatingNetwork` with a negative target size removes nodes until `nextInt(0)` throws.
+- The getter and setter finder messages say "short" where float is meant; inherited `Object` methods take part in the lookup; a boolean getter is read as 1 or 0.
+- `InitVectFromFile` uses `Long.parseLong` for integer setters, so `1.5` fails, and reads only the first token of a line.
+- `PeakDistribution` with an integer setter and zero peak nodes throws "/ by zero"; `UniformDistribution` with an integer setter and `max <= min` throws only if the network is non-empty.
+- `SingleValueComparator` compares by `(int)(v1 - v2)`, so values less than 1 apart compare equal.
+
 ## Not reproduced
 
 - The `At <class>.<method>:<line>` suffix of exception messages, and stack traces on stderr.

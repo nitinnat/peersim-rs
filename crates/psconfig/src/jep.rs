@@ -664,18 +664,6 @@ fn hashtable_order(keys: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// `Math.pow` as HotSpot computes it without an intrinsic (fdlibm). The `libm` port
-/// follows the later C99 rules for a base of one, so those cases are handled first.
-fn java_pow(x: f64, y: f64) -> f64 {
-    if y == 0.0 {
-        return 1.0;
-    }
-    if x.is_nan() || y.is_nan() || (y.is_infinite() && x.abs() == 1.0) {
-        return f64::NAN;
-    }
-    libm::pow(x, y)
-}
-
 fn is_zero(b: &BigInt) -> bool {
     b.sign() == Sign::NoSign
 }
@@ -709,7 +697,7 @@ fn arithmetic(op: Op, a: &Number, b: &Number) -> Option<Number> {
         Op::Mul => a * b,
         Op::Div => a / b,
         Op::Mod => a % b,
-        Op::Pow => java_pow(a, b),
+        Op::Pow => javamath::pow(a, b),
         _ => return None,
     }))
 }

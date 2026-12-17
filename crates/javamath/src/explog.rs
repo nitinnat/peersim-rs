@@ -1,21 +1,10 @@
-//! `StrictMath.log` and `StrictMath.exp`: ports of fdlibm's `e_log.c` and `e_exp.c`.
-//! The platform libm is not used because it may differ from fdlibm in the last bit.
+//! fdlibm's `e_log.c` and `e_exp.c`.
+
+use crate::bits::{hi, invalid, lo, with_hi};
 
 const LN2_HI: f64 = f64::from_bits(0x3fe62e42_fee00000);
 const LN2_LO: f64 = f64::from_bits(0x3dea39ef_35793c76);
 const TWO54: f64 = f64::from_bits(0x43500000_00000000);
-
-fn hi(x: f64) -> i32 {
-    (x.to_bits() >> 32) as i32
-}
-
-fn lo(x: f64) -> u32 {
-    x.to_bits() as u32
-}
-
-fn with_hi(x: f64, hi: i32) -> f64 {
-    f64::from_bits((hi as u32 as u64) << 32 | lo(x) as u64)
-}
 
 pub fn log(mut x: f64) -> f64 {
     const LG1: f64 = f64::from_bits(0x3FE55555_55555593);
@@ -33,7 +22,7 @@ pub fn log(mut x: f64) -> f64 {
             return f64::NEG_INFINITY;
         }
         if hx < 0 {
-            return f64::NAN;
+            return invalid(x);
         }
         k -= 54;
         x *= TWO54;
