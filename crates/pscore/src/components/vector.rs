@@ -3,9 +3,8 @@
 use super::stats_string;
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
-use crate::protocol::{
-    Control, MethodId, NodeInitializer, Num, NumType, Pid, Protocol, SingleValue,
-};
+use crate::protocol::{Control, NodeInitializer, Num, Pid, Protocol, SingleValue};
+use crate::reflect::{self, GetFn, JavaType, SetFn};
 use crate::sim::{Sim, SimRng};
 use pskernel::IncrementalStats;
 
@@ -59,108 +58,182 @@ impl<R: SimRng> Protocol<R> for SingleValueHolder {
     }
 }
 
-/// `Getter` or `Setter`: a method of a protocol, named in the configuration and looked up
-/// on first use.
-struct Method {
-    prefix: String,
-    parameter: &'static str,
-    default: &'static str,
-    resolved: Option<(Pid, MethodId, NumType)>,
+struct Resolved<F> {
+    pid: Pid,
+    name: String,
+    ty: JavaType,
+    call: F,
 }
 
-impl Method {
-    fn resolve<R: SimRng>(
+/// What `Getter` and `Setter` share: a method of a protocol, named in the configuration
+/// and looked up on first use.
+struct MethodRef<F> {
+    prefix: String,
+    protocol: &'static str,
+    methodn: &'static str,
+    resolved: Option<Resolved<F>>,
+}
+
+impl<F> MethodRef<F> {
+    fn new(prefix: &str, protocol: &'static str, methodn: &'static str) -> Self {
+        MethodRef {
+            prefix: prefix.to_string(),
+            protocol,
+            methodn,
+            resolved: None,
+        }
+    }
+
+    fn init<R: SimRng>(
         &mut self,
         sim: &Sim<R>,
-        find: impl FnOnce(&dyn Protocol<R>, &str) -> Result<(MethodId, NumType), String>,
-    ) -> SimResult<(Pid, MethodId, NumType)> {
-        if let Some(resolved) = self.resolved {
-            return Ok(resolved);
-        }
-        let pid = sim.config.get_pid(&format!("{}.protocol", self.prefix))? as Pid;
-        let parameter = format!("{}.{}", self.prefix, self.parameter);
-        let name = sim.config.get_string_or(&parameter, self.default);
-        let (method, kind) = find(sim.protocols.get(pid)?, &name).map_err(|e| {
-            SimError::illegal_parameter(parameter, format!("java.lang.NoSuchMethodException: {e}"))
-        })?;
-        Ok(*self.resolved.insert((pid, method, kind)))
+        default: &str,
+        find: impl FnOnce(&dyn Protocol<R>, &str) -> Result<(JavaType, F), String>,
+    ) -> SimResult<&Resolved<F>> {
+        let resolved = match self.resolved.take() {
+            Some(resolved) => resolved,
+            None => {
+                let pid = sim
+                    .config
+                    .get_pid(&format!("{}.{}", self.prefix, self.protocol))?
+                    as Pid;
+                let parameter = format!("{}.{}", self.prefix, self.methodn);
+                let name = sim.config.get_string_or(&parameter, default);
+                let (ty, call) = find(sim.protocols.get(pid)?, &name).map_err(|e| {
+                    SimError::illegal_parameter(
+                        parameter,
+                        format!("java.lang.NoSuchMethodException: {e}"),
+                    )
+                })?;
+                Resolved {
+                    pid,
+                    name,
+                    ty,
+                    call,
+                }
+            }
+        };
+        Ok(self.resolved.insert(resolved))
     }
 }
 
-/// `peersim.vector.Getter`.
-pub struct Getter(Method);
+/// `peersim.vector.Getter`: reads a value of a protocol through the method the parameter
+/// `methodn` names, `getValue` by default. The protocol is the one parameter `protocol` names.
+pub struct Getter<R: SimRng>(MethodRef<GetFn<R>>);
 
-impl Getter {
-    pub fn new(prefix: &str) -> Self {
-        Getter(Method {
-            prefix: prefix.to_string(),
-            parameter: "getter",
-            default: "getValue",
-            resolved: None,
-        })
+impl<R: SimRng> Getter<R> {
+    pub fn new(prefix: &str, protocol: &'static str, methodn: &'static str) -> Self {
+        Getter(MethodRef::new(prefix, protocol, methodn))
+    }
+
+    fn init(&mut self, sim: &Sim<R>) -> SimResult<&Resolved<GetFn<R>>> {
+        self.0.init(sim, "getValue", reflect::find_getter)
+    }
+
+    pub fn get_type(&mut self, sim: &Sim<R>) -> SimResult<JavaType> {
+        Ok(self.init(sim)?.ty)
     }
 
     /// `get(Node)`; a boolean comes back as 1 or 0.
-    pub fn get<R: SimRng>(&mut self, sim: &Sim<R>, node: NodeId) -> SimResult<Num> {
-        let (pid, method, _) = self.0.resolve(sim, |p, name| p.find_getter(name))?;
-        Ok(sim.protocols.get(pid)?.call_getter(method, node))
+    pub fn get(&mut self, sim: &Sim<R>, node: NodeId) -> SimResult<Num> {
+        let method = self.init(sim)?;
+        (method.call)(sim.protocols.get(method.pid)?, node, &sim.network)
+    }
+
+    /// `getLong(Node)`.
+    pub fn get_long(&mut self, sim: &Sim<R>, node: NodeId) -> SimResult<i64> {
+        if !self.get_type(sim)?.is_integer() {
+            return Err(SimError::runtime("type has to be int or long"));
+        }
+        Ok(self.get(sim, node)?.long_value())
+    }
+
+    /// `getDouble(Node)`.
+    pub fn get_double(&mut self, sim: &Sim<R>, node: NodeId) -> SimResult<f64> {
+        if !self.get_type(sim)?.is_floating() {
+            return Err(SimError::runtime("type has to be double or float"));
+        }
+        Ok(self.get(sim, node)?.double_value())
     }
 }
 
-/// `peersim.vector.Setter`.
-pub struct Setter(Method);
+/// `peersim.vector.Setter`: the counterpart of [`Getter`], `setValue` by default.
+pub struct Setter<R: SimRng>(MethodRef<SetFn<R>>);
 
-impl Setter {
+impl<R: SimRng> Setter<R> {
+    pub fn new(prefix: &str, protocol: &'static str, methodn: &'static str) -> Self {
+        Setter(MethodRef::new(prefix, protocol, methodn))
+    }
+
+    fn init(&mut self, sim: &Sim<R>) -> SimResult<&Resolved<SetFn<R>>> {
+        self.0.init(sim, "setValue", reflect::find_setter)
+    }
+
+    pub fn get_type(&mut self, sim: &Sim<R>) -> SimResult<JavaType> {
+        Ok(self.init(sim)?.ty)
+    }
+
+    pub fn is_integer(&mut self, sim: &Sim<R>) -> SimResult<bool> {
+        Ok(self.get_type(sim)?.is_integer())
+    }
+
+    /// `set(Node, long)`, narrowed to `int` for an `int` setter.
+    pub fn set_long(&mut self, sim: &mut Sim<R>, node: NodeId, value: i64) -> SimResult<()> {
+        let method = self.init(sim)?;
+        if !method.ty.is_integer() {
+            return Err(SimError::runtime("type has to be int or long"));
+        }
+        (method.call)(sim.protocols.get_mut(method.pid)?, node, Num::Long(value));
+        Ok(())
+    }
+
+    /// `set(Node, double)`, narrowed to `float` for a `float` setter.
+    pub fn set_double(&mut self, sim: &mut Sim<R>, node: NodeId, value: f64) -> SimResult<()> {
+        let method = self.init(sim)?;
+        if !method.ty.is_floating() {
+            return Err(SimError::runtime("type has to be double or float"));
+        }
+        (method.call)(sim.protocols.get_mut(method.pid)?, node, Num::Double(value));
+        Ok(())
+    }
+
+    /// The setter the integer or floating type of the target picks, as the callers of
+    /// `isInteger` do: `set(n, value.longValue())` or `set(n, value.doubleValue())`.
+    pub fn set_number(&mut self, sim: &mut Sim<R>, node: NodeId, value: Num) -> SimResult<()> {
+        if self.is_integer(sim)? {
+            self.set_long(sim, node, value.long_value())
+        } else {
+            self.set_double(sim, node, value.double_value())
+        }
+    }
+
+    /// `set(int, ...)` starts with `Network.get(i)`, which gives null past the end of the
+    /// network and throws past the end of its array.
+    fn node_at(&mut self, sim: &Sim<R>, i: i64) -> SimResult<NodeId> {
+        let capacity = sim.network.capacity();
+        if i < 0 || i >= capacity as i64 {
+            return Err(SimError::index_out_of_bounds(i, capacity));
+        }
+        if i >= sim.network.size() as i64 {
+            let name = &self.init(sim)?.name;
+            return Err(SimError::runtime(format!("While using setter {name}")));
+        }
+        Ok(sim.network.get(i as usize))
+    }
+}
+
+/// `VectControl`: the `protocol`, `setter` and `getter` parameters its subclasses share.
+pub struct VectControl<R: SimRng> {
+    pub setter: Setter<R>,
+    pub getter: Getter<R>,
+}
+
+impl<R: SimRng> VectControl<R> {
     pub fn new(prefix: &str) -> Self {
-        Setter(Method {
-            prefix: prefix.to_string(),
-            parameter: "setter",
-            default: "setValue",
-            resolved: None,
-        })
-    }
-
-    fn resolve<R: SimRng>(&mut self, sim: &Sim<R>) -> SimResult<(Pid, MethodId, NumType)> {
-        self.0.resolve(sim, |p, name| p.find_setter(name))
-    }
-
-    pub fn is_integer<R: SimRng>(&mut self, sim: &Sim<R>) -> SimResult<bool> {
-        let (_, _, kind) = self.resolve(sim)?;
-        Ok(matches!(kind, NumType::Long | NumType::Int))
-    }
-
-    /// `set(Node, long)`.
-    pub fn set_long<R: SimRng>(
-        &mut self,
-        sim: &mut Sim<R>,
-        node: NodeId,
-        value: i64,
-    ) -> SimResult<()> {
-        let (pid, method, kind) = self.resolve(sim)?;
-        let value = match kind {
-            NumType::Long => Num::Long(value),
-            NumType::Int => Num::Int(value as i32),
-            _ => return Err(SimError::runtime("type has to be int or long")),
-        };
-        sim.protocols.get_mut(pid)?.call_setter(method, node, value);
-        Ok(())
-    }
-
-    /// `set(Node, double)`.
-    pub fn set_double<R: SimRng>(
-        &mut self,
-        sim: &mut Sim<R>,
-        node: NodeId,
-        value: f64,
-    ) -> SimResult<()> {
-        let (pid, method, kind) = self.resolve(sim)?;
-        let value = match kind {
-            NumType::Double => Num::Double(value),
-            NumType::Float => Num::Float(value as f32),
-            _ => return Err(SimError::runtime("type has to be double or float")),
-        };
-        sim.protocols.get_mut(pid)?.call_setter(method, node, value);
-        Ok(())
+        VectControl {
+            setter: Setter::new(prefix, "protocol", "setter"),
+            getter: Getter::new(prefix, "protocol", "getter"),
+        }
     }
 }
 
@@ -174,7 +247,7 @@ enum Pair {
 /// Reads `first`, then `second` with the default computed from `first`.
 fn read_pair<R: SimRng>(
     sim: &Sim<R>,
-    setter: &mut Setter,
+    setter: &mut Setter<R>,
     first: &str,
     second: &str,
     default: impl Fn(Pair) -> Pair,
@@ -203,16 +276,16 @@ fn negated(pair: Pair) -> Pair {
 }
 
 /// Values growing linearly from `min` to `max` along the network.
-pub struct LinearDistribution {
-    setter: Setter,
+pub struct LinearDistribution<R: SimRng> {
+    setter: Setter<R>,
     /// `(max, min)`.
     range: Pair,
     step: f64,
 }
 
-impl LinearDistribution {
-    pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
-        let mut setter = Setter::new(prefix);
+impl<R: SimRng> LinearDistribution<R> {
+    pub fn new(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        let mut setter = VectControl::new(prefix).setter;
         let range = read_pair(
             sim,
             &mut setter,
@@ -233,7 +306,7 @@ impl LinearDistribution {
     }
 }
 
-impl<R: SimRng> Control<R> for LinearDistribution {
+impl<R: SimRng> Control<R> for LinearDistribution<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         let mut i = 0;
         while i < sim.network.size() {
@@ -252,16 +325,24 @@ impl<R: SimRng> Control<R> for LinearDistribution {
     }
 }
 
+/// `ExtendedRandom.nextLong(long)`.
+fn next_long<R: SimRng>(sim: &mut Sim<R>, n: i64) -> SimResult<i64> {
+    if n <= 0 {
+        return Err(SimError::illegal_argument("n must be positive"));
+    }
+    Ok(sim.rng.next_long_bound(n))
+}
+
 /// Uniform random values between `min` and `max`.
-pub struct UniformDistribution {
-    setter: Setter,
+pub struct UniformDistribution<R: SimRng> {
+    setter: Setter<R>,
     /// `(max, min)`.
     range: Pair,
 }
 
-impl UniformDistribution {
-    pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
-        let mut setter = Setter::new(prefix);
+impl<R: SimRng> UniformDistribution<R> {
+    pub fn new(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        let mut setter = VectControl::new(prefix).setter;
         let range = read_pair(
             sim,
             &mut setter,
@@ -273,17 +354,14 @@ impl UniformDistribution {
     }
 }
 
-impl<R: SimRng> Control<R> for UniformDistribution {
+impl<R: SimRng> Control<R> for UniformDistribution<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         let mut i = 0;
         while i < sim.network.size() {
             let node = sim.network.get(i);
             match self.range {
                 Pair::Int(max, min) => {
-                    let value = sim
-                        .rng
-                        .next_long_bound(max.wrapping_sub(min))
-                        .wrapping_add(min);
+                    let value = next_long(sim, max.wrapping_sub(min))?.wrapping_add(min);
                     self.setter.set_long(sim, node, value)?
                 }
                 Pair::Float(max, min) => {
@@ -297,14 +375,11 @@ impl<R: SimRng> Control<R> for UniformDistribution {
     }
 }
 
-impl<R: SimRng> NodeInitializer<R> for UniformDistribution {
+impl<R: SimRng> NodeInitializer<R> for UniformDistribution<R> {
     fn initialize(&mut self, node: NodeId, sim: &mut Sim<R>) -> SimResult<()> {
         match self.range {
             Pair::Int(max, min) => {
-                let value = sim
-                    .rng
-                    .next_long_bound(max.wrapping_sub(min))
-                    .wrapping_add(min);
+                let value = next_long(sim, max.wrapping_sub(min))?.wrapping_add(min);
                 self.setter.set_long(sim, node, value)
             }
             // the original leaves out `min` here
@@ -317,16 +392,16 @@ impl<R: SimRng> NodeInitializer<R> for UniformDistribution {
 }
 
 /// A total `value` shared by the first `peaks` nodes, `background` for the others.
-pub struct PeakDistribution {
-    setter: Setter,
+pub struct PeakDistribution<R: SimRng> {
+    setter: Setter<R>,
     peaks: f64,
     /// `(value, background)`.
     values: Pair,
 }
 
-impl PeakDistribution {
-    pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
-        let mut setter = Setter::new(prefix);
+impl<R: SimRng> PeakDistribution<R> {
+    pub fn new(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        let mut setter = VectControl::new(prefix).setter;
         let peaks = sim.config.get_double_or(&format!("{prefix}.peaks"), 1.0)?;
         let values = read_pair(
             sim,
@@ -346,45 +421,31 @@ impl PeakDistribution {
     }
 }
 
-impl<R: SimRng> Control<R> for PeakDistribution {
+impl<R: SimRng> Control<R> for PeakDistribution<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let size = sim.network.size();
+        let size = sim.network.size() as i32;
         let pn = if self.peaks < 1.0 {
-            (self.peaks * size as i32 as f64) as i32
+            (self.peaks * f64::from(size)) as i32
         } else {
             self.peaks as i32
         };
-        let peak_nodes = pn.max(0) as usize;
-        if let Pair::Int(_, _) = self.values {
-            if pn == 0 {
-                return Err(SimError::java("java.lang.ArithmeticException", "/ by zero"));
+        let (peak, background) = match self.values {
+            Pair::Int(_, _) if pn == 0 => {
+                return Err(SimError::java("java.lang.ArithmeticException", "/ by zero"))
             }
-        }
-        for i in 0..peak_nodes.max(size) {
-            if i >= size {
-                return Err(SimError::index_out_of_bounds(
-                    i as i64,
-                    sim.network.capacity(),
-                ));
+            Pair::Int(value, background) => (
+                Num::Long(value.wrapping_div(pn.into())),
+                Num::Long(background),
+            ),
+            Pair::Float(value, background) => {
+                (Num::Double(value / f64::from(pn)), Num::Double(background))
             }
-            let node = sim.network.get(i);
-            match self.values {
-                Pair::Int(value, background) => {
-                    let v = if i < peak_nodes {
-                        value.wrapping_div(pn.into())
-                    } else {
-                        background
-                    };
-                    self.setter.set_long(sim, node, v)?
-                }
-                Pair::Float(value, background) => {
-                    let v = if i < peak_nodes {
-                        value / f64::from(pn)
-                    } else {
-                        background
-                    };
-                    self.setter.set_double(sim, node, v)?
-                }
+        };
+        let pn = i64::from(pn);
+        for (range, value) in [(0..pn, peak), (pn..size.into(), background)] {
+            for i in range {
+                let node = self.setter.node_at(sim, i)?;
+                self.setter.set_number(sim, node, value)?;
             }
         }
         Ok(false)
@@ -435,21 +496,21 @@ impl<R: SimRng> Control<R> for SingleValueObserver {
 }
 
 /// Prints statistics of the values a getter returns.
-pub struct VectorObserver {
+pub struct VectorObserver<R: SimRng> {
     prefix: String,
-    getter: Getter,
+    getter: Getter<R>,
 }
 
-impl VectorObserver {
+impl<R: SimRng> VectorObserver<R> {
     pub fn new(prefix: &str) -> Self {
         VectorObserver {
             prefix: prefix.to_string(),
-            getter: Getter::new(prefix),
+            getter: VectControl::new(prefix).getter,
         }
     }
 }
 
-impl<R: SimRng> Control<R> for VectorObserver {
+impl<R: SimRng> Control<R> for VectorObserver<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         let mut stats = IncrementalStats::new();
         for &node in sim.network.nodes() {
@@ -465,13 +526,13 @@ impl<R: SimRng> Control<R> for VectorObserver {
 }
 
 /// Prints the value a getter returns for every node.
-pub struct ValueDumper {
+pub struct ValueDumper<R: SimRng> {
     prefix: String,
-    getter: Getter,
+    getter: Getter<R>,
 }
 
-impl ValueDumper {
-    pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+impl<R: SimRng> ValueDumper<R> {
+    pub fn new(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
         if sim.config.contains(&format!("{prefix}.outf")) {
             return Err(SimError::Unsupported(
                 "ValueDumper writing to files (outf)".into(),
@@ -479,12 +540,12 @@ impl ValueDumper {
         }
         Ok(ValueDumper {
             prefix: prefix.to_string(),
-            getter: Getter::new(prefix),
+            getter: VectControl::new(prefix).getter,
         })
     }
 }
 
-impl<R: SimRng> Control<R> for ValueDumper {
+impl<R: SimRng> Control<R> for ValueDumper<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         sim.println(format_args!("{}: ", self.prefix));
         let mut i = 0;

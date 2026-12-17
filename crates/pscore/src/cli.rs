@@ -155,7 +155,15 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
             e.exit_code()
         }
         // the panic message is already on stderr; Java ends with an uncaught exception here
-        Err(_) => 1,
+        Err(panic) => {
+            // javarand's argument checks, which are `IllegalArgumentException`s in Java
+            if let Some(&message @ ("bound must be positive" | "n must be positive")) =
+                panic.downcast_ref::<&str>()
+            {
+                eprintln!("Exception in thread \"main\" java.lang.IllegalArgumentException: {message}");
+            }
+            1
+        }
     };
     if let Err(e) = sim.finish() {
         eprintln!("peersim: {e}");

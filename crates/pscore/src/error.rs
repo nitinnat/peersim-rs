@@ -15,6 +15,8 @@ pub enum SimError {
     },
     /// The configuration needs something this port does not have yet.
     Unsupported(String),
+    /// `System.exit(code)` after writing `stderr`.
+    Exit { code: i32, stderr: String },
 }
 
 pub type SimResult<T> = Result<T, SimError>;
@@ -66,6 +68,7 @@ impl SimError {
     pub fn exit_code(&self) -> i32 {
         match self {
             SimError::Unsupported(_) => 70,
+            SimError::Exit { code, .. } => *code,
             _ => 1,
         }
     }
@@ -90,7 +93,8 @@ impl fmt::Display for SimError {
                 class,
                 message: None,
             } => write!(f, "Exception in thread \"main\" {class}"),
-            SimError::Unsupported(what) => write!(f, "peersim-rs: not supported yet: {what}"),
+            SimError::Unsupported(what) => write!(f, "peersim-rs: not yet implemented: {what}"),
+            SimError::Exit { stderr, .. } => f.write_str(stderr),
         }
     }
 }

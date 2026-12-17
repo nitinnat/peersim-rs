@@ -1,45 +1,149 @@
-//! `peersim.reports`: `DegreeStats`.
+//! `peersim.reports`: `GraphObserver` and the observers built on it.
 
-use super::core::OverlayGraph;
 use super::stats_string;
+use super::wave3_graph::overlay::{catch, throw, Overlay, UndirSnapshot, UndirView};
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, Pid};
 use crate::sim::{KernelRng, Sim, SimRng};
+use javafmt::double_to_string;
+use psgraph::{Graph, GraphAlgorithms, PrefixSubGraph};
 use pskernel::{IncrementalFreq, IncrementalStats, RandPermutation};
+use std::rc::Rc;
 
-#[derive(Clone, Copy, PartialEq)]
-enum LinkType {
-    Live,
-    All,
-    Dead,
-    Invalid,
+/// The static fields of `GraphObserver`: the graph the last observer looked at, kept while
+/// time, phase and protocol stay the same.
+struct Shared {
+    lastpid: i64,
+    time: i64,
+    phase: i32,
+    ctime: i32,
+    undirg: Option<Rc<UndirSnapshot>>,
+    fast: bool,
+    need_undir: bool,
+}
+
+impl Default for Shared {
+    fn default() -> Self {
+        Shared {
+            lastpid: -1234,
+            time: -1234,
+            phase: -1234,
+            ctime: -1234,
+            undirg: None,
+            fast: false,
+            need_undir: false,
+        }
+    }
+}
+
+/// The part of an observer that is `GraphObserver`.
+pub struct GraphObserver {
+    pub name: String,
+    pub pid: Pid,
+    pub undir: bool,
+    /// Java's `g` when that is the shared undirected graph. It is not rebuilt while the
+    /// shared one is reused, so it can describe the network as it was earlier in the cycle.
+    undirg: Option<Rc<UndirSnapshot>>,
+}
+
+impl GraphObserver {
+    pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        let pid = sim.config.get_pid(&format!("{name}.protocol"))? as Pid;
+        let undir = sim.config.contains(&format!("{name}.undir"))
+            | sim.config.contains(&format!("{name}.undirected"));
+        let fast = sim.config.contains("graphobserver.fast");
+        let shared = sim.statics::<Shared>();
+        shared.fast = fast;
+        shared.need_undir |= undir;
+        Ok(GraphObserver {
+            name: name.to_string(),
+            pid,
+            undir,
+            undirg: None,
+        })
+    }
+
+    pub fn update_graph<R: SimRng>(&mut self, sim: &mut Sim<R>) -> SimResult<()> {
+        let (time, phase, pid) = (sim.time(), sim.state.phase, self.pid);
+        let ctime = sim.state.is_cd().then(|| sim.state.cycle_t());
+        let shared = sim.statics::<Shared>();
+        if time != shared.time
+            || ctime.is_some_and(|ctime| ctime != shared.ctime)
+            || phase != shared.phase
+            || pid as i64 != shared.lastpid
+        {
+            shared.lastpid = pid as i64;
+            shared.time = time;
+            shared.ctime = ctime.unwrap_or(shared.ctime);
+            shared.phase = phase;
+            if shared.need_undir {
+                let fast = shared.fast;
+                let snapshot = catch(|| UndirSnapshot::new(&Overlay::new(sim, pid), fast))?;
+                sim.statics::<Shared>().undirg = Some(Rc::new(snapshot));
+            }
+        }
+        self.undirg = if self.undir {
+            sim.statics::<Shared>().undirg.clone()
+        } else {
+            None
+        };
+        Ok(())
+    }
+
+    /// Java's `g`. Use it, like all graph code, inside [`catch`].
+    pub fn graph<'a, R: SimRng>(&'a self, sim: &'a Sim<R>) -> Box<dyn Graph + 'a> {
+        let g = Overlay::new(sim, self.pid);
+        if !self.undir {
+            return Box::new(g);
+        }
+        match &self.undirg {
+            Some(snapshot) => Box::new(UndirView { g, snapshot }),
+            None => throw(SimError::Java {
+                class: "java.lang.NullPointerException",
+                message: None,
+            }),
+        }
+    }
+
+    fn println_stats<R: SimRng>(&self, sim: &mut Sim<R>, stats: &IncrementalStats) {
+        sim.println(format_args!(
+            "{}: {}",
+            self.name,
+            stats_string(&stats.to_fields())
+        ));
+    }
+}
+
+/// `GraphAlgorithms.clustering`, throwing what it throws.
+fn clustering(g: &dyn Graph, i: i32) -> f64 {
+    if g.directed() {
+        throw(SimError::illegal_argument("graph is directed"));
+    }
+    psgraph::clustering(g, i)
 }
 
 /// Prints the degrees of nodes, or their statistics.
 pub struct DegreeStats {
-    name: String,
-    graph: OverlayGraph,
+    base: GraphObserver,
     n: i32,
     trace: bool,
     traced: Option<Vec<NodeId>>,
     method: String,
-    link_type: LinkType,
+    link_type: String,
     rp: RandPermutation,
     next_node: usize,
 }
 
 impl DegreeStats {
-    pub fn new<R: SimRng>(name: &str, sim: &Sim<R>) -> SimResult<Self> {
+    pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        let base = GraphObserver::new(name, sim)?;
         let config = &sim.config;
-        let pid = config.get_pid(&format!("{name}.protocol"))? as Pid;
-        let undir = config.contains(&format!("{name}.undir"))
-            | config.contains(&format!("{name}.undirected"));
         let n = config.get_int_or(&format!("{name}.n"), -1)?;
         let trace = config.contains(&format!("{name}.trace"));
         let method = config.get_string_or(&format!("{name}.method"), "stats");
         let link_type = config.get_string_or(&format!("{name}.linktype"), "live");
-        if (link_type == "all" || link_type == "dead") && undir {
+        if (link_type == "all" || link_type == "dead") && base.undir {
             return Err(SimError::illegal_parameter(
                 format!("{name}.linktype"),
                 format!(
@@ -47,77 +151,70 @@ impl DegreeStats {
                 ),
             ));
         }
-        if undir {
-            return Err(SimError::Unsupported(format!(
-                "{name}: observing the undirected graph"
-            )));
-        }
         Ok(DegreeStats {
-            name: name.to_string(),
-            graph: OverlayGraph::new(pid),
+            base,
             n,
             trace,
             traced: None,
             method,
-            link_type: match link_type.as_str() {
-                "live" => LinkType::Live,
-                "all" => LinkType::All,
-                "dead" => LinkType::Dead,
-                _ => LinkType::Invalid,
-            },
+            link_type,
             rp: RandPermutation::new(),
             next_node: 0,
         })
     }
 
-    fn next_node_index<R: SimRng>(&mut self, sim: &mut Sim<R>) -> SimResult<usize> {
+    /// `nextNodeId`; -1 for a traced node that has left the network.
+    fn next_node_index<R: SimRng>(&mut self, sim: &mut Sim<R>) -> SimResult<i32> {
         if !self.trace {
             return self
                 .rp
                 .next(&mut KernelRng(&mut sim.rng))
+                .map(|i| i as i32)
                 .ok_or(SimError::Java {
                     class: "java.util.NoSuchElementException",
                     message: None,
                 });
         }
-        let n = self.n;
-        let traced = self.traced.get_or_insert_with(|| {
-            let count = if n < 0 {
+        if self.traced.is_none() {
+            let count = if self.n < 0 {
                 sim.network.size()
             } else {
-                n as usize
+                self.n as usize
             };
-            (0..count).map(|j| sim.network.get(j)).collect()
-        });
+            if count > sim.network.size() {
+                return Err(SimError::index_out_of_bounds(
+                    sim.network.size() as i64,
+                    sim.network.capacity(),
+                ));
+            }
+            self.traced = Some(sim.network.nodes()[..count].to_vec());
+        }
+        let traced = self.traced.as_deref().unwrap_or_default();
         let node = *traced
             .get(self.next_node)
             .ok_or_else(|| SimError::index_out_of_bounds(self.next_node as i64, traced.len()))?;
         self.next_node += 1;
-        let index = sim.network.index(node);
-        if index < 0 {
-            return Err(SimError::index_out_of_bounds(
-                index.into(),
-                sim.network.capacity(),
-            ));
-        }
-        Ok(index as usize)
+        Ok(sim.network.index(node))
     }
 
     fn next_degree<R: SimRng>(&mut self, sim: &mut Sim<R>) -> SimResult<i32> {
         let i = self.next_node_index(sim)?;
-        Ok(match self.link_type {
-            LinkType::Live => self.graph.degree(sim, i)? as i32,
-            LinkType::All => self.graph.full_degree(sim, i)? as i32,
-            LinkType::Dead => (self.graph.full_degree(sim, i)? - self.graph.degree(sim, i)?) as i32,
-            LinkType::Invalid => {
-                return Err(SimError::runtime(format!("{}: invalid type", self.name)))
-            }
+        let overlay = Overlay::new(sim, self.base.pid);
+        catch(|| match self.link_type.as_str() {
+            "live" => self.base.graph(sim).degree(i),
+            "all" => overlay.full_degree(i),
+            "dead" => overlay.full_degree(i) - self.base.graph(sim).degree(i),
+            _ => throw(SimError::runtime(format!(
+                "{}: invalid type",
+                self.base.name
+            ))),
         })
     }
 }
 
 impl<R: SimRng> Control<R> for DegreeStats {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        self.base.update_graph(sim)?;
         if !self.trace {
             self.rp.reset(sim.network.size());
         } else {
@@ -134,11 +231,7 @@ impl<R: SimRng> Control<R> for DegreeStats {
                 for _ in 0..nn {
                     stats.add(self.next_degree(sim)?.into());
                 }
-                sim.println(format_args!(
-                    "{}: {}",
-                    self.name,
-                    stats_string(&stats.to_fields())
-                ));
+                self.base.println_stats(sim, &stats);
             }
             "freq" => {
                 let mut stats = IncrementalFreq::default();
@@ -151,7 +244,7 @@ impl<R: SimRng> Control<R> for DegreeStats {
                 sim.println("\n\n");
             }
             "list" => {
-                sim.print(format_args!("{}: ", self.name));
+                sim.print(format_args!("{}: ", self.base.name));
                 for _ in 0..nn {
                     let degree = self.next_degree(sim)?;
                     sim.print(format_args!("{degree} "));
@@ -159,6 +252,326 @@ impl<R: SimRng> Control<R> for DegreeStats {
                 sim.println("");
             }
             _ => {}
+        }
+        Ok(false)
+    }
+}
+
+/// Prints statistics of the clustering coefficient of the first `n` nodes.
+pub struct Clustering {
+    base: GraphObserver,
+    n: i32,
+}
+
+impl Clustering {
+    pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        Ok(Clustering {
+            base: GraphObserver::new(name, sim)?,
+            n: sim.config.get_int_or(&format!("{name}.n"), i32::MAX)?,
+        })
+    }
+}
+
+impl<R: SimRng> Control<R> for Clustering {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        self.base.update_graph(sim)?;
+        let stats = catch(|| {
+            let g = self.base.graph(sim);
+            let mut stats = IncrementalStats::new();
+            for i in 0..self.n.min(g.size()) {
+                stats.add(clustering(&*g, i));
+            }
+            stats
+        })?;
+        self.base.println_stats(sim, &stats);
+        Ok(false)
+    }
+}
+
+/// Prints the sizes of the weakly or strongly connected clusters, or their statistics.
+pub struct ConnectivityObserver {
+    base: GraphObserver,
+    ga: GraphAlgorithms,
+    sizestats: bool,
+    cluster_type: String,
+}
+
+impl ConnectivityObserver {
+    pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        Ok(ConnectivityObserver {
+            base: GraphObserver::new(name, sim)?,
+            ga: GraphAlgorithms::new(),
+            sizestats: sim.config.contains(&format!("{name}.stats")),
+            cluster_type: sim.config.get_string_or(&format!("{name}.type"), "wcc"),
+        })
+    }
+}
+
+impl<R: SimRng> Control<R> for ConnectivityObserver {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        self.base.update_graph(sim)?;
+        let clusters = catch(|| match self.cluster_type.as_str() {
+            "wcc" => self.ga.weakly_connected_clusters(&*self.base.graph(sim)),
+            "scc" => self.ga.tarjan(&*self.base.graph(sim)),
+            other => throw(SimError::runtime(format!(
+                "Unsupported connted cluster type '{other}'"
+            ))),
+        })?;
+        if !self.sizestats {
+            sim.println(format_args!("{}: {clusters}", self.base.name));
+        } else {
+            let mut stats = IncrementalStats::new();
+            for size in clusters.values() {
+                stats.add(size.into());
+            }
+            self.base.println_stats(sim, &stats);
+        }
+        Ok(false)
+    }
+}
+
+/// Prints how many nodes are at each distance from `n` random nodes, or distance statistics.
+pub struct BallExpansion {
+    base: GraphObserver,
+    ga: GraphAlgorithms,
+    n: i32,
+    stats: bool,
+    b: Vec<i32>,
+    rp: RandPermutation,
+}
+
+impl BallExpansion {
+    pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        let base = GraphObserver::new(name, sim)?;
+        let config = &sim.config;
+        let maxd = config.get_int_or(&format!("{name}.maxd"), sim.network.size() as i32)?;
+        let n = config.get_int_or(&format!("{name}.n"), 1000)?;
+        let stats = config.contains(&format!("{name}.stats"));
+        if maxd < 0 {
+            return Err(SimError::java(
+                "java.lang.NegativeArraySizeException",
+                maxd.to_string(),
+            ));
+        }
+        Ok(BallExpansion {
+            base,
+            ga: GraphAlgorithms::new(),
+            n,
+            stats,
+            b: vec![0; maxd as usize],
+            rp: RandPermutation::new(),
+        })
+    }
+}
+
+impl<R: SimRng> Control<R> for BallExpansion {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        self.base.update_graph(sim)?;
+        sim.print(format_args!("{}: ", self.base.name));
+        let size = sim.network.size();
+        self.rp.reset(size);
+        let sources = self.n.min(size as i32);
+        let mut distances = IncrementalStats::new();
+        if !self.stats {
+            sim.println("");
+        }
+        for _ in 0..sources {
+            let Some(from) = self.rp.next(&mut KernelRng(&mut sim.rng)) else {
+                break;
+            };
+            if self.stats {
+                catch(|| self.ga.dist(&*self.base.graph(sim), from as i32))?;
+                for &d in &self.ga.d.as_deref().unwrap_or_default()[..size] {
+                    if d > 0 {
+                        distances.add(d.into());
+                    } else if d == -1 {
+                        distances.add(f64::INFINITY);
+                    }
+                }
+            } else {
+                catch(|| {
+                    self.ga
+                        .flooding(&*self.base.graph(sim), &mut self.b, from as i32)
+                })?;
+                for count in self.b.iter().take_while(|&&count| count > 0) {
+                    sim.print(format_args!("{count} "));
+                }
+                sim.println("");
+            }
+        }
+        if self.stats {
+            sim.println(stats_string(&distances.to_fields()));
+        }
+        Ok(false)
+    }
+}
+
+/// Prints the average clustering coefficient and the average path length.
+pub struct GraphStats {
+    base: GraphObserver,
+    ga: GraphAlgorithms,
+    nc: i32,
+    nl: i32,
+}
+
+impl GraphStats {
+    pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        let base = GraphObserver::new(name, sim)?;
+        let nl = sim.config.get_int_or(&format!("{name}.nl"), 0)?;
+        let nc = sim.config.get_int_or(&format!("{name}.nc"), 0)?;
+        Ok(GraphStats {
+            base,
+            ga: GraphAlgorithms::new(),
+            nc,
+            nl,
+        })
+    }
+}
+
+impl<R: SimRng> Control<R> for GraphStats {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        sim.print(format_args!("{}: ", self.base.name));
+        self.base.update_graph(sim)?;
+        let limit = |n: i32, size: i32| if n < 0 { size } else { n.min(size) };
+        if self.nc != 0 {
+            let average = catch(|| {
+                let g = self.base.graph(sim);
+                let mut stats = IncrementalStats::new();
+                for i in 0..limit(self.nc, g.size()) {
+                    stats.add(clustering(&*g, i));
+                }
+                stats.average()
+            })?;
+            sim.print(format_args!("{} ", double_to_string(average)));
+        }
+        if self.nl != 0 {
+            let average = catch(|| {
+                let g = self.base.graph(sim);
+                let mut stats = IncrementalStats::new();
+                'sources: for i in 0..limit(self.nl, g.size()) {
+                    self.ga.dist(&*g, i);
+                    let d = self.ga.d.as_deref().unwrap_or_default();
+                    for j in (0..g.size()).filter(|&j| j != i) {
+                        if d[j as usize] == -1 {
+                            stats.add(f64::INFINITY);
+                            break 'sources;
+                        }
+                        stats.add(d[j as usize].into());
+                    }
+                }
+                stats.average()
+            })?;
+            sim.print(double_to_string(average));
+        }
+        sim.println("");
+        Ok(false)
+    }
+}
+
+/// Prints the whole graph in one of several formats.
+pub struct GraphPrinter {
+    base: GraphObserver,
+    format: String,
+}
+
+impl GraphPrinter {
+    pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        let base = GraphObserver::new(name, sim)?;
+        if sim.config.contains(&format!("{name}.outf")) {
+            return Err(SimError::Unsupported(format!(
+                "{name}.outf: writing graphs to files"
+            )));
+        }
+        Ok(GraphPrinter {
+            base,
+            format: sim
+                .config
+                .get_string_or(&format!("{name}.format"), "neighborlist"),
+        })
+    }
+}
+
+impl<R: SimRng> Control<R> for GraphPrinter {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        self.base.update_graph(sim)?;
+        sim.println(format_args!("{}: ", self.base.name));
+        let write = match self.format.as_str() {
+            "neighborlist" => psgraph::write_neighbor_list,
+            "edgelist" => psgraph::write_edge_list,
+            "chaco" => psgraph::write_chaco,
+            "netmeter" => psgraph::write_netmeter,
+            "gml" => psgraph::write_gml,
+            "dot" => psgraph::write_dot,
+            format => {
+                eprintln!("{}: unsupported format {format}", self.base.name);
+                return Ok(false);
+            }
+        };
+        let mut text = Vec::new();
+        // what was written before an exception still reaches stdout
+        let written = catch(|| write(&*self.base.graph(sim), &mut text));
+        sim.print(String::from_utf8_lossy(&text));
+        written?.map_err(|e| SimError::runtime(format!("java.io.IOException: {e}")))?;
+        Ok(false)
+    }
+}
+
+/// Prints, for shrinking prefixes of the network, the size of the largest cluster and the
+/// number of clusters, averaged over `n` orderings of the network.
+pub struct RandRemoval {
+    base: GraphObserver,
+    ga: GraphAlgorithms,
+    n: i32,
+}
+
+impl RandRemoval {
+    pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        Ok(RandRemoval {
+            base: GraphObserver::new(name, sim)?,
+            ga: GraphAlgorithms::new(),
+            n: sim.config.get_int_or(&format!("{name}.n"), 1)?,
+        })
+    }
+}
+
+impl<R: SimRng> Control<R> for RandRemoval {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        const STEPS: usize = 50;
+        if self.n < 1 {
+            return Ok(false);
+        }
+        self.base.update_graph(sim)?;
+        sim.println(format_args!("{}:", self.base.name));
+        let size = sim.network.size() as i32;
+        let mut max_clust: Vec<_> = (0..STEPS).map(|_| IncrementalStats::new()).collect();
+        let mut clust_num: Vec<_> = (0..STEPS).map(|_| IncrementalStats::new()).collect();
+        for j in 0..self.n {
+            catch(|| {
+                let g = self.base.graph(sim);
+                let mut sg = PrefixSubGraph::new(&*g);
+                let mut stats = IncrementalStats::new();
+                for i in 0..STEPS {
+                    sg.set_size(size / 2 - i as i32 * (size / 100));
+                    let clusters = self.ga.weakly_connected_clusters(&sg);
+                    stats.reset();
+                    for cluster_size in clusters.values() {
+                        stats.add(cluster_size.into());
+                    }
+                    max_clust[i].add(stats.max());
+                    clust_num[i].add(clusters.len() as f64);
+                }
+            })?;
+            // the graph `g` refers to is not updated after this
+            if j + 1 < self.n {
+                sim.network.shuffle(&mut sim.rng);
+            }
+        }
+        for (max, num) in max_clust.iter().zip(&clust_num) {
+            sim.println(format_args!(
+                "{} {}",
+                double_to_string(max.average()),
+                double_to_string(num.average())
+            ));
         }
         Ok(false)
     }

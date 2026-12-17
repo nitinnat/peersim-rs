@@ -1,11 +1,12 @@
-//! `peersim.dynamics`: `WireKOut`, `DynamicNetwork` and `RandNI`.
+//! `peersim.dynamics`: the `WireGraph` family, `DynamicNetwork`, `RandNI` and `StarNI`.
 
-use super::core::OverlayGraph;
 use super::java_round;
+use super::wave3_graph::overlay::{catch, throw, OverlayWire};
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, NodeInitializer, Pid};
 use crate::sim::{Sim, SimRng};
+use psgraph::Graph;
 
 /// The parameters every `WireGraph` subclass reads.
 pub struct WireGraph {
@@ -29,11 +30,11 @@ impl WireGraph {
         })
     }
 
-    /// `WireGraph.execute` around the subclass's `wire`.
+    /// `WireGraph.execute` around the subclass's `wire`, which gets the generator as well.
     pub fn execute<R: SimRng>(
         &self,
         sim: &mut Sim<R>,
-        wire: impl FnOnce(&mut Sim<R>, OverlayGraph) -> SimResult<()>,
+        wire: impl FnOnce(&mut OverlayWire<R>, &mut R) -> SimResult<()>,
     ) -> SimResult<bool> {
         let Some(pid) = self.pid else {
             return Err(SimError::runtime(
@@ -43,11 +44,8 @@ impl WireGraph {
         if sim.network.size() == 0 {
             return Ok(false);
         }
-        let graph = OverlayGraph {
-            pid,
-            wire_directed: !self.undir,
-        };
-        wire(sim, graph)?;
+        let (mut graph, rng) = OverlayWire::split(sim, pid, !self.undir);
+        catch(|| wire(&mut graph, rng))??;
         if self.pack {
             let linkable = sim.protocols.linkable_mut(pid)?;
             for &node in sim.network.nodes() {
@@ -58,52 +56,330 @@ impl WireGraph {
     }
 }
 
-/// Gives every node `k` random out-links.
-pub struct WireKOut {
-    base: WireGraph,
-    k: i32,
+/// What a `WireGraph` subclass adds: its own parameters, read after the shared ones, and
+/// its `wire`.
+pub trait Wiring: Sized {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self>;
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()>;
 }
 
-impl WireKOut {
+/// A `WireGraph` subclass as a control.
+pub struct Wire<W> {
+    base: WireGraph,
+    wiring: W,
+}
+
+impl<W: Wiring> Wire<W> {
     pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
-        Ok(WireKOut {
+        Ok(Wire {
             base: WireGraph::new(prefix, sim)?,
-            k: sim.config.get_int(&format!("{prefix}.k"))?,
+            wiring: W::new(prefix, sim)?,
         })
     }
 }
 
-/// `GraphFactory.wireKOut` on the overlay.
-fn wire_k_out<R: SimRng>(sim: &mut Sim<R>, graph: OverlayGraph, k: i32) -> SimResult<()> {
-    let n = sim.network.size();
-    if n < 2 {
-        return Ok(());
+impl<R: SimRng, W: Wiring> Control<R> for Wire<W> {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        self.base.execute(sim, |g, rng| self.wiring.wire(g, rng))
     }
-    let k = if n as i64 <= k.into() {
-        n - 1
-    } else {
-        k.max(0) as usize
-    };
-    let mut nodes: Vec<usize> = (0..n).collect();
-    for i in 0..n {
-        let mut j = 0;
-        while j < k {
-            let newedge = j + sim.rng.next_int_bound((n - j) as i32) as usize;
-            nodes.swap(j, newedge);
-            if nodes[j] != i {
-                graph.set_edge(sim, i, nodes[j])?;
-                j += 1;
-            }
-        }
-    }
-    Ok(())
 }
 
-impl<R: SimRng> Control<R> for WireKOut {
-    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let k = self.k;
-        self.base
-            .execute(sim, |sim, graph| wire_k_out(sim, graph, k))
+fn int<R: SimRng>(prefix: &str, parameter: &str, sim: &Sim<R>) -> SimResult<i32> {
+    Ok(sim.config.get_int(&format!("{prefix}.{parameter}"))?)
+}
+
+/// Gives every node `k` random out-links.
+pub type WireKOut = Wire<KOut>;
+pub struct KOut(i32);
+
+impl Wiring for KOut {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        int(prefix, "k", sim).map(KOut)
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
+        psgraph::wire_k_out(g, self.0, rng);
+        Ok(())
+    }
+}
+
+pub struct RingLattice(i32);
+
+impl Wiring for RingLattice {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        int(prefix, "k", sim).map(RingLattice)
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, _: &mut R) -> SimResult<()> {
+        psgraph::wire_ring_lattice(g, self.0);
+        Ok(())
+    }
+}
+
+/// Watts-Strogatz.
+pub struct Ws {
+    k: i32,
+    beta: f64,
+}
+
+impl Wiring for Ws {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        Ok(Ws {
+            k: int(prefix, "k", sim)?,
+            beta: sim.config.get_double(&format!("{prefix}.beta"))?,
+        })
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
+        psgraph::wire_ws(g, self.k, self.beta, rng);
+        Ok(())
+    }
+}
+
+/// Barabasi-Albert.
+pub struct ScaleFreeBA(i32);
+
+impl Wiring for ScaleFreeBA {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        int(prefix, "k", sim).map(ScaleFreeBA)
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
+        psgraph::wire_scale_free_ba(g, self.0, rng);
+        Ok(())
+    }
+}
+
+/// Dorogovtsev-Mendes: a clique, then every new node joins both ends of `k` random edges.
+pub struct ScaleFreeDM(i32);
+
+/// `links[len*2] = from; links[len*2+1] = to; len++` on an `int[size]`.
+fn push_link(links: &mut Vec<(i32, i32)>, size: usize, from: i32, to: i32) {
+    if 2 * links.len() >= size {
+        throw(SimError::index_out_of_bounds(2 * links.len() as i64, size));
+    }
+    links.push((from, to));
+}
+
+impl Wiring for ScaleFreeDM {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        int(prefix, "k", sim).map(ScaleFreeDM)
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
+        let k = self.0;
+        let nodes = g.size();
+        let size = 4i32.wrapping_mul(k).wrapping_mul(nodes);
+        if size < 0 {
+            return Err(SimError::java(
+                "java.lang.NegativeArraySizeException",
+                size.to_string(),
+            ));
+        }
+        let size = size as usize;
+        let mut links = Vec::with_capacity(size / 2);
+        let clique = k.max(3);
+        for i in 0..clique {
+            for j in 0..clique {
+                if i != j {
+                    g.set_edge(i, j);
+                    g.set_edge(j, i);
+                    push_link(&mut links, size, i, j);
+                }
+            }
+        }
+        for i in clique..nodes {
+            for _ in 0..k {
+                let (m, j) = links[rng.next_int_bound(links.len() as i32) as usize];
+                g.set_edge(i, m);
+                g.set_edge(m, i);
+                g.set_edge(j, m);
+                g.set_edge(m, j);
+                push_link(&mut links, size, i, m);
+                push_link(&mut links, size, j, m);
+            }
+        }
+        Ok(())
+    }
+}
+
+pub struct Star;
+
+impl Wiring for Star {
+    fn new<R: SimRng>(_: &str, _: &Sim<R>) -> SimResult<Self> {
+        Ok(Star)
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, _: &mut R) -> SimResult<()> {
+        psgraph::wire_star(g);
+        Ok(())
+    }
+}
+
+pub struct RegRootedTree(i32);
+
+impl Wiring for RegRootedTree {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        int(prefix, "k", sim).map(RegRootedTree)
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, _: &mut R) -> SimResult<()> {
+        psgraph::wire_reg_rooted_tree(g, self.0);
+        Ok(())
+    }
+}
+
+/// Reads a neighbour list: per line a node and up to `k` of its neighbours.
+pub struct FromFile {
+    file: String,
+    k: i32,
+}
+
+/// `Integer.parseInt`.
+fn parse_int(token: &str) -> SimResult<i32> {
+    token.parse().map_err(|_| {
+        SimError::java(
+            "java.lang.NumberFormatException",
+            format!("For input string: \"{token}\""),
+        )
+    })
+}
+
+impl Wiring for FromFile {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        Ok(FromFile {
+            file: sim.config.get_string(&format!("{prefix}.file"))?,
+            k: sim.config.get_int_or(&format!("{prefix}.k"), i32::MAX)?,
+        })
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, _: &mut R) -> SimResult<()> {
+        let bytes = std::fs::read(&self.file).map_err(|e| {
+            SimError::runtime(format!(
+                "java.io.FileNotFoundException: {} ({e})",
+                self.file
+            ))
+        })?;
+        let size = g.size();
+        let mut was_out_of_range = false;
+        for line in String::from_utf8_lossy(&bytes).split(['\n', '\r']) {
+            if line.starts_with('#') {
+                continue;
+            }
+            let mut tokens = line
+                .split([' ', '\t', '\x0C'])
+                .filter(|token| !token.is_empty());
+            let Some(from) = tokens.next() else { continue };
+            let from = parse_int(from)?;
+            if from < 0 || from >= size {
+                was_out_of_range = true;
+                continue;
+            }
+            for token in tokens.take(self.k.max(0) as usize) {
+                let to = parse_int(token)?;
+                if to < 0 || to >= size {
+                    was_out_of_range = true;
+                } else {
+                    g.set_edge(from, to);
+                }
+            }
+        }
+        if was_out_of_range {
+            eprintln!(
+                "WireFromFile warning: in {} some nodes were out of range and so ignored.",
+                self.file
+            );
+        }
+        Ok(())
+    }
+}
+
+/// `WireByMethod`: the wiring method is looked up by name, in Java through reflection. The
+/// methods known here are those of `peersim.graph.GraphFactory`, the default class.
+pub enum ByMethod {
+    RingLattice(i32),
+    Ws(i32, f64),
+    KOut(i32),
+    Star,
+    RegRootedTree(i32),
+    Hypercube,
+    ScaleFreeBA(i32),
+}
+
+const GRAPH_FACTORY: &str = "peersim.graph.GraphFactory";
+
+impl Wiring for ByMethod {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        // whatever the lookup throws is rethrown wrapped in a RuntimeException
+        let wrapped = |e: SimError| match e {
+            SimError::Config(_) => SimError::runtime(e.to_string()),
+            e => e,
+        };
+        let class_key = format!("{prefix}.class");
+        let class = if sim.config.contains(&class_key) {
+            sim.class_name(&class_key).map_err(wrapped)?
+        } else {
+            GRAPH_FACTORY.to_string()
+        };
+        if class != GRAPH_FACTORY {
+            return Err(SimError::Unsupported(format!(
+                "{prefix}: wiring methods of class {class}"
+            )));
+        }
+        let method = sim.config.get_string_or(&format!("{prefix}.method"), "wire");
+        let no_such_method = |message: String| {
+            SimError::runtime(format!("java.lang.NoSuchMethodException: {message}"))
+        };
+        let arg = |i: u32| int(prefix, &format!("arg{i}"), sim);
+        Ok(match method.as_str() {
+            "wireRingLattice" => ByMethod::RingLattice(arg(1)?),
+            "wireWS" => ByMethod::Ws(
+                arg(1)?,
+                sim.config.get_double(&format!("{prefix}.arg2"))?,
+            ),
+            "wireKOut" => ByMethod::KOut(arg(1)?),
+            "wireStar" => ByMethod::Star,
+            "wireRegRootedTree" => ByMethod::RegRootedTree(arg(1)?),
+            "wireHypercube" => ByMethod::Hypercube,
+            "wireScaleFreeBA" => ByMethod::ScaleFreeBA(arg(1)?),
+            // the public methods GraphFactory has besides: `main` and those of Object
+            "wait" => {
+                return Err(no_such_method(
+                    "Multiple methods called wait in class GraphFactory".into(),
+                ))
+            }
+            "equals" => {
+                return Err(no_such_method(
+                    "equals of class GraphFactory is not a valid graph wiring method; \
+                     it is not static"
+                        .into(),
+                ))
+            }
+            "main" | "toString" | "hashCode" | "getClass" | "notify" | "notifyAll" => {
+                return Err(no_such_method(format!(
+                    "{method} of class GraphFactory is not a valid graph wiring method, \
+                     it has to have peersim.graph.Graph as first argument type"
+                )))
+            }
+            _ => {
+                return Err(no_such_method(format!(
+                    "No method {method} in class GraphFactory"
+                )))
+            }
+        })
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
+        match *self {
+            ByMethod::RingLattice(k) => psgraph::wire_ring_lattice(g, k),
+            ByMethod::Ws(k, p) => psgraph::wire_ws(g, k, p, rng),
+            ByMethod::KOut(k) => psgraph::wire_k_out(g, k, rng),
+            ByMethod::Star => psgraph::wire_star(g),
+            ByMethod::RegRootedTree(k) => psgraph::wire_reg_rooted_tree(g, k),
+            ByMethod::Hypercube => psgraph::wire_hypercube(g),
+            ByMethod::ScaleFreeBA(k) => psgraph::wire_scale_free_ba(g, k, rng),
+        }
+        Ok(())
     }
 }
 

@@ -10,15 +10,17 @@ pub mod engine;
 mod error;
 mod network;
 mod protocol;
+mod reflect;
 mod registry;
 mod sim;
 
 pub use error::{SimError, SimResult};
 pub use network::{FailState, Network, NodeId};
 pub use protocol::{
-    CdProtocol, Control, EdProtocol, Event, Linkable, MethodId, NextCycleEvent, NodeInitializer,
-    Num, NumType, Pid, Protocol, SingleValue, Transport,
+    CdProtocol, Control, EdProtocol, Event, Linkable, NextCycleEvent, NodeInitializer,
+    Num, Pid, Protocol, SingleValue, Transport,
 };
+pub use reflect::{find_action, find_getter, find_setter, JavaNum, JavaType, JavaValue, Method};
 pub use registry::{ClassEntry, Ctor, Registry};
 pub use sim::{
     KernelRng, Protocols, Sim, SimRng, State, TraceObserver, PHASE_UNKNOWN, POST_SIMULATION,

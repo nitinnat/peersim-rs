@@ -7,6 +7,7 @@
 
 use crate::error::{SimError, SimResult};
 use crate::network::{Network, NodeId};
+use crate::reflect::Method;
 use crate::sim::{Sim, SimRng, State};
 use std::any::Any;
 
@@ -49,51 +50,12 @@ pub trait Protocol<R: SimRng>: Any {
         None
     }
 
-    /// The numeric getters the vector package may call by name (`getter` parameters).
-    /// `Err` carries the message of Java's `NoSuchMethodException`.
-    fn find_getter(&self, name: &str) -> Result<(MethodId, NumType), String> {
-        if name == "getValue" && self.single_value().is_some() {
-            return Ok((0, NumType::Double));
-        }
-        Err(format!(
-            "No getter method for method {name} in class {}",
-            self.java_class()
-        ))
+    /// The public methods of the Java class, for configurations that name one (`getter`,
+    /// `setter`, `method`). A class with methods of its own adds them to the inherited ones:
+    /// `Method::getter("getLoad", |p: &Self, node| p.load[node.slot()])`.
+    fn methods(&self) -> Vec<Method<R>> {
+        Method::inherited(self)
     }
-
-    fn call_getter(&self, _method: MethodId, node: NodeId) -> Num {
-        Num::Double(self.single_value().map_or(f64::NAN, |v| v.value(node)))
-    }
-
-    /// The numeric setters the vector package may call by name (`setter` parameters).
-    fn find_setter(&self, name: &str) -> Result<(MethodId, NumType), String> {
-        if name == "setValue" && self.single_value().is_some() {
-            return Ok((0, NumType::Double));
-        }
-        Err(format!(
-            "No setter method for method {name} in class {}",
-            self.java_class()
-        ))
-    }
-
-    /// `value` has the type `find_setter` reported.
-    fn call_setter(&mut self, _method: MethodId, node: NodeId, value: Num) {
-        if let (Some(v), Num::Double(value)) = (self.single_value_mut(), value) {
-            v.set_value(node, value);
-        }
-    }
-}
-
-/// Chosen by a protocol to tell its getters and setters apart.
-pub type MethodId = u32;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NumType {
-    Int,
-    Long,
-    Float,
-    Double,
-    Boolean,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
