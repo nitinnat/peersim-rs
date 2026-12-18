@@ -1,0 +1,14 @@
+seed parity1: 2000 cases
+  invalid_both       974
+  match              992
+  skip_nondet        29
+  skip_timeout       1
+  skip_unsupported   4
+    skip_nondet: no random.seed x13
+    skip_nondet: two Java runs differ x16
+    skip_timeout: both sides run past 20s or print without end x1
+    skip_unsupported: MemoryObserver x1
+    skip_unsupported: a getter named hashCode reads the identity hash of the JVM x1
+    skip_unsupported: a node class as a protocol: recursion until the JVM stack overflows x1
+    skip_unsupported: random set by the config (lost to the harness) x1
+0 divergence signatures

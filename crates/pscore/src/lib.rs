@@ -14,7 +14,7 @@ mod reflect;
 mod registry;
 mod sim;
 
-pub use error::{SimError, SimResult};
+pub use error::{catch, throw, SimError, SimResult};
 pub use network::{FailState, Network, NodeId};
 pub use protocol::{
     CdProtocol, Control, EdProtocol, Event, Linkable, NextCycleEvent, NodeInitializer,

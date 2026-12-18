@@ -1,13 +1,17 @@
-//! `example.hot`: `InetCoordinates`, `InetInitializer` and `WireInetTopology`.
+//! `example.hot` coordinate protocols, wiring, and topology output.
 
-use super::overlay::OverlayWire;
+use super::overlay::{catch, node, OverlayWire};
 use crate::components::dynamics::Wiring;
+use crate::components::{reports::GraphObserver, OutputFiles};
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, Pid, Protocol};
 use crate::reflect::Method;
 use crate::sim::{Sim, SimRng};
+use javafmt::double_to_string;
 use psgraph::Graph;
+use std::any::Any;
+use std::io::Write;
 
 /// A point in the unit square per node; (-1, -1) until it is set.
 pub struct InetCoordinates {
@@ -64,13 +68,10 @@ impl InetInitializer {
 
 impl<R: SimRng> Control<R> for InetInitializer {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let (&root, others) = sim.network.nodes().split_first().ok_or(SimError::Java {
-            class: "java.lang.NullPointerException",
-            message: None,
-        })?;
+        let root = sim.network.at(0)?;
         let coordinates = sim.protocols.column_mut::<InetCoordinates>(self.pid)?;
         coordinates.points[root.slot()] = [0.5; 2];
-        for node in others {
+        for node in &sim.network.nodes()[1..] {
             coordinates.points[node.slot()] = [sim.rng.next_double(), sim.rng.next_double()];
         }
         Ok(false)
@@ -124,5 +125,60 @@ impl Wiring for WireInetTopology {
             g.set_edge(i as i32, candidate as i32);
         }
         Ok(())
+    }
+}
+
+pub struct InetObserver {
+    base: GraphObserver,
+    coord_pid: Pid,
+    files: OutputFiles,
+}
+
+impl InetObserver {
+    pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+        Ok(Self {
+            base: GraphObserver::new(name, sim)?,
+            coord_pid: sim.config.get_pid(&format!("{name}.coord_protocol"))? as Pid,
+            files: OutputFiles {
+                base: sim
+                    .config
+                    .get_string_or(&format!("{name}.file_base"), "graph_dump"),
+                counter: 0,
+            },
+        })
+    }
+}
+
+impl<R: SimRng> Control<R> for InetObserver {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        self.base.update_graph(sim)?;
+        sim.print(format_args!("{}: ", self.base.name));
+        let path = self.files.next("dat");
+        let mut file = OutputFiles::create(&path).map_err(SimError::runtime)?;
+        sim.println(format_args!("Writing to file {path}"));
+
+        catch(|| -> SimResult<()> {
+            let graph = self.base.graph(sim);
+            let point = |index| {
+                let id = node(&sim.network, index);
+                let protocol = sim.protocols.get(self.coord_pid)?;
+                let coordinates = (protocol as &dyn Any)
+                    .downcast_ref::<InetCoordinates>()
+                    .ok_or_else(|| {
+                        SimError::class_cast(protocol.java_class(), "example.hot.InetCoordinates")
+                    })?;
+                Ok::<_, SimError>(coordinates.points[id.slot()].map(double_to_string))
+            };
+            for i in 1..graph.size() {
+                let [x_to, y_to] = point(i)?;
+                for index in graph.neighbours(i) {
+                    let [x_from, y_from] = point(index)?;
+                    // Java PrintStream suppresses write errors.
+                    let _ = writeln!(file, "{x_from} {y_from}\n{x_to} {y_to}\n");
+                }
+            }
+            Ok(())
+        })??;
+        Ok(false)
     }
 }

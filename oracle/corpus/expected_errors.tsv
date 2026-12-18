@@ -34,3 +34,25 @@ err_undefined_symbol	1	Parameter "UNDEFINED" not found
 err_unknown_class	1	Class NoSuchControlClass not found
 err_unknown_protocol_ref	1	Parameter "protocol\.nosuch" not found
 err_wirebymethod_no_method	1	No method wire in class GraphFactory
+err_fuzz_daemon_prototype	1	NullPointerException.*Network\.prototype
+err_fuzz_degreestats_nullgraph	1	NullPointerException
+err_fuzz_degreestats_trace_null	1	NullPointerException
+err_fuzz_inet_empty	1	ArrayIndexOutOfBoundsException
+err_fuzz_init_not_control	1	ClassCastException.*Scheduler
+err_fuzz_nodeinit_ctor	1	Parameter "control\.dyn\.init\.a\.k" not found
+err_fuzz_onkill_idle	1	NullPointerException
+err_fuzz_onkill_newscast	1	NullPointerException
+err_fuzz_onkill_pack	1	InvocationTargetException
+err_fuzz_seed_boolean	1	ExceptionInInitializerError
+err_fuzz_wirebymethod_throws	1	RuntimeException: java\.lang\.reflect\.InvocationTargetException
+err_fuzz_ed_daemon	1	UnsupportedOperationException
+err_fuzz_ed_nextcycle	1	UnsupportedOperationException
+err_fuzz_unreliable_self	1	does not implement Transport
+err_fuzz_daemon_self	1	No getter method for method getValue in class peersim\.cdsim\.DaemonProtocol
+err_fuzz_wirebymethod_clustering	1	RuntimeException: java\.lang\.reflect\.InvocationTargetException
+err_fuzz_wirebymethod_class	1	No method wireKOut in class Scheduler
+err_fuzz_daemon_cdscheduler	1	RuntimeException: java\.lang\.ExceptionInInitializerError
+err_fuzz_scalefree_negative_k	1	java\.lang\.NegativeArraySizeException: -4
+err_fuzz_negative_size_dm	1	java\.lang\.NegativeArraySizeException: -24
+err_debug_context	1	java\.lang\.ArrayIndexOutOfBoundsException: Index -1
+err_stdout_null	1	Class NullPrintStream has no NullPrintStream\(String\) constructor

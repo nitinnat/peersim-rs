@@ -44,7 +44,7 @@ pub trait Tracer {
     /// `text` is one stdout line without its terminator.
     fn stdout_line(&mut self, text: &[u8]);
     /// Starts a state dump. `seq` is assigned by the tracer, counting from 0.
-    fn checkpoint_start(&mut self, time: i64, size: usize);
+    fn checkpoint_start(&mut self, time: i64, size: i32);
     fn node(&mut self, index: usize, id: i64, failstate: FailState);
     /// `links` is the `L[...]` part (`None` entries print as `null`), `value` the `V` part.
     fn protocol(
@@ -79,7 +79,7 @@ impl Tracer for NullTracer {
     #[inline(always)]
     fn stdout_line(&mut self, _: &[u8]) {}
     #[inline(always)]
-    fn checkpoint_start(&mut self, _: i64, _: usize) {}
+    fn checkpoint_start(&mut self, _: i64, _: i32) {}
     #[inline(always)]
     fn node(&mut self, _: usize, _: i64, _: FailState) {}
     #[inline(always)]
@@ -310,7 +310,7 @@ impl<W: Write> Tracer for TraceWriter<W> {
         self.end_line();
     }
 
-    fn checkpoint_start(&mut self, time: i64, size: usize) {
+    fn checkpoint_start(&mut self, time: i64, size: i32) {
         debug_assert!(
             self.open_checkpoint.is_none(),
             "previous checkpoint not ended"
@@ -322,7 +322,7 @@ impl<W: Write> Tracer for TraceWriter<W> {
         self.byte(b' ');
         self.int(time);
         self.byte(b' ');
-        self.uint(size as u64);
+        self.int(size.into());
         self.end_line();
         self.next_seq += 1;
     }

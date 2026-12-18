@@ -167,6 +167,7 @@ dependencies = [
 name = "psconfig"
 version = "0.1.0"
 dependencies = [
+ "javafmt",
  "javamath",
  "num-bigint",
 ]
@@ -196,6 +197,17 @@ name = "pskernel"
 version = "0.1.0"
 dependencies = [
  "javamath",
+]
+
+[[package]]
+name = "psrange"
+version = "0.1.0"
+dependencies = [
+ "javafmt",
+ "javarand",
+ "psconfig",
+ "pscore",
+ "pskernel",
 ]
 
 [[package]]

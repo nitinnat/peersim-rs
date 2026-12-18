@@ -77,7 +77,7 @@ pub enum Record {
     CheckpointStart {
         seq: u64,
         time: i64,
-        size: u32,
+        size: i32,
     },
     Node {
         index: u32,
@@ -464,7 +464,7 @@ impl<R: BufRead> TraceReader<R> {
                 self.dump = Some(Dump {
                     seq,
                     time,
-                    size,
+                    size: size.max(0) as u32,
                     nodes: 0,
                     last_pid: None,
                 });

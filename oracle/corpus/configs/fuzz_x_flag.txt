@@ -1,0 +1,14 @@
+# Found by the fuzzer. __x runs Network.test() at the end, which prints the
+# network to stderr only.
+random.seed 17
+network.size 5
+simulation.cycles 2
+__x
+protocol.lnk IdleProtocol
+protocol.nc example.newscast.SimpleNewscast
+protocol.nc.cache 4
+init.w WireKOut
+init.w.protocol nc
+init.w.k 2
+control.o DegreeStats
+control.o.protocol nc

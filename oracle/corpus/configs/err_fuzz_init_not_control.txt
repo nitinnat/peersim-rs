@@ -1,0 +1,15 @@
+# Found by the fuzzer. Initializers are cast to Control one by one as they
+# run, so the initializers before one of another class still execute.
+random.seed 3
+network.size 4
+simulation.cycles 1
+protocol.v peersim.vector.SingleValueHolder
+init.a LinearDistribution
+init.a.protocol v
+init.a.max 4
+init.a.min 1
+init.b ValueDumper
+init.b.protocol v
+init.c peersim.core.Scheduler
+init.d ValueDumper
+init.d.protocol v

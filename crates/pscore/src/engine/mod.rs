@@ -3,9 +3,11 @@
 pub mod cd;
 pub mod ed;
 
-use crate::error::{SimError, SimResult};
+use crate::components::wave3_graph::overlay::Overlay;
+use crate::error::{catch, SimError, SimResult};
 use crate::sim::{Sim, SimRng};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use pstrace::Tracer;
+use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Engine {
@@ -30,21 +32,21 @@ impl Engine {
 /// `None` if the configuration selects none.
 pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
     let started = Instant::now();
-    if sim.config.contains("simulation.stdout") {
-        return Err(SimError::Unsupported("simulation.stdout".into()));
+    // ConfigContainer.debug reads stack[pos - 1] with pos == 0 on the first lookup.
+    if sim.config.properties().get("debug.config") == Some("context") {
+        return Err(SimError::index_out_of_bounds(-1, if sim.rng.tracer().enabled() { 6 } else { 5 }));
     }
+    sim.redirect_stdout()?;
     let experiments = sim.config.get_int_or("simulation.experiments", 1)?;
     let Some(engine) = Engine::of(|name| sim.config.contains(name)) else {
         eprintln!("Simulator: unable to determine simulation engine type");
         return Ok(None);
     };
     for k in 0..experiments {
-        let seed = if k > 0 {
-            sim.rng.next_long()
-        } else {
-            initial_seed(sim)?
-        };
-        sim.rng.set_seed(seed);
+        if k > 0 {
+            let seed = sim.rng.next_long();
+            sim.rng.set_seed(seed);
+        }
         eprintln!(
             "Simulator: starting experiment {k} invoking {}",
             match engine {
@@ -52,6 +54,8 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
                 Engine::EventDriven => "peersim.edsim.EDSimulator",
             }
         );
+        // the first use of `CommonState`
+        sim.init_common_state()?;
         eprintln!("Random seed: {}", sim.rng.last_seed());
         sim.println("\n\n");
         match engine {
@@ -63,24 +67,25 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
         sim.println(started.elapsed().as_millis());
     }
     if sim.config.contains("__x") {
-        return Err(SimError::Unsupported("__x (Network.test)".into()));
+        network_test(sim)?;
     }
     Ok(Some(engine))
 }
 
-/// The static initializer of `CommonState`.
-fn initial_seed<R: SimRng>(sim: &Sim<R>) -> SimResult<i64> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64);
-    let seed = sim.config.get_long_or("random.seed", now)?;
-    if sim.config.contains("random") {
-        let class = sim.class_name("random")?;
-        if class != "peersim.util.ExtendedRandom" && class != "trace.TracingRandom" {
-            return Err(SimError::Unsupported(format!("random generator {class}")));
+/// `Network.test`: everything it prints goes to stderr, which leaves what it throws.
+fn network_test<R: SimRng>(sim: &Sim<R>) -> SimResult<()> {
+    if sim.protocols.prototype_size().unwrap_or(0) == 0 && sim.network.slots() == 0 {
+        return Err(SimError::null_pointer(
+            "Cannot read the array length because \"peersim.core.Network.node\" is null",
+        ));
+    }
+    for pid in 0..sim.protocols.len() {
+        if sim.protocols.get(pid)?.linkable().is_some() {
+            catch(|| psgraph::write_ucinet_dl(&Overlay::new(sim, pid), &mut std::io::sink()))?
+                .map_err(|e| SimError::runtime(e.to_string()))?;
         }
     }
-    Ok(seed)
+    Ok(())
 }
 
 /// `runInitializers` of both engines: all are constructed before the first one runs.
@@ -88,14 +93,16 @@ fn run_initializers<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let names = sim.config.get_names("init")?;
     let mut inits = Vec::with_capacity(names.len());
     for name in &names {
-        inits.push(sim.new_control(name)?);
+        inits.push(sim.new_control_uncast(name)?);
     }
-    for (name, init) in names.iter().zip(&mut inits) {
-        eprintln!(
-            "- Running initializer {name}: class {}",
-            sim.class_name(name)?
-        );
-        init.execute(sim)?;
+    if sim.config.is_checking() {
+        sim.config.get_names("init")?;
+    }
+    for (name, init) in names.iter().zip(inits) {
+        if !sim.config.is_checking() {
+            eprintln!("- Running initializer {name}: class {}", sim.class_name(name)?);
+        }
+        init?.execute(sim)?;
     }
     Ok(())
 }

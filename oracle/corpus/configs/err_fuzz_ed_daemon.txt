@@ -1,0 +1,10 @@
+# Found by the fuzzer. DaemonProtocol reads CDState.getCycleT(), which throws
+# UnsupportedOperationException under the event-driven engine.
+random.seed 1
+network.size 3
+simulation.endtime 10
+protocol.d peersim.cdsim.DaemonProtocol
+protocol.d.step 2
+protocol.d.control.s peersim.cdsim.Shuffle
+init.sch CDScheduler
+init.sch.protocol d

@@ -1,0 +1,11 @@
+# Found by the fuzzer. What a wiring method throws reaches the top wrapped:
+# RuntimeException: java.lang.reflect.InvocationTargetException.
+random.seed 13
+network.size 3
+simulation.cycles 1
+protocol.lnk IdleProtocol
+protocol.lnk.capacity 0
+init.w WireByMethod
+init.w.protocol lnk
+init.w.method wireRegRootedTree
+init.w.arg1 1

@@ -123,3 +123,39 @@ fn user_components_run_under_the_cycle_engine() {
     assert!(last.ends_with(" 200"), "did not converge: {last}");
     assert!(lines.len() < 50, "the control's stop was not honoured");
 }
+
+#[test]
+fn cleanup_reaches_checked_out_protocols_and_runs_before_reset() {
+    struct Cleanup(Rc<RefCell<Vec<NodeId>>>);
+
+    impl<R: SimRng> Protocol<R> for Cleanup {
+        fn java_class(&self) -> &'static str {
+            "user.Cleanup"
+        }
+
+        fn clone_node(&mut self, _: NodeId) {}
+
+        fn on_kill(&mut self, node: NodeId) {
+            self.0.borrow_mut().push(node);
+        }
+    }
+
+    let mut properties = Properties::new();
+    properties.load_parsed("network.size 3\nprotocol.p user.Cleanup\n").unwrap();
+    let mut registry = Registry::new();
+    registry.protocol("user.Cleanup", |_, _| Ok(Box::new(Cleanup(Rc::default()))));
+    let mut sim = Sim::new(
+        Config::new(properties).unwrap(),
+        registry,
+        JavaRandom::with_observer(0, TraceObserver(NullTracer)),
+        Box::new(std::io::sink()),
+        0,
+    );
+    sim.reset_network().unwrap();
+    let killed = Rc::clone(&sim.protocols.column::<Cleanup>(0).unwrap().0);
+    let nodes = sim.network.nodes().to_vec();
+    sim.with_protocol(0, |_, sim| sim.remove_last_node()).unwrap();
+    assert_eq!(*killed.borrow(), [nodes[2]]);
+    sim.reset_network().unwrap();
+    assert_eq!(*killed.borrow(), [nodes[2], nodes[1], nodes[0]]);
+}

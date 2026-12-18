@@ -41,7 +41,7 @@ impl WireGraph {
                 "Neither a protocol, nor a graph is specified.",
             ));
         };
-        if sim.network.size() == 0 {
+        if sim.network.java_size() == 0 {
             return Ok(false);
         }
         let (mut graph, rng) = OverlayWire::split(sim, pid, !self.undir);
@@ -145,8 +145,9 @@ impl Wiring for ScaleFreeBA {
     }
 
     fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
-        psgraph::wire_scale_free_ba(g, self.0, rng);
-        Ok(())
+        psgraph::try_wire_scale_free_ba(g, self.0, rng).map_err(|size| {
+            SimError::java("java.lang.NegativeArraySizeException", size.to_string())
+        })
     }
 }
 
@@ -295,8 +296,14 @@ impl Wiring for FromFile {
 }
 
 /// `WireByMethod`: the wiring method is looked up by name, in Java through reflection. The
-/// methods known here are those of `peersim.graph.GraphFactory`, the default class.
+/// methods known here are all that the classpath of PeerSim 1.0.5 has with an accepted
+/// signature (conformance/fuzz/tools/WiringMethods.java lists them): those of
+/// `peersim.graph.GraphFactory`, the default class, and two that are no wiring methods.
 pub enum ByMethod {
+    /// `GraphAlgorithms.clustering(Graph, int)`.
+    Clustering(i32),
+    /// `Thread.holdsLock(Object)`, which `ProcessManager` inherits.
+    HoldsLock,
     RingLattice(i32),
     Ws(i32, f64),
     KOut(i32),
@@ -316,21 +323,41 @@ impl Wiring for ByMethod {
             e => e,
         };
         let class_key = format!("{prefix}.class");
-        let class = if sim.config.contains(&class_key) {
+        let class = if sim.config.is_checking() {
+            match sim.class_name(&class_key) {
+                Err(SimError::Config(e)) => sim.config.check_result(Err(e), String::new())?,
+                result => result?,
+            }
+        } else if sim.config.contains(&class_key) {
             sim.class_name(&class_key).map_err(wrapped)?
         } else {
             GRAPH_FACTORY.to_string()
         };
-        if class != GRAPH_FACTORY {
-            return Err(SimError::Unsupported(format!(
-                "{prefix}: wiring methods of class {class}"
-            )));
-        }
         let method = sim.config.get_string_or(&format!("{prefix}.method"), "wire");
+        if class.is_empty() {
+            return Err(SimError::runtime(
+                "java.lang.NullPointerException: Cannot invoke \"java.lang.Class.getMethods()\" because \"<parameter1>\" is null",
+            ));
+        }
         let no_such_method = |message: String| {
             SimError::runtime(format!("java.lang.NoSuchMethodException: {message}"))
         };
         let arg = |i: u32| int(prefix, &format!("arg{i}"), sim);
+        match (class.as_str(), method.as_str()) {
+            (GRAPH_FACTORY, _) => {}
+            ("peersim.graph.GraphAlgorithms", "clustering") => {
+                return Ok(ByMethod::Clustering(arg(1)?))
+            }
+            ("peersim.rangesim.ProcessManager", "holdsLock") => return Ok(ByMethod::HoldsLock),
+            // no other class has a method that is accepted; the message is the one for a
+            // name the class does not have
+            _ => {
+                let simple = class.rsplit(['.', '$']).next().unwrap_or_default();
+                return Err(no_such_method(format!(
+                    "No method {method} in class {simple}"
+                )));
+            }
+        }
         Ok(match method.as_str() {
             "wireRingLattice" => ByMethod::RingLattice(arg(1)?),
             "wireWS" => ByMethod::Ws(
@@ -370,16 +397,28 @@ impl Wiring for ByMethod {
     }
 
     fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
-        match *self {
+        // an exception of the reflective call is rethrown wrapped
+        catch(|| match *self {
+            ByMethod::Clustering(i) => {
+                if g.directed() {
+                    throw(SimError::illegal_argument("graph is directed"));
+                }
+                psgraph::clustering(g, i);
+            }
+            ByMethod::HoldsLock => {}
             ByMethod::RingLattice(k) => psgraph::wire_ring_lattice(g, k),
             ByMethod::Ws(k, p) => psgraph::wire_ws(g, k, p, rng),
             ByMethod::KOut(k) => psgraph::wire_k_out(g, k, rng),
             ByMethod::Star => psgraph::wire_star(g),
             ByMethod::RegRootedTree(k) => psgraph::wire_reg_rooted_tree(g, k),
             ByMethod::Hypercube => psgraph::wire_hypercube(g),
-            ByMethod::ScaleFreeBA(k) => psgraph::wire_scale_free_ba(g, k, rng),
-        }
-        Ok(())
+            ByMethod::ScaleFreeBA(k) => {
+                if let Err(error) = ScaleFreeBA(k).wire(g, rng) {
+                    throw(error);
+                }
+            }
+        })
+        .map_err(|_| SimError::runtime("java.lang.reflect.InvocationTargetException"))
     }
 }
 
@@ -396,10 +435,7 @@ impl<R: SimRng> DynamicNetwork<R> {
     pub fn new(prefix: &str, sim: &mut Sim<R>) -> SimResult<Self> {
         let add = sim.config.get_double(&format!("{prefix}.add"))?;
         let substitute = sim.config.contains(&format!("{prefix}.substitute"));
-        let mut inits = Vec::new();
-        for name in sim.config.get_names(&format!("{prefix}.init"))? {
-            inits.push(sim.new_node_initializer(&name)?);
-        }
+        let inits = sim.new_node_initializers(&format!("{prefix}.init"))?;
         Ok(DynamicNetwork {
             add,
             substitute,
@@ -415,7 +451,7 @@ impl<R: SimRng> DynamicNetwork<R> {
 impl<R: SimRng> Control<R> for DynamicNetwork<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         let add = self.add;
-        let size = sim.network.size() as i32;
+        let size = sim.network.java_size();
         if add == 0.0 {
             return Ok(false);
         }
@@ -451,7 +487,7 @@ impl<R: SimRng> Control<R> for DynamicNetwork<R> {
             }
         }
         for _ in 0..toremove {
-            let size = sim.network.size() as i32;
+            let size = sim.network.java_size();
             let victim = sim.rng.next_int_bound(size) as usize;
             sim.remove_node(victim)?;
         }
@@ -460,7 +496,7 @@ impl<R: SimRng> Control<R> for DynamicNetwork<R> {
             for init in &mut self.inits {
                 init.initialize(node, sim)?;
             }
-            sim.network.add(node);
+            sim.network.add(node)?;
         }
         Ok(false)
     }

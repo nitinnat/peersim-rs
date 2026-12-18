@@ -1,0 +1,27 @@
+name: PeerSim conformance
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare Rust with PeerSim 1.0.5
+        run: conformance/verify.sh --jobs 2
+      - name: Show diagnostic logs
+        if: failure()
+        run: |
+          for log in conformance/out/*.log; do
+            if [ -f "$log" ]; then
+              echo "---- $log"
+              tail -100 "$log"
+            fi
+          done

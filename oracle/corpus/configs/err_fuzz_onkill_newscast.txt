@@ -1,0 +1,15 @@
+# Found by the fuzzer. onKill on live SimpleNewscast nodes: degree() throws
+# from then on, first inside the state dump of the cycle, which stays partial.
+random.seed 7
+network.size 5
+simulation.cycles 3
+protocol.lnk IdleProtocol
+protocol.nc example.newscast.SimpleNewscast
+protocol.nc.cache 3
+init.w WireKOut
+init.w.protocol nc
+init.w.k 2
+control.k MethodInvoker
+control.k.protocol nc
+control.k.method onKill
+control.k.from 1

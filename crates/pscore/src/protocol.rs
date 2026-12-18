@@ -46,7 +46,20 @@ pub trait Protocol<R: SimRng>: Any {
     fn ed(&mut self) -> Option<&mut dyn EdProtocol<R>> {
         None
     }
+    /// For a `CdProtocol` that keeps nothing in its column: its cycle as a function that
+    /// runs with the column left in place. What it calls can then reach every protocol,
+    /// this one included, and add or remove nodes. `DaemonProtocol` needs that for the
+    /// controls it runs.
+    fn detached_cycle(&self) -> Option<fn(NodeId, Pid, &mut Sim<R>) -> SimResult<()>> {
+        None
+    }
     fn transport(&mut self) -> Option<&mut dyn Transport<R>> {
+        None
+    }
+    /// For a `Transport` that keeps nothing per node: a copy to send through while the
+    /// column stays in place, so that the transport can be reached again from inside its
+    /// own `send`. An `UnreliableTransport` layered over itself needs that.
+    fn detached_transport(&self) -> Option<Box<dyn Transport<R>>> {
         None
     }
 

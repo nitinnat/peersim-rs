@@ -2,7 +2,7 @@
 
 use super::stats_string;
 use super::vector::{value_stats, SingleValueHolder};
-use crate::error::{SimError, SimResult};
+use crate::error::SimResult;
 use crate::network::NodeId;
 use crate::protocol::{CdProtocol, Control, EdProtocol, Event, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng};
@@ -111,14 +111,11 @@ impl PeakDistributionInitializer {
 
 impl<R: SimRng> Control<R> for PeakDistributionInitializer {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let Some(&first) = sim.network.nodes().first() else {
-            return Err(SimError::index_out_of_bounds(0, sim.network.capacity()));
-        };
         let values = sim.protocols.single_value_mut(self.pid)?;
         for &node in sim.network.nodes() {
             values.set_value(node, 0.0);
         }
-        values.set_value(first, self.value);
+        values.set_value(sim.network.at(0)?, self.value);
         Ok(false)
     }
 }

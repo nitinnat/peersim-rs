@@ -1,6 +1,6 @@
 //! Port of `peersim.graph` from PeerSim 1.0.5.
 //!
-//! Node indices are `i32`, as in Java, and every function panics where the original throws; the
+//! Node indices are `i32`, as in Java, and infallible functions panic where the original throws; the
 //! panic message starts with the Java exception's simple name where the port raises it itself.
 
 mod algorithms;
@@ -11,8 +11,8 @@ mod jcoll;
 
 pub use algorithms::{clustering, multicast, GraphAlgorithms, BLACK, GREY, WHITE};
 pub use factory::{
-    wire_hypercube, wire_k_out, wire_reg_rooted_tree, wire_ring_lattice, wire_scale_free_ba,
-    wire_star, wire_ws,
+    try_wire_scale_free_ba, wire_hypercube, wire_k_out, wire_reg_rooted_tree, wire_ring_lattice,
+    wire_scale_free_ba, wire_star, wire_ws,
 };
 pub use graphs::{
     BitMatrixGraph, ConstUndirGraph, FastUndirGraph, NeighbourListGraph, PrefixSubGraph,

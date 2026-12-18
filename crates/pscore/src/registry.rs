@@ -15,6 +15,8 @@ pub struct ClassEntry<R: SimRng> {
     pub control: Option<Ctor<R, dyn Control<R>>>,
     pub node_initializer: Option<Ctor<R, dyn NodeInitializer<R>>>,
     pub next_cycle: Option<Ctor<R, dyn NextCycleEvent<R>>>,
+    /// The static initializer of the class, run when a configuration first names it.
+    pub static_init: Option<fn(&mut Sim<R>) -> SimResult<()>>,
 }
 
 impl<R: SimRng> Default for ClassEntry<R> {
@@ -24,6 +26,7 @@ impl<R: SimRng> Default for ClassEntry<R> {
             control: None,
             node_initializer: None,
             next_cycle: None,
+            static_init: None,
         }
     }
 }
@@ -77,6 +80,10 @@ impl<R: SimRng> Registry<R> {
 
     pub fn next_cycle(&mut self, class: &str, ctor: Ctor<R, dyn NextCycleEvent<R>>) {
         self.entry(class).next_cycle = Some(ctor);
+    }
+
+    pub fn static_init(&mut self, class: &str, init: fn(&mut Sim<R>) -> SimResult<()>) {
+        self.entry(class).static_init = Some(init);
     }
 
     pub fn get(&self, class: &str) -> Option<&ClassEntry<R>> {

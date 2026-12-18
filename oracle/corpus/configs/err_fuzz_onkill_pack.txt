@@ -1,0 +1,14 @@
+# Found by the fuzzer. An exception inside a method MethodInvoker calls is
+# printed and the run ends with System.exit(1): pack() after onKill().
+random.seed 8
+network.size 3
+simulation.cycles 2
+protocol.lnk IdleProtocol
+control.dyn DynamicNetwork
+control.dyn.add 1
+control.dyn.init.a MethodInvoker
+control.dyn.init.a.method onKill
+control.dyn.init.b MethodInvoker
+control.dyn.init.b.method pack
+control.o DegreeStats
+control.o.protocol lnk

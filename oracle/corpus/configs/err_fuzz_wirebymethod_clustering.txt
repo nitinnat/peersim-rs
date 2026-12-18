@@ -1,0 +1,18 @@
+# Found while fixing fuzzer findings. GraphAlgorithms.clustering(Graph, int)
+# passes for a wiring method; it throws when it runs, because the overlay
+# is a directed graph.
+random.seed 23
+network.size 6
+simulation.cycles 2
+protocol.lnk IdleProtocol
+init.a WireKOut
+init.a.protocol lnk
+init.a.k 2
+init.b GraphPrinter
+init.b.protocol lnk
+init.c WireByMethod
+init.c.protocol lnk
+init.c.class GraphAlgorithms
+init.c.method clustering
+init.c.arg1 0
+init.c.undir

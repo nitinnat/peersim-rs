@@ -1,0 +1,5 @@
+random.seed 17
+network.size -3
+network.initialCapacity 22
+simulation.cycles 1
+protocol.links IdleProtocol

@@ -1,0 +1,8 @@
+random.seed 17
+network.size -3
+network.initialCapacity 22
+simulation.cycles 1
+protocol.links IdleProtocol
+init.links WireScaleFreeDM
+init.links.protocol links
+init.links.k 2

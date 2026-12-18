@@ -1,0 +1,15 @@
+# Found by the fuzzer. BallExpansion sizes its array from Network.size() in
+# its constructor; inside a DaemonProtocol that is the configured size,
+# although no node exists yet.
+random.seed 11
+network.size 6
+simulation.cycles 2
+protocol.lnk IdleProtocol
+protocol.d peersim.cdsim.DaemonProtocol
+protocol.d.cstep 3
+protocol.d.control.b BallExpansion
+protocol.d.control.b.protocol lnk
+protocol.d.control.b.n 2
+init.w WireRingLattice
+init.w.protocol lnk
+init.w.k 2

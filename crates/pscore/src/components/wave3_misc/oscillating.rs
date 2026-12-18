@@ -21,10 +21,7 @@ impl<R: SimRng> OscillatingNetwork<R> {
             .config
             .get_int_or(&format!("{prefix}.maxsize"), i32::MAX)?;
         let minsize = sim.config.get_int_or(&format!("{prefix}.minsize"), 0)?;
-        let mut inits = Vec::new();
-        for name in sim.config.get_names(&format!("{prefix}.init"))? {
-            inits.push(sim.new_node_initializer(&name)?);
-        }
+        let inits = sim.new_node_initializers(&format!("{prefix}.init"))?;
         Ok(OscillatingNetwork {
             period,
             minsize,
@@ -40,10 +37,10 @@ impl<R: SimRng> Control<R> for OscillatingNetwork<R> {
         let phase = sim.time() as f64 / f64::from(self.period) * PI;
         let newsize = (self.maxsize.wrapping_add(self.minsize) / 2)
             .wrapping_add((javamath::sin(phase) * f64::from(amplitude)) as i32);
-        let diff = newsize.wrapping_sub(sim.network.size() as i32);
+        let diff = newsize.wrapping_sub(sim.network.java_size());
         if diff < 0 {
             for _ in 0..diff.wrapping_neg() {
-                let victim = sim.rng.next_int_bound(sim.network.size() as i32) as usize;
+                let victim = sim.rng.next_int_bound(sim.network.java_size()) as usize;
                 sim.remove_node(victim)?;
             }
         } else {
@@ -52,7 +49,7 @@ impl<R: SimRng> Control<R> for OscillatingNetwork<R> {
                 for init in &mut self.inits {
                     init.initialize(node, sim)?;
                 }
-                sim.network.add(node);
+                sim.network.add(node)?;
             }
         }
         Ok(false)

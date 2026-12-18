@@ -1,0 +1,5 @@
+# Found by the fuzzer. A seed that cannot be evaluated fails the static
+# initializer of CommonState: ExceptionInInitializerError, uncaught.
+random.seed 2>1
+network.size 5
+simulation.cycles 3

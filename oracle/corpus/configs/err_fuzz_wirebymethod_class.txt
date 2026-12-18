@@ -1,0 +1,10 @@
+# Found by the fuzzer. WireByMethod with a class that has no such method.
+random.seed 24
+network.size 6
+simulation.cycles 2
+protocol.lnk IdleProtocol
+init.a WireByMethod
+init.a.protocol lnk
+init.a.class peersim.core.Scheduler
+init.a.method wireKOut
+init.a.arg1 2

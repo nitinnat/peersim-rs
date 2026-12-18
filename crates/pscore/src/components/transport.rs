@@ -71,23 +71,17 @@ impl<R: SimRng> Transport<R> for UniformRandomTransport {
 }
 
 /// Drops messages with a fixed probability and hands the rest to another transport.
+#[derive(Clone, Copy)]
 pub struct UnreliableTransport {
     transport: Pid,
     loss: f32,
-    name: String,
 }
 
 impl UnreliableTransport {
     pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
-        let transport = sim.config.get_pid(&format!("{prefix}.transport"))? as Pid;
         Ok(UnreliableTransport {
-            transport,
+            transport: sim.config.get_pid(&format!("{prefix}.transport"))? as Pid,
             loss: sim.config.get_double(&format!("{prefix}.drop"))? as f32,
-            name: sim
-                .config
-                .lookup_pid_name(transport as i32)
-                .unwrap_or_default()
-                .to_string(),
         })
     }
 }
@@ -101,6 +95,10 @@ impl<R: SimRng> Protocol<R> for UnreliableTransport {
 
     fn transport(&mut self) -> Option<&mut dyn Transport<R>> {
         Some(self)
+    }
+
+    fn detached_transport(&self) -> Option<Box<dyn Transport<R>>> {
+        Some(Box::new(*self))
     }
 }
 
@@ -121,7 +119,9 @@ impl<R: SimRng> Transport<R> for UnreliableTransport {
                         ..
                     } => SimError::illegal_argument(format!(
                         "Protocol {} does not implement Transport",
-                        self.name
+                        sim.config
+                            .lookup_pid_name(self.transport as i32)
+                            .unwrap_or_default()
                     )),
                     e => e,
                 })?;

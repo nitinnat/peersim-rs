@@ -86,6 +86,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 ## Not reproduced
 
 - The `At <class>.<method>:<line>` suffix of exception messages, and stack traces on stderr.
-- `debug.config` and config check mode.
-- Text the expression library prints to stderr.
-- Components whose output depends on memory, wall-clock time or written files (`MemoryObserver`, the `__t` key, file output of `GraphPrinter`, `ValueDumper` and `InetObserver`), `simulation.stdout`, and the `rangesim` sweep tool.
+- Exact call sites for every configuration diagnostic. The simulator supports `debug.config`, including the reference failure in context mode. The standalone `checkconfig` command can print a different time-derived default seed.
+- Full JEP diagnostics beyond the unexpected end-of-expression message.
+- JVM heap and wall-clock readings, object identity hashes and custom Java output streams. On Linux, `MemoryObserver` reports system and cgroup estimates in the same output format. The stock `TaggedOutputStream`, `InetObserver`, numbered graph files and vector dumps are supported.
+- The Rust `rangesim` command uses fresh Rust processes. JVM flags, custom Java random generators and the JVM shutdown hook are unavailable.

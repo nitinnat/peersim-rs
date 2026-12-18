@@ -14,8 +14,6 @@ pub struct FullNextCycle {
     schedules: Vec<Scheduler>,
     /// The protocols to run on each node, in order.
     pids: Vec<Pid>,
-    /// By pid: whether the protocol is a `CdProtocol`.
-    is_cd: Vec<bool>,
     rperm: RandPermutation,
 }
 
@@ -28,16 +26,11 @@ impl FullNextCycle {
         for name in &names {
             schedules.push(sim.scheduler(name, true)?);
         }
-        let mut is_cd = Vec::with_capacity(sim.protocols.len());
-        for pid in 0..sim.protocols.len() {
-            is_cd.push(sim.protocols.get_mut(pid)?.cd().is_some());
-        }
         Ok(FullNextCycle {
             getpair,
             shuffle,
+            pids: (0..schedules.len()).collect(),
             schedules,
-            pids: (0..is_cd.len()).collect(),
-            is_cd,
             rperm: RandPermutation::new(),
         })
     }
@@ -56,14 +49,14 @@ impl FullNextCycle {
 
 impl<R: SimRng> Control<R> for FullNextCycle {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let cycle = i64::from(sim.state.cycle());
+        let cycle = i64::from(sim.state.cycle()?);
         if self.shuffle {
             self.rperm.reset(sim.network.size());
         }
         let mut j = 0;
         while j < sim.network.size() {
             let node = if self.getpair {
-                let size = sim.network.size() as i32;
+                let size = sim.network.java_size();
                 sim.network.get(sim.rng.next_int_bound(size) as usize)
             } else if self.shuffle {
                 let index =
@@ -89,13 +82,7 @@ impl<R: SimRng> Control<R> for FullNextCycle {
                     continue;
                 }
                 sim.state.pid = pid;
-                if !self.is_cd[pid] {
-                    continue;
-                }
-                sim.with_protocol(pid, |column, sim| match column.cd() {
-                    Some(cd) => cd.next_cycle(node, pid, sim),
-                    None => Ok(()),
-                })?;
+                sim.next_cycle(pid, node)?;
                 if !sim.network.is_up(node) {
                     break;
                 }
@@ -116,21 +103,39 @@ impl<R: SimRng> Control<R> for Shuffle {
 }
 
 /// `DaemonProtocol`: runs controls from inside the cycle, every `cstep` node steps.
-pub struct DaemonProtocol<R: SimRng> {
+pub struct DaemonProtocol<R: SimRng>(std::marker::PhantomData<R>);
+
+/// The static fields of `DaemonProtocol`: all its instances run the controls of the one
+/// constructed last.
+struct DaemonControls<R: SimRng> {
     controls: Vec<Box<dyn Control<R>>>,
     step: i32,
+    running: bool,
+}
+
+impl<R: SimRng> Default for DaemonControls<R> {
+    fn default() -> Self {
+        DaemonControls {
+            controls: Vec::new(),
+            step: 0,
+            running: false,
+        }
+    }
 }
 
 impl<R: SimRng> DaemonProtocol<R> {
     pub fn new(prefix: &str, sim: &mut Sim<R>) -> SimResult<Self> {
-        let step = sim.config.get_int_or(&format!("{prefix}.cstep"), 1)?;
+        sim.statics::<DaemonControls<R>>().step =
+            sim.config.get_int_or(&format!("{prefix}.cstep"), 1)?;
         let names = sim.config.get_names(&format!("{prefix}.control"))?;
+        sim.statics::<DaemonControls<R>>().controls = Vec::new();
         let mut controls = Vec::with_capacity(names.len());
         for name in &names {
             controls.push(sim.new_control(name)?);
         }
+        sim.statics::<DaemonControls<R>>().controls = controls;
         eprintln!("{prefix}: loaded controls [{}]", names.join(", "));
-        Ok(DaemonProtocol { controls, step })
+        Ok(DaemonProtocol(std::marker::PhantomData))
     }
 }
 
@@ -144,19 +149,46 @@ impl<R: SimRng> crate::protocol::Protocol<R> for DaemonProtocol<R> {
     fn cd(&mut self) -> Option<&mut dyn crate::protocol::CdProtocol<R>> {
         Some(self)
     }
+
+    fn detached_cycle(
+        &self,
+    ) -> Option<fn(crate::network::NodeId, Pid, &mut Sim<R>) -> SimResult<()>> {
+        Some(Self::cycle)
+    }
 }
 
 impl<R: SimRng> crate::protocol::CdProtocol<R> for DaemonProtocol<R> {
-    fn next_cycle(&mut self, _: crate::network::NodeId, _: Pid, sim: &mut Sim<R>) -> SimResult<()> {
-        if self.step == 0 {
+    fn next_cycle(&mut self, node: crate::network::NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        Self::cycle(node, pid, sim)
+    }
+}
+
+impl<R: SimRng> DaemonProtocol<R> {
+    fn cycle(_: crate::network::NodeId, _: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        let cycle_t = sim.state.cycle_t()?;
+        let step = sim.statics::<DaemonControls<R>>().step;
+        if step == 0 {
             return Err(SimError::java("java.lang.ArithmeticException", "/ by zero"));
         }
-        if sim.state.cycle_t() % self.step != 0 {
+        if cycle_t.wrapping_rem(step) != 0 {
             return Ok(());
         }
-        for control in &mut self.controls {
+        let shared = sim.statics::<DaemonControls<R>>();
+        if shared.running {
+            // a control that runs the cycle of this protocol again never returns
+            return Err(SimError::Java {
+                class: "java.lang.StackOverflowError",
+                message: None,
+            });
+        }
+        shared.running = true;
+        let mut controls = std::mem::take(&mut shared.controls);
+        for control in &mut controls {
             control.execute(sim)?;
         }
+        let shared = sim.statics::<DaemonControls<R>>();
+        shared.controls = controls;
+        shared.running = false;
         Ok(())
     }
 }

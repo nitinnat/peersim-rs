@@ -14,27 +14,37 @@ pub struct CDScheduler<R: SimRng> {
 }
 
 impl<R: SimRng> CDScheduler<R> {
-    pub fn new(prefix: &str, sim: &mut Sim<R>) -> SimResult<Self> {
-        if sim.cd_schedules.is_none() {
-            // the static initializer of the Java class: runs once, and its failure is an Error
-            let init_failed = |_| SimError::Java {
-                class: "java.lang.ExceptionInInitializerError",
-                message: None,
-            };
-            let names = sim
-                .config
-                .get_names("protocol")
-                .map_err(|_| init_failed(()))?;
-            let mut schedules = Vec::with_capacity(names.len());
-            for (pid, name) in names.iter().enumerate() {
-                schedules.push(if sim.protocols.get_mut(pid)?.cd().is_some() {
-                    Some(sim.scheduler(name, false).map_err(|_| init_failed(()))?)
-                } else {
-                    None
-                });
-            }
-            sim.cd_schedules = Some(schedules);
+    /// The static initializer of the Java class: runs once, and its failure is an `Error`.
+    pub fn init_schedules(sim: &mut Sim<R>) -> SimResult<()> {
+        if sim.cd_schedules.is_some() {
+            return Ok(());
         }
+        let names = sim
+            .config
+            .get_names("protocol")
+            .map_err(|_| SimError::initializer())?;
+        let mut schedules = Vec::with_capacity(names.len());
+        for (pid, name) in names.iter().enumerate() {
+            let is_cd = sim
+                .protocols
+                .get_mut(pid)
+                .map_err(|_| SimError::initializer())?
+                .cd()
+                .is_some();
+            schedules.push(if is_cd {
+                Some(
+                    sim.scheduler(name, false)
+                        .map_err(|_| SimError::initializer())?,
+                )
+            } else {
+                None
+            });
+        }
+        sim.cd_schedules = Some(schedules);
+        Ok(())
+    }
+
+    pub fn new(prefix: &str, sim: &mut Sim<R>) -> SimResult<Self> {
         let parameter = format!("{prefix}.protocol");
         let protocols = sim.config.get_string(&parameter)?;
         let nextcycle = format!("{prefix}.nextcycle");

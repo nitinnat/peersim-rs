@@ -1,0 +1,8 @@
+# Found by the fuzzer. InetInitializer on an empty network: Network.get(0)
+# is out of the bounds of an empty array.
+random.seed 16
+network.size 0
+simulation.cycles 1
+protocol.co example.hot.InetCoordinates
+init.i example.hot.InetInitializer
+init.i.protocol co

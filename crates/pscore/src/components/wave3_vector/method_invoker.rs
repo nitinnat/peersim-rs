@@ -1,4 +1,4 @@
-use crate::error::{SimError, SimResult};
+use crate::error::{catch, SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, NodeInitializer, Pid};
 use crate::reflect::{find_action, RunFn};
@@ -26,7 +26,7 @@ impl<R: SimRng> MethodInvoker<R> {
             })?;
             methods.push((pid, run));
         } else {
-            for pid in 0..sim.protocols.len() {
+            for pid in 0..sim.protocols.prototype_size()? {
                 if let Ok(run) = find_action(sim.protocols.get(pid)?, &name) {
                     methods.push((pid, run));
                 }
@@ -47,7 +47,16 @@ impl<R: SimRng> NodeInitializer<R> for MethodInvoker<R> {
         for (pid, run) in &self.methods {
             sim.state.node = node;
             sim.state.pid = *pid;
-            run(sim.protocols.get_mut(*pid)?, node)?;
+            // an exception of the reflective call is printed and ends the run
+            catch(|| run(sim.protocols.get_mut(*pid)?, node))
+                .and_then(|result| result)
+                .map_err(|e| match e {
+                    SimError::Unsupported(_) | SimError::Exit { .. } => e,
+                    _ => SimError::Exit {
+                        code: 1,
+                        stderr: format!("java.lang.reflect.InvocationTargetException\nCaused by: {e}"),
+                    },
+                })?;
         }
         Ok(())
     }

@@ -4,26 +4,12 @@
 //! `Graph` methods cannot return errors, so what Java throws from inside one travels as an
 //! unwinding [`SimError`]: run graph code inside [`catch`].
 
-use crate::error::{SimError, SimResult};
+pub use crate::error::{catch, throw};
+use crate::error::SimError;
 use crate::network::{Network, NodeId};
 use crate::protocol::{Linkable, Pid};
 use crate::sim::{Protocols, Sim, SimRng, State};
 use psgraph::Graph;
-use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
-
-/// The Java `throw`, for code that cannot return a `SimResult`.
-pub fn throw(e: SimError) -> ! {
-    resume_unwind(Box::new(e))
-}
-
-/// Runs graph code, turning a [`throw`]n error into `Err`. Panics of `psgraph` itself pass
-/// through.
-pub fn catch<T>(f: impl FnOnce() -> T) -> SimResult<T> {
-    catch_unwind(AssertUnwindSafe(f)).map_err(|payload| match payload.downcast::<SimError>() {
-        Ok(e) => *e,
-        Err(payload) => resume_unwind(payload),
-    })
-}
 
 fn null_pointer() -> SimError {
     SimError::Java {
@@ -40,7 +26,7 @@ fn unsupported_operation() -> ! {
 }
 
 /// `Network.node[i]`: the array has the network's capacity and is null past its size.
-fn node(network: &Network, i: i32) -> NodeId {
+pub(super) fn node(network: &Network, i: i32) -> NodeId {
     if i < 0 || i as usize >= network.capacity() {
         throw(SimError::index_out_of_bounds(i.into(), network.capacity()));
     }
@@ -177,7 +163,7 @@ impl<R: SimRng> Graph for OverlayWire<'_, R> {
     }
 
     fn size(&self) -> i32 {
-        self.network.size() as i32
+        self.network.java_size()
     }
 
     fn directed(&self) -> bool {
