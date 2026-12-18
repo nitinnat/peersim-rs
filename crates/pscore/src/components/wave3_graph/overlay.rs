@@ -95,7 +95,7 @@ impl<R: SimRng> Graph for Overlay<'_, R> {
     }
 
     fn size(&self) -> i32 {
-        self.network.size() as i32
+        self.network.java_size()
     }
 
     fn directed(&self) -> bool {
@@ -196,9 +196,15 @@ pub struct UndirSnapshot {
     triangle: Option<Vec<Vec<u64>>>,
 }
 
+pub(crate) fn array_len(size: i32) -> usize {
+    usize::try_from(size).unwrap_or_else(|_| {
+        throw(SimError::java("java.lang.NegativeArraySizeException", size.to_string()))
+    })
+}
+
 impl UndirSnapshot {
     pub fn new<G: Graph>(g: &G, fast: bool) -> Self {
-        let max = g.size() as usize;
+        let max = array_len(g.size());
         let mut incoming = vec![Vec::new(); max];
         let mut triangle = fast.then(|| vec![Vec::new(); max]);
         for i in 0..max as i32 {

@@ -35,6 +35,15 @@ conformance/fuzz/run.sh one --explain parity1:42
 
 The [generated cases](bench/results/arm64-250k/parity1.tsv) produced 992 matching successes, 974 matching failures and zero divergences. We excluded 29 nondeterministic cases, one shared timeout and four [unsupported cases](bench/results/arm64-250k/parity1.txt). The fuzzer compares exit status, stdout, generated files, trace bytes and exception classes on failure. It resumes completed rows under `conformance/fuzz/out/<seed>`. Use a fresh checkout to reproduce a full run or use `one` to force a replay. Timeout and nondeterminism counts can vary.
 
+The [100,000-case run](conformance/results/stock100k-baseline.txt) on commit `1a7fae4` found 98,447 agreements, four divergences and 1,549 exclusions. The [replay](conformance/results/stock100k-recheck.txt) cleared all four recorded divergences after the fixes. The replay covers the four failing inputs.
+
+```sh
+# From the baseline revision
+conformance/fuzz/run.sh run --seed stock100k --count 100000 --jobs 12 --minimize 1
+# From the updated revision with the original results directory
+conformance/fuzz/run.sh recheck stock100k --jobs 4
+```
+
 Java bytecode extensions need a Rust implementation. See the [protocol example](crates/pscore/tests/user_protocol.rs) and [compatibility limits](docs/QUIRKS.md). In particular, MemoryObserver reads Linux system and cgroup data, so its values differ from JVM heap measurements.
 
 ## Reproduce the benchmarks

@@ -26,21 +26,13 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     eprintln!("CDSimulator: running initializers");
     run_initializers(sim)?;
 
-    let check_names = sim
-        .config
-        .is_checking()
-        .then(|| sim.config.get_names("control"))
-        .transpose()?;
+    let names = sim.config.get_names("control")?;
     // the default cycle is built first and runs last
     let default_cycle = if sim.config.contains("simulation.nodefaultcycle") {
         None
     } else {
         let control: Box<dyn Control<R>> = Box::new(FullNextCycle::new(" ", sim)?);
         Some((control, sim.scheduler(" ", true)?))
-    };
-    let names = match check_names {
-        Some(names) => names,
-        None => sim.config.get_names("control")?,
     };
     let mut controls = Vec::with_capacity(names.len() + 1);
     for name in &names {

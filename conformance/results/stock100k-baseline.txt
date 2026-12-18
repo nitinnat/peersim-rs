@@ -1,0 +1,23 @@
+seed stock100k: 100000 cases
+  diverge            4
+  invalid_both       48543
+  match              49904
+  skip_jvm           43
+  skip_nondet        1094
+  skip_timeout       113
+  skip_unsupported   299
+    skip_jvm: java.lang.OutOfMemoryError x28
+    skip_jvm: java.lang.StackOverflowError x15
+    skip_nondet: no random.seed x485
+    skip_nondet: two Java runs differ x609
+    skip_timeout: both sides run past 20s or print without end x113
+    skip_unsupported: MemoryObserver x86
+    skip_unsupported: __t x47
+    skip_unsupported: a getter named hashCode reads the identity hash of the JVM x14
+    skip_unsupported: a node class as a protocol: recursion until the JVM stack overflows x130
+    skip_unsupported: random set by the config (lost to the harness) x15
+    skip_unsupported: simulation.eventqueue set by the config x7
+3 divergence signatures
+      2  errclass|1>1|peersim.config.IllegalParameterException|java.lang.NegativeArraySizeException   e.g. 1312 54117
+      1  exit|1>0|java.lang.NegativeArraySizeException|   e.g. 26148
+      1  errclass|1>1|peersim.config.IllegalParameterException|java.lang.NullPointerException   e.g. 55752

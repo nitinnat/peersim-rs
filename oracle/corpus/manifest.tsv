@@ -153,6 +153,16 @@ fuzz_clustering_null_graph	corpus/configs/fuzz_clustering_null_graph.txt	-	-
 err_fuzz_scalefree_negative_k	corpus/configs/err_fuzz_scalefree_negative_k.txt	-	-
 cd_tagged_stdout	corpus/configs/cd_tagged_stdout.txt	-	-
 cd_negative_size	corpus/configs/cd_negative_size.txt	-	-
+err_cd_control_validation_order	corpus/configs/cd_negative_size.txt	-	network.size=0 simulation.cycles=0 include.control=nosuch protocol.links.step=1+
+cd_negative_graph	corpus/configs/cd_negative_size.txt	-	control.obs=GraphPrinter control.obs.protocol=links control.obs.format=chaco
+err_negative_undir	corpus/configs/cd_negative_size.txt	-	control.obs=GraphPrinter control.obs.protocol=links control.obs.undirected=0
+err_negative_fast_undir	corpus/configs/cd_negative_size.txt	-	control.obs=GraphPrinter control.obs.protocol=links control.obs.undir graphobserver.fast
+err_negative_degrees	corpus/configs/cd_negative_size.txt	-	control.obs=DegreeStats control.obs.protocol=links
+err_negative_removal	corpus/configs/cd_negative_size.txt	-	control.obs=RandRemoval control.obs.protocol=links
+err_negative_ball	corpus/configs/cd_negative_size.txt	-	control.obs=BallExpansion control.obs.protocol=links
+err_negative_ball_sources	corpus/configs/cd_negative_size.txt	-	control.obs=BallExpansion control.obs.protocol=links control.obs.maxd=1
+err_negative_wcc	corpus/configs/cd_negative_size.txt	-	control.obs=ConnectivityObserver control.obs.protocol=links
+err_negative_scc	corpus/configs/cd_negative_size.txt	-	control.obs=ConnectivityObserver control.obs.protocol=links control.obs.type=scc
 err_fuzz_negative_size_dm	corpus/configs/err_fuzz_negative_size_dm.txt	-	-
 err_debug_context	corpus/configs/cd_basic.txt	-	debug.config=context
 err_stdout_null	corpus/configs/cd_basic.txt	-	simulation.stdout=NullPrintStream

@@ -1,7 +1,7 @@
 //! `peersim.reports`: `GraphObserver` and the observers built on it.
 
 use super::{stats_string, OutputFiles};
-use super::wave3_graph::overlay::{catch, throw, Overlay, UndirSnapshot, UndirView};
+use super::wave3_graph::overlay::{array_len, catch, throw, Overlay, UndirSnapshot, UndirView};
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, Pid};
@@ -144,6 +144,11 @@ impl GraphObserver {
         catch(|| self.graph(sim).size())
     }
 
+    fn array_len<R: SimRng>(&self, sim: &Sim<R>) -> SimResult<usize> {
+        let size = self.size(sim)?;
+        catch(|| array_len(size))
+    }
+
     fn println_stats<R: SimRng>(&self, sim: &mut Sim<R>, stats: &IncrementalStats) {
         sim.println(format_args!(
             "{}: {}",
@@ -259,12 +264,12 @@ impl<R: SimRng> Control<R> for DegreeStats {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         self.base.update_graph(sim)?;
         if !self.trace {
-            self.rp.reset(self.base.size(sim)? as usize);
+            self.rp.reset(self.base.array_len(sim)?);
         } else {
             self.next_node = 0;
         }
         let nn = if self.n < 0 {
-            sim.network.size() as i32
+            sim.network.java_size()
         } else {
             self.n
         };
@@ -357,12 +362,17 @@ impl ConnectivityObserver {
 impl<R: SimRng> Control<R> for ConnectivityObserver {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         self.base.update_graph(sim)?;
-        let clusters = catch(|| match self.cluster_type.as_str() {
-            "wcc" => self.ga.weakly_connected_clusters(&*self.base.graph(sim)),
-            "scc" => self.ga.tarjan(&*self.base.graph(sim)),
-            other => throw(SimError::runtime(format!(
-                "Unsupported connted cluster type '{other}'"
-            ))),
+        let clusters = catch(|| {
+            let algorithm = match self.cluster_type.as_str() {
+                "wcc" => GraphAlgorithms::weakly_connected_clusters,
+                "scc" => GraphAlgorithms::tarjan,
+                other => throw(SimError::runtime(format!(
+                    "Unsupported connted cluster type '{other}'"
+                ))),
+            };
+            let graph = self.base.graph(sim);
+            array_len(graph.size());
+            algorithm(&mut self.ga, &*graph)
         })?;
         if !self.sizestats {
             sim.println(format_args!("{}: {clusters}", self.base.name));
@@ -391,7 +401,7 @@ impl BallExpansion {
     pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
         let base = GraphObserver::new(name, sim)?;
         let config = &sim.config;
-        let maxd = config.get_int_or(&format!("{name}.maxd"), sim.network.size() as i32)?;
+        let maxd = config.get_int_or(&format!("{name}.maxd"), sim.network.java_size())?;
         let n = config.get_int_or(&format!("{name}.n"), 1000)?;
         let stats = config.contains(&format!("{name}.stats"));
         if maxd < 0 {
@@ -415,7 +425,7 @@ impl<R: SimRng> Control<R> for BallExpansion {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         self.base.update_graph(sim)?;
         sim.print(format_args!("{}: ", self.base.name));
-        let size = self.base.size(sim)? as usize;
+        let size = self.base.array_len(sim)?;
         self.rp.reset(size);
         let sources = self.n.min(size as i32);
         let mut distances = IncrementalStats::new();
@@ -599,12 +609,13 @@ impl<R: SimRng> Control<R> for RandRemoval {
         }
         self.base.update_graph(sim)?;
         sim.println(format_args!("{}:", self.base.name));
-        let size = sim.network.size() as i32;
+        let size = sim.network.java_size();
         let mut max_clust: Vec<_> = (0..STEPS).map(|_| IncrementalStats::new()).collect();
         let mut clust_num: Vec<_> = (0..STEPS).map(|_| IncrementalStats::new()).collect();
         for j in 0..self.n {
             catch(|| {
                 let g = self.base.graph(sim);
+                array_len(g.size());
                 let mut sg = PrefixSubGraph::new(&*g);
                 let mut stats = IncrementalStats::new();
                 for i in 0..STEPS {
