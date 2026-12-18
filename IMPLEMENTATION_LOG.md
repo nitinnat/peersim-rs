@@ -118,3 +118,4 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Local feature branch only. Before release, review redistribution rights for vendored jars, freeze toolchain and image versions, and rerun on a clean revision. Next performance experiment is bounded range sweeps with ordered output, followed by churn and event queue profiling.
 
 - Added a read-only GitHub Actions check for pull requests into main. The ARM64 runner executes the Docker verification suite against the Java goldens.
+- PR #4 CI exposed filesystem-dependent wildcard classpath order. Reproduced both ambiguous Node diagnostics by reversing jar order, then pinned the runtime classpath in all three images. The focused case matched in each image, and all 154 CheckConfig and 154 refreshed simulator comparisons passed locally.
