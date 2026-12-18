@@ -488,6 +488,8 @@ def cmd_one(o):
     status = 0
     for spec in o.cases:
         lines, args, step = case_of(spec)
+        if o.random_seed is not None:
+            args = [*args, f"random.seed={o.random_seed}"]
         workdir = "%s/one/%s" % (TMP, re.sub(r"\W", "_", spec))
         v = compare("".join(l + "\n" for l in lines), args, step, workdir)
         print("%s: %s %s %s" % (spec, v.verdict, v.kind, v.detail))
@@ -568,6 +570,7 @@ def main():
     c.add_argument("cases", nargs="+")
     c.add_argument("--explain", action="store_true")
     c.add_argument("--keep", action="store_true")
+    c.add_argument("--random-seed", type=int, help="override the simulation seed on both sides")
     c.add_argument("--stderr", type=int, default=0)
     c.set_defaults(f=cmd_one)
     m = sub.add_parser("minimize")

@@ -4,6 +4,7 @@
 
 use num_bigint::{BigInt, Sign};
 use std::collections::{HashMap, VecDeque};
+use std::fmt::Write;
 
 /// A value of `Operators`: `BigInteger` or `Double`.
 #[derive(Clone, Debug, PartialEq)]
@@ -114,18 +115,48 @@ enum Kind {
 struct Token {
     kind: Kind,
     image: String,
+    start: usize,
 }
 
-/// The parse stopped: a `ParseException`, a `TokenMgrError` or the char stream's `Error`.
-struct Abort;
+enum Abort {
+    Syntax,
+    NoExpression,
+    AssignmentDisabled,
+    ImplicitMultiplicationDisabled,
+    Expected(Expectation),
+}
+
+#[derive(Clone, Copy)]
+enum Expectation {
+    Start,
+    Expression,
+    Unary,
+    End,
+    Close(Kind),
+}
+
+const IDENTIFIERS: &[&str] = &["<INDENTIFIER1>", "<INDENTIFIER2>"];
+const LITERALS: &[&str] = &[
+    "<STRING_LITERAL>",
+    "<INTEGER_LITERAL>",
+    "<FLOATING_POINT_LITERAL>",
+];
+const GROUPS: &[&str] = &[r#""(""#, r#""[""#];
+const UNARY: &[&str] = &[r#""+""#, r#""-""#, r#""!""#];
+const END: &[&str] = &["<EOF>", r#"";""#];
+const INFIX: &[&str] = &[
+    r#"">""#, r#""<""#, r#""==""#, r#""<=""#, r#"">=""#, r#""!=""#, r#""&&""#, r#""||""#, r#""+""#,
+    r#""-""#, r#""^""#,
+];
+const MULTIPLICATIVE: &[&str] = &[r#""*""#, r#"".""#, r#""^^""#, r#""/""#, r#""%""#];
 
 const BACKSLASH: u16 = b'\\' as u16;
 
 /// `JavaCharStream`: the input with `\uXXXX` escapes replaced. An invalid escape
 /// raises an `Error` when the reader reaches it, so its position is kept.
-fn char_stream(input: &str) -> (Vec<u16>, Option<usize>) {
-    let s: Vec<u16> = input.encode_utf16().collect();
+fn char_stream(s: &[u16]) -> (Vec<u16>, Vec<(usize, usize)>, Option<usize>) {
     let mut out = Vec::with_capacity(s.len());
+    let mut escapes = Vec::new();
     let mut i = 0;
     while i < s.len() {
         if s[i] != BACKSLASH {
@@ -151,16 +182,17 @@ fn char_stream(input: &str) -> (Vec<u16>, Option<usize>) {
         match value {
             None => {
                 let at = out.len();
-                return (out, Some(at));
+                return (out, escapes, Some(at));
             }
             Some(v) => {
                 out.extend(std::iter::repeat_n(BACKSLASH, run - 1));
                 out.push(v);
                 i = digits + 4;
+                escapes.push((out.len(), i - out.len()));
             }
         }
     }
-    (out, None)
+    (out, escapes, None)
 }
 
 fn is_digit(c: Option<u16>) -> bool {
@@ -183,7 +215,7 @@ struct Lexer {
 impl Lexer {
     fn at(&self, i: usize) -> Result<Option<u16>, Abort> {
         if self.error_at == Some(i) {
-            return Err(Abort);
+            return Err(Abort::Syntax);
         }
         Ok(self.chars.get(i).copied())
     }
@@ -194,8 +226,9 @@ impl Lexer {
 
     fn token(&mut self, kind: Kind, end: usize) -> Token {
         let image = String::from_utf16_lossy(&self.chars[self.pos..end]);
+        let start = self.pos;
         self.pos = end;
-        Token { kind, image }
+        Token { kind, image, start }
     }
 
     fn digits(&self, mut p: usize) -> Result<usize, Abort> {
@@ -264,7 +297,9 @@ impl Lexer {
         if self.is(self.pos + 1, second)? {
             Ok(self.token(double, self.pos + 2))
         } else {
-            single.map(|k| self.token(k, self.pos + 1)).ok_or(Abort)
+            single
+                .map(|k| self.token(k, self.pos + 1))
+                .ok_or(Abort::Syntax)
         }
     }
 
@@ -297,7 +332,7 @@ impl Lexer {
             }
             let single = |kind| (kind, start + 1);
             let (kind, end) = match c as u8 as char {
-                _ if c > 0x7f => return Err(Abort),
+                _ if c > 0x7f => return Err(Abort::Syntax),
                 '.' => {
                     if is_digit(self.at(start + 1)?) {
                         (Kind::Float, self.exponent(self.digits(start + 1)?)?)
@@ -308,14 +343,14 @@ impl Lexer {
                 '"' => {
                     let mut p = start + 1;
                     loop {
-                        match self.at(p)?.ok_or(Abort)? as u8 as char {
+                        match self.at(p)?.ok_or(Abort::Syntax)? as u8 as char {
                             _ if self.chars[p] > 0x7f => p += 1,
                             '"' => break,
-                            '\n' | '\r' => return Err(Abort),
+                            '\n' | '\r' => return Err(Abort::Syntax),
                             '\\' => {
-                                let escaped = self.at(p + 1)?.ok_or(Abort)?;
+                                let escaped = self.at(p + 1)?.ok_or(Abort::Syntax)?;
                                 if !"ntbrf\\'\"".encode_utf16().any(|e| e == escaped) {
-                                    return Err(Abort);
+                                    return Err(Abort::Syntax);
                                 }
                                 p += 2;
                             }
@@ -348,7 +383,7 @@ impl Lexer {
                 ']' => single(Kind::RSq),
                 '(' => single(Kind::LParen),
                 ')' => single(Kind::RParen),
-                _ => return Err(Abort),
+                _ => return Err(Abort::Syntax),
             };
             return Ok(self.token(kind, end));
         }
@@ -369,7 +404,9 @@ enum Op {
     Or,
     Cmp(Kind),
     /// Dot and cross products and lists: defined for vectors only, which `Operators` cannot build.
-    Vector,
+    Dot,
+    Cross,
+    List,
 }
 
 /// The parse tree in the order `EvaluatorVisitor` walks it: operands, then operator.
@@ -389,6 +426,7 @@ struct Parser {
     symbols: Vec<String>,
     code: Vec<Instr>,
     unparsable_number: bool,
+    assignment_at: Option<usize>,
     nesting: u32,
 }
 
@@ -407,7 +445,7 @@ impl Parser {
 
     fn expect(&mut self, kind: Kind) -> Result<(), Abort> {
         if self.peek(1)? != kind {
-            return Err(Abort);
+            return Err(Abort::Expected(Expectation::Close(kind)));
         }
         self.consume();
         Ok(())
@@ -425,36 +463,40 @@ impl Parser {
     }
 
     fn start(&mut self) -> Result<(), Abort> {
-        if !Self::starts_expression(self.peek(1)?) {
-            return Err(Abort);
+        match self.peek(1)? {
+            Kind::Eof | Kind::Semi => return Err(Abort::NoExpression),
+            kind if !Self::starts_expression(kind) => {
+                return Err(Abort::Expected(Expectation::Start))
+            }
+            _ => {}
         }
         self.expression()?;
         // whatever follows a semicolon is never read
         match self.peek(1)? {
             Kind::Eof | Kind::Semi => Ok(()),
-            _ => Err(Abort),
+            _ => Err(Abort::Expected(Expectation::End)),
         }
     }
 
     fn expression(&mut self) -> Result<(), Abort> {
         self.nesting += 1;
         if self.nesting > MAX_NESTING {
-            return Err(Abort);
+            return Err(Abort::Syntax);
         }
         // The three-token lookahead for an assignment reads tokens before the
         // variable in front of them is entered in the symbol table.
-        if self.peek(1)? == Kind::Ident
-            && self.peek(2)? == Kind::Assign
-            && Self::starts_expression(self.peek(3)?)
-        {
-            self.variable();
-            self.consume();
-            self.expression()?;
-            // "Syntax Error (assignment not enabled)", after both sides were parsed
-            return Err(Abort);
+        if self.peek(1)? == Kind::Ident {
+            let next = self.peek(2)?;
+            self.assignment_at = Some(self.lookahead[1].start);
+            if next == Kind::Assign && Self::starts_expression(self.peek(3)?) {
+                self.variable();
+                self.consume();
+                self.expression()?;
+                return Err(Abort::AssignmentDisabled);
+            }
         }
         if !Self::starts_expression(self.peek(1)?) {
-            return Err(Abort);
+            return Err(Abort::Expected(Expectation::Expression));
         }
         self.binary(0)?;
         self.nesting -= 1;
@@ -496,15 +538,15 @@ impl Parser {
         loop {
             let kind = self.peek(1)?;
             let op = match kind {
-                // "Syntax Error (implicit multiplication not enabled)", after the operand was parsed
                 _ if Self::starts_primary(kind) => {
                     self.power()?;
-                    return Err(Abort);
+                    return Err(Abort::ImplicitMultiplicationDisabled);
                 }
                 Kind::Mul => Op::Mul,
                 Kind::Div => Op::Div,
                 Kind::Mod => Op::Mod,
-                Kind::Dot | Kind::Cross => Op::Vector,
+                Kind::Dot => Op::Dot,
+                Kind::Cross => Op::Cross,
                 _ => return Ok(()),
             };
             self.consume();
@@ -519,12 +561,12 @@ impl Parser {
             return if Self::starts_primary(kind) {
                 self.power()
             } else {
-                Err(Abort)
+                Err(Abort::Expected(Expectation::Unary))
             };
         }
         self.nesting += 1;
         if self.nesting > MAX_NESTING {
-            return Err(Abort);
+            return Err(Abort::Syntax);
         }
         self.consume();
         self.unary()?;
@@ -578,11 +620,92 @@ impl Parser {
                     self.expression()?;
                 }
                 self.expect(Kind::RSq)?;
-                self.code.push(Instr::Op(Op::Vector));
+                self.code.push(Instr::Op(Op::List));
             }
-            _ => return Err(Abort),
+            _ => return Err(Abort::Syntax),
         }
         Ok(())
+    }
+
+    fn diagnostic(
+        &self,
+        expected: Expectation,
+        input: &[u16],
+        escapes: &[(usize, usize)],
+    ) -> String {
+        let token = &self.lookahead[0];
+        let offset = if token.kind == Kind::Eof {
+            input.len()
+        } else {
+            let prior = escapes.partition_point(|&(after, _)| after <= token.start);
+            token.start + escapes[..prior].last().map_or(0, |&(_, skipped)| skipped) + 1
+        };
+        let (mut line, mut column, mut previous) = (1, 0, 0);
+        for &c in &input[..offset] {
+            if previous == 10 || (previous == 13 && c != 10) {
+                line += 1;
+                column = 0;
+            }
+            column += 1;
+            if c == 9 {
+                column += (8 - column % 8) % 8;
+            }
+            previous = c;
+        }
+        // JavaCC rescans the assignment lookahead when it stopped at the unexpected token.
+        let assignment = self.assignment_at == Some(token.start);
+        let assignment_rhs = assignment && token.kind == Kind::Assign;
+        let found = |token: &Token| {
+            if token.kind == Kind::Eof {
+                "<EOF>".to_string()
+            } else {
+                token.image.clone()
+            }
+        };
+        let mut encountered = found(token);
+        if assignment_rhs {
+            encountered.push(' ');
+            encountered.push_str(&found(&self.lookahead[1]));
+        }
+        let mut message =
+            format!("Encountered \"{encountered}\" at line {line}, column {column}.\nWas expecting one of:\n");
+        let mut add = |groups: &[&[&str]], assignment| {
+            let prefix = if assignment { r#""=" "# } else { "" };
+            for &image in groups.iter().copied().flatten() {
+                let suffix = if image == "<EOF>" { "" } else { "..." };
+                writeln!(message, "    {prefix}{image} {suffix}").unwrap();
+            }
+        };
+        let expression_start = &[IDENTIFIERS, UNARY, LITERALS, GROUPS];
+        match expected {
+            Expectation::Start => {
+                add(&[END], false);
+                add(expression_start, false);
+            }
+            Expectation::Expression => add(expression_start, false),
+            Expectation::Unary => add(&[UNARY, LITERALS, IDENTIFIERS, GROUPS], false),
+            Expectation::End | Expectation::Close(_) => {
+                match expected {
+                    Expectation::End => add(&[END], false),
+                    Expectation::Close(Kind::RSq) => add(&[&[r#"",""#]], false),
+                    _ => {}
+                }
+                add(&[INFIX], false);
+                match expected {
+                    Expectation::Close(Kind::RParen) => add(&[&[r#"")""#]], false),
+                    Expectation::Close(Kind::RSq) => add(&[&[r#""]""#]], false),
+                    _ => {}
+                }
+                if assignment_rhs {
+                    add(expression_start, true);
+                } else if assignment {
+                    add(&[&[r#""=""#]], false);
+                }
+                add(&[LITERALS, IDENTIFIERS, GROUPS, MULTIPLICATIVE], false);
+            }
+        }
+        message.push_str("    ");
+        message
     }
 
     fn variable(&mut self) {
@@ -598,20 +721,20 @@ impl Parser {
 /// them, and the program, absent when JEP reported an error.
 pub(crate) struct Expression {
     pub symbols: Vec<String>,
-    pub unexpected_eof: bool,
-    code: Option<Vec<Instr>>,
+    code: Result<Vec<Instr>, String>,
 }
 
 impl Expression {
     pub fn is_valid(&self) -> bool {
-        self.code.is_some()
+        self.code.is_ok()
     }
 }
 
 /// Parses like `GroupJep.parseExpression` with undeclared variables allowed. A failed
 /// parse still yields the symbols met before the error, which `ConfigContainer` resolves.
 pub(crate) fn parse(input: &str) -> Expression {
-    let (chars, error_at) = char_stream(input);
+    let input: Vec<_> = input.encode_utf16().collect();
+    let (chars, escapes, error_at) = char_stream(&input);
     let mut parser = Parser {
         lexer: Lexer {
             chars,
@@ -622,13 +745,31 @@ pub(crate) fn parse(input: &str) -> Expression {
         symbols: Vec::new(),
         code: Vec::new(),
         unparsable_number: false,
+        assignment_at: None,
         nesting: 0,
     };
-    let ok = parser.start().is_ok() && !parser.unparsable_number;
+    let parsed = parser.start().and_then(|()| {
+        if parser.unparsable_number {
+            Err(Abort::Syntax)
+        } else {
+            Ok(())
+        }
+    });
+    let code = match parsed {
+        Ok(()) => Ok(parser.code),
+        Err(error) => Err(match error {
+            Abort::Syntax => "Syntax error".into(),
+            Abort::NoExpression => "No expression entered".into(),
+            Abort::AssignmentDisabled => "Syntax Error (assignment not enabled)".into(),
+            Abort::ImplicitMultiplicationDisabled => {
+                "Syntax Error (implicit multiplication not enabled)".into()
+            }
+            Abort::Expected(expected) => parser.diagnostic(expected, &input, &escapes),
+        }),
+    };
     Expression {
         symbols: hashtable_order(parser.symbols),
-        unexpected_eof: !ok && parser.lookahead.front().is_some_and(|t| t.kind == Kind::Eof),
-        code: ok.then_some(parser.code),
+        code,
     }
 }
 
@@ -719,9 +860,34 @@ fn compare(a: &Number, b: &Number) -> i32 {
     }
 }
 
-fn apply(op: Op, stack: &mut Vec<Value>) -> Option<Value> {
-    let right = stack.pop()?;
-    Some(match (op, right) {
+#[derive(Debug)]
+pub(crate) enum EvaluationError<'a> {
+    Parse(&'a str),
+    Command(&'static str),
+    UnboundVariable(String),
+    Failed,
+}
+
+impl std::fmt::Display for EvaluationError<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Parse(message) => return f.write_str(message),
+            Self::Command(message) => writeln!(f, "{message}")?,
+            Self::UnboundVariable(name) => writeln!(
+                f,
+                "Could not evaluate {name}: the variable was not found in the symbol table"
+            )?,
+            Self::Failed => {}
+        }
+        f.write_str("Error during evaluation")
+    }
+}
+
+fn apply(op: Op, stack: &mut Vec<Value>) -> Result<Value, EvaluationError<'static>> {
+    use EvaluationError::{Command, Failed};
+    const INVALID_TYPE: EvaluationError<'static> = Command("Invalid parameter type");
+    let right = stack.pop().ok_or(Failed)?;
+    Ok(match (op, right) {
         (Op::UMinus, Value::Num(Number::Int(b))) => Value::Num(Number::Int(-b)),
         (Op::UMinus, Value::Num(Number::Double(d))) => Value::Num(Number::Double(-d)),
         // "!" keeps JEP's own numeric Not: GOperatorSet never replaces it
@@ -730,8 +896,19 @@ fn apply(op: Op, stack: &mut Vec<Value>) -> Option<Value> {
         }
         // "||" is wired to GNot, which negates the right operand and leaves the left one on the stack
         (Op::Or, Value::Bool(b)) => Value::Bool(!b),
-        (Op::UMinus | Op::Not | Op::Or | Op::Vector, _) => return None,
-        (op, right) => match (op, stack.pop()?, right) {
+        (Op::UMinus | Op::Not | Op::Or, _) => return Err(INVALID_TYPE),
+        (Op::List, _) => return Err(Command("List not defined for this group")),
+        (Op::Dot, _) => {
+            return Err(Command(
+                "Dot: Invalid parameter type, both arguments must be vectors",
+            ))
+        }
+        (Op::Cross, _) => {
+            return Err(Command(
+                "Cross: Invalid parameter type, both arguments must be vectors",
+            ))
+        }
+        (op, right) => match (op, stack.pop().ok_or(Failed)?, right) {
             // "&&" is wired to the logical or
             (Op::And, Value::Bool(a), Value::Bool(b)) => Value::Bool(a || b),
             (Op::Cmp(kind), Value::Num(a), Value::Num(b)) => {
@@ -747,28 +924,45 @@ fn apply(op: Op, stack: &mut Vec<Value>) -> Option<Value> {
             }
             (Op::Cmp(Kind::Ne), Value::Bool(a), Value::Bool(b)) => Value::Bool(a != b),
             (Op::Cmp(Kind::Eq), Value::Bool(a), Value::Bool(b)) => Value::Bool(a == b),
-            (Op::And | Op::Cmp(_), ..) => return None,
-            (op, Value::Num(a), Value::Num(b)) => Value::Num(arithmetic(op, &a, &b)?),
-            _ => return None,
+            (Op::Cmp(_), Value::Bool(_), Value::Bool(_)) => {
+                return Err(Command("Unknown relational operator"));
+            }
+            (Op::Cmp(_), ..) => return Err(Command("Invalid parameters for comparitive op")),
+            (Op::And, ..) => return Err(INVALID_TYPE),
+            (op, Value::Num(a), Value::Num(b)) => Value::Num(arithmetic(op, &a, &b).ok_or(Failed)?),
+            _ => return Err(INVALID_TYPE),
         },
     })
 }
 
 /// `JEP.getValueAsObject`: `None` is the `null` it returns after any error. A variable
 /// bound to `None` is one whose own evaluation returned `null`.
-pub(crate) fn evaluate(
-    expression: &Expression,
+pub(crate) fn evaluate<'a>(
+    expression: &'a Expression,
     variables: &HashMap<String, Option<Number>>,
-) -> Option<Value> {
+) -> Result<Value, EvaluationError<'a>> {
+    let code = expression
+        .code
+        .as_ref()
+        .map_err(|error| EvaluationError::Parse(error))?;
     let mut stack = Vec::new();
-    for instr in expression.code.as_ref()? {
+    for instr in code {
         let value = match instr {
             Instr::Const(value) => value.clone(),
-            Instr::Var(name) => Value::Num(variables.get(name)?.clone()?),
+            Instr::Var(name) => Value::Num(
+                variables
+                    .get(name)
+                    .cloned()
+                    .flatten()
+                    .ok_or_else(|| EvaluationError::UnboundVariable(name.clone()))?,
+            ),
             Instr::Op(op) => apply(*op, &mut stack)?,
         };
         stack.push(value);
     }
-    let result = stack.pop()?;
-    stack.is_empty().then_some(result)
+    if stack.len() == 1 {
+        stack.pop().ok_or(EvaluationError::Failed)
+    } else {
+        Err(EvaluationError::Failed)
+    }
 }

@@ -57,12 +57,8 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
     if !config.get_string_or("jvm.options", "").is_empty() {
         eprintln!("rangesim: jvm.options applies only to Java");
     }
-    let random = config.get_string_or("random", "peersim.util.ExtendedRandom");
-    if !matches!(
-        random.as_str(),
-        "ExtendedRandom" | "peersim.util.ExtendedRandom"
-    ) {
-        return Err(SimError::Unsupported(format!("range random generator {random}")).into());
+    if config.contains("random") {
+        return Err(SimError::initializer().into());
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as i64;
     let mut rng = JavaRandom::new(config.get_long_or(SEED, now)?);

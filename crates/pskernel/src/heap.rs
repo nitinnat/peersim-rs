@@ -43,11 +43,16 @@ impl<T> Default for Heap<T> {
     }
 }
 
+pub fn validate_pbits(pbits: i32) -> Result<(), HeapError> {
+    if !(8..31).contains(&pbits) {
+        return Err(HeapError::IllegalPbits(pbits));
+    }
+    Ok(())
+}
+
 impl<T> Heap<T> {
     pub fn new(pbits: i32, size: usize) -> Result<Self, HeapError> {
-        if !(8..31).contains(&pbits) {
-            return Err(HeapError::IllegalPbits(pbits));
-        }
+        validate_pbits(pbits)?;
         Ok(Heap {
             keys: Vec::with_capacity(size),
             payloads: Vec::with_capacity(size),

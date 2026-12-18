@@ -6,34 +6,24 @@ use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::Control;
 use crate::sim::{Payload, Sim, SimRng, PHASE_UNKNOWN, POST_SIMULATION};
-use pskernel::{Heap, HeapError, Scheduler};
+use pskernel::{Heap, Scheduler};
 
 const PAR_PQ: &str = "simulation.eventqueue";
 
 /// `new Heap(prefix)`.
-fn new_heap<R: SimRng, T>(sim: &Sim<R>) -> SimResult<Heap<T>> {
-    let config = &sim.config;
-    let prefix = if config.contains(PAR_PQ) {
+fn new_heap<R: SimRng, T>(sim: &mut Sim<R>) -> SimResult<Heap<T>> {
+    let prefix = if sim.config.contains(PAR_PQ) {
         let class = sim.class_name(PAR_PQ)?;
         if class != "peersim.edsim.Heap" && class != "trace.TracingHeap" {
-            return Err(SimError::Unsupported(format!("event queue {class}")));
+            sim.construct(PAR_PQ, &class)?;
+            return Err(SimError::class_cast(&class, "peersim.edsim.PriorityQ"));
         }
         PAR_PQ
     } else {
         ""
     };
     let (pbits, size) = sim.heap_params(prefix)?;
-    let pbits_name = format!("{prefix}.pbits");
-    if size < 0 {
-        return Err(SimError::java(
-            "java.lang.NegativeArraySizeException",
-            size.to_string(),
-        ));
-    }
-    Heap::new(pbits, size as usize).map_err(|e| match e {
-        HeapError::IllegalPbits(_) => SimError::illegal_parameter(pbits_name, e.to_string()),
-        e => SimError::illegal_argument(e.to_string()),
-    })
+    Heap::new(pbits, size).map_err(|e| SimError::illegal_argument(e.to_string()))
 }
 
 struct Log {
@@ -43,7 +33,13 @@ struct Log {
 }
 
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
-    let heap = new_heap(sim)?;
+    let heap = match new_heap(sim) {
+        Err(SimError::Config(error)) if sim.config.is_checking() && sim.config.contains(PAR_PQ) => {
+            sim.config.check_result(Err(error), ())?;
+            return Err(SimError::null_pointer("Event queue is null"));
+        }
+        result => result?,
+    };
     let endtime = sim.config.get_long("simulation.endtime")?;
     sim.init_common_state()?;
     if sim.state.clock.end_time() < 0 {

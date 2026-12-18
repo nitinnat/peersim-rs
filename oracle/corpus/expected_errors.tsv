@@ -15,6 +15,7 @@ err_ed_no_transport	1	has no transport parameter
 err_ed_protocol_no_step	1	ExceptionInInitializerError
 err_ed_scheduler_not_cd	1	Only CDProtocols are accepted
 err_ed_timebits	1	should be >= 8 or < 31
+err_ed_heap_validation_order	1	should be >= 8 or < 31
 err_expr_boolean	1	ClassCastException
 err_expr_syntax	1	Encountered "<EOF>"
 err_idle_capacity1	1	ArrayIndexOutOfBoundsException

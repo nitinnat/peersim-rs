@@ -101,6 +101,7 @@ err_ed_no_transport	corpus/configs/err_ed_no_transport.txt	1000	-
 err_ed_protocol_no_step	corpus/configs/err_ed_protocol_no_step.txt	1000	-
 err_ed_scheduler_not_cd	corpus/configs/err_ed_scheduler_not_cd.txt	1000	-
 err_ed_timebits	corpus/configs/err_ed_timebits.txt	1000	-
+err_ed_heap_validation_order	corpus/configs/err_ed_timebits.txt	1000	simulation.eventqueue.size=-1
 err_expr_boolean	corpus/configs/err_expr_boolean.txt	-	-
 err_expr_syntax	corpus/configs/err_expr_syntax.txt	-	-
 err_idle_capacity1	corpus/configs/err_idle_capacity1.txt	-	-

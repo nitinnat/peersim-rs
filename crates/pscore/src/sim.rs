@@ -8,7 +8,7 @@ use crate::protocol::{
 };
 use crate::registry::{ClassEntry, Ctor, Registry};
 use javarand::{JavaRandom, Observer, RandomSource};
-use psconfig::{ClassRegistry, Config, ConfigError, FastConfig};
+use psconfig::{ClassRegistry, Config, ConfigError, FastConfig, LoadError, Properties};
 use pskernel::{Clock, Heap, HeapError, Scheduler, SchedulerError, SchedulerParams};
 use pstrace::{StdoutLines, Tracer};
 use std::any::{Any, TypeId};
@@ -643,7 +643,7 @@ impl<R: SimRng> Sim<R> {
 
     /// `Configuration.getInstance(name)` for an object of a type the caller does not want:
     /// runs the constructor of `class` for what it throws and discards the object.
-    fn construct(&mut self, name: &str, class: &str) -> SimResult<()> {
+    pub(crate) fn construct(&mut self, name: &str, class: &str) -> SimResult<()> {
         let registry = Rc::clone(&self.registry);
         if let Some(entry) = registry.get(class) {
             if let Some(ctor) = entry.protocol {
@@ -668,6 +668,11 @@ impl<R: SimRng> Sim<R> {
             "peersim.edsim.Heap" | "trace.TracingHeap" => self.heap_params(name).map(drop),
             // their constructors take the name for something else and throw nothing
             "trace.TracingRandom" | "org.nfunk.jep.ParseException" => Ok(()),
+            "peersim.rangesim.TaggedOutputStream" => {
+                self.config.get_string_or("simulation.timed-observers", "");
+                self.config.get_string_or(&format!("{name}.ranges"), "");
+                Ok(())
+            }
             "peersim.core.GeneralNode" | "peersim.core.ModifiableNode" => {
                 // a node that is its own protocol recurses until the JVM gives up
                 if self.node_depth > 500 {
@@ -684,14 +689,21 @@ impl<R: SimRng> Sim<R> {
                 Ok(())
             }
             "peersim.config.ConfigProperties" | "peersim.config.ParsedProperties" => {
-                match std::fs::File::open(name) {
-                    Ok(_) => Err(SimError::Unsupported(format!(
-                        "class {class}, named by {name}, which is a file"
-                    ))),
-                    Err(_) => Err(SimError::runtime(format!(
+                let mut properties = Properties::new();
+                let result = if class == "peersim.config.ParsedProperties" {
+                    properties.load_file(name)
+                } else {
+                    std::fs::read(name).map_err(LoadError::Io).and_then(|bytes| {
+                        properties.load_property_string(&String::from_utf8_lossy(&bytes))
+                    })
+                };
+                result.map_err(|error| match error {
+                    LoadError::Exit(stderr) => SimError::Exit { code: 1, stderr },
+                    LoadError::Exception { class, message } => SimError::java(class, message),
+                    LoadError::Io(_) => SimError::runtime(format!(
                         "java.io.FileNotFoundException: {name} (No such file or directory)"
-                    ))),
-                }
+                    )),
+                })
             }
             _ => Err(SimError::Unsupported(format!(
                 "class {class}, named by {name}"
@@ -700,7 +712,7 @@ impl<R: SimRng> Sim<R> {
     }
 
     /// The parameters `new Heap(prefix)` reads: `(pbits, size)`.
-    pub(crate) fn heap_params(&self, prefix: &str) -> SimResult<(i32, i32)> {
+    pub(crate) fn heap_params(&self, prefix: &str) -> SimResult<(i32, usize)> {
         const PAR_PBITS_LEGACY: &str = "simulation.timebits";
         let config = &self.config;
         let size = config.get_int_or(&format!("{prefix}.size"), 65536)?;
@@ -720,6 +732,10 @@ impl<R: SimRng> Sim<R> {
             }
             pbits
         };
+        pskernel::heap::validate_pbits(pbits)
+            .map_err(|e| SimError::illegal_parameter(pbits_name, e.to_string()))?;
+        let size = usize::try_from(size)
+            .map_err(|_| SimError::java("java.lang.NegativeArraySizeException", size.to_string()))?;
         Ok((pbits, size))
     }
 
@@ -737,11 +753,19 @@ impl<R: SimRng> Sim<R> {
             .get_long_or("random.seed", now)
             .map_err(|_| SimError::initializer())?;
         if self.config.contains("random") {
-            let class = self
-                .class_name("random")
-                .map_err(|_| SimError::initializer())?;
-            if class != "peersim.util.ExtendedRandom" && class != "trace.TracingRandom" {
-                return Err(SimError::Unsupported(format!("random generator {class}")));
+            let result = self.class_name("random").and_then(|class| {
+                if class == "trace.TracingRandom" {
+                    return Ok(());
+                }
+                self.construct("random", &class)?;
+                Err(SimError::class_cast(&class, "peersim.util.ExtendedRandom"))
+            });
+            match result {
+                Err(SimError::Config(error)) if self.config.is_checking() => {
+                    self.config.check_result(Err(error), ())?;
+                }
+                Err(_) => return Err(SimError::initializer()),
+                Ok(()) => {}
             }
         }
         self.rng.set_seed(seed);
