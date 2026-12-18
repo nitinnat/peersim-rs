@@ -10,9 +10,12 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
         cargo build --release --locked --workspace
         cargo test --release --locked --workspace --quiet >conformance/out/tests.log || { cat conformance/out/tests.log; exit 1; }
         bash conformance/tests/checkconfig.sh
+        cargo test --release --locked -p psconfig --test jep_diagnostics -- --ignored
+        bash conformance/tests/stock-components.sh
         bash conformance/tests/file-output.sh 2>conformance/out/file-output.log
         bash conformance/tests/inet.sh
         bash conformance/tests/commands.sh
+        bash conformance/tests/churn.sh
     '
 conformance/tests/selftest.sh >conformance/out/selftest.log 2>&1 || { cat conformance/out/selftest.log; exit 1; }
 conformance/run.sh --image peersim-fuzz --failed --refresh-oracle "$@"

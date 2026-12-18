@@ -19,9 +19,13 @@ Use the same Docker command with `target/conformance/release/checkconfig` to ins
 
 The reference is the vendored PeerSim 1.0.5 jar on JDK 21. The harness uses PeerSim extension points to record random draws, event order and network state. The [trace format](docs/TRACE_FORMAT.md) describes what it observes. Use Linux ARM64 to reproduce the stored goldens. HotSpot math functions can differ in their last bit across architectures.
 
-The [154 simulator cases](bench/results/arm64-250k/conformance.tsv) all passed. Exit status and stdout matched for 100 successful runs and 54 expected failures. There were 150 digest comparisons. Four malformed inputs failed before tracing began. The suite also enforces 55 stderr patterns. It does not compare complete Java stack traces.
+The [initial 154-case report](bench/results/arm64-250k/conformance.tsv) covers 100 successful runs and 54 expected failures. The [live corpus](oracle/corpus/manifest.tsv) also checks that invalid heap priority bits take precedence over a negative queue size. Four malformed inputs fail before tracing begins. The runner compares exit status, stdout, available trace digests and specified stderr patterns. It does not compare complete Java stack traces.
 
-The verification command also runs Rust tests, exercises the test harness with injected faults and compares all 154 configurations through CheckConfig. Only the timestamp in the missing-seed warning is normalized there. Separate tests compare graph, vector and coordinate files, two range sweeps and the shape of memory reports.
+The verification command runs Rust tests, exercises the test harness with injected faults and compares every corpus configuration through CheckConfig. Only the timestamp in the missing-seed warning is normalized there. Separate tests compare graph, vector and coordinate files, range sweeps, expression diagnostics and the shape of memory reports.
+
+The [stock audit](conformance/tests/stock-components.sh) scans the PeerSim jar for public concrete classes with a public string constructor. It finds 69 component classes across 73 roles. It checks the Rust registry for protocols, controls, node initializers and next-cycle handlers, and runs direct CLI comparisons for nodes, the event queue and tagged output. Registration alone cannot establish behavior for every parameter combination.
+
+The [churn test](conformance/tests/churn.sh) compares full traces and stdout at 101 checkpoints per engine. The cycle-driven workload replaces 198 nodes in a population of 80. The event-driven workload replaces 200 in a population of 50.
 
 ```sh
 conformance/run.sh --explain ed_basic

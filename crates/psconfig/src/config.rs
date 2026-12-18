@@ -421,16 +421,14 @@ impl Config {
         for symbol in &expression.symbols {
             variables.insert(symbol.clone(), self.get_val(initial, symbol, depth + 1)?);
         }
-        if expression.unexpected_eof {
-            let line = s.matches('\n').count() + 1;
-            let column = s.rsplit('\n').next().unwrap().encode_utf16().count();
-            eprintln!("Encountered \"<EOF>\" at line {line}, column {column}.");
-        }
         match jep::evaluate(&expression, &variables) {
-            Some(Value::Num(n)) => Ok(Some(n)),
-            Some(Value::Bool(_)) => Err(cast_failure("Boolean")),
-            Some(Value::Str) => Err(cast_failure("String")),
-            None => Ok(None),
+            Ok(Value::Num(n)) => Ok(Some(n)),
+            Ok(Value::Bool(_)) => Err(cast_failure("Boolean")),
+            Ok(Value::Str) => Err(cast_failure("String")),
+            Err(error) => {
+                eprintln!("{error}\n");
+                Ok(None)
+            }
         }
     }
 

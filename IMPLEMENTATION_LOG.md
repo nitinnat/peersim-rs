@@ -119,3 +119,11 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 
 - Added a read-only GitHub Actions check for pull requests into main. The ARM64 runner executes the Docker verification suite against the Java goldens.
 - PR #4 CI exposed filesystem-dependent wildcard classpath order. Reproduced both ambiguous Node diagnostics by reversing jar order, then pinned the runtime classpath in all three images. The focused case matched in each image, and all 154 CheckConfig and 154 refreshed simulator comparisons passed locally.
+
+## 2026-12-17 — Stock component audit and churn
+
+- PR #4 passed ARM64 CI and merged at 1a7fae4. Started a 100,000-case differential run on that revision with seed stock100k, 12 jobs and one minimization per signature. Its private binary stays fixed. Recheck failures on the current binary after the run.
+- Found 69 configurable Java component classes across 73 roles. Added reflection-based registration checks and direct comparisons for components hidden by the tracing overrides. Fixed explicit random generator, event queue and wrong-role constructor errors.
+- Reproduced stock100k:1312 and fixed heap validation order. Both sides now report the same invalid priority bits before the negative array size. Added a golden regression.
+- Docker verification passed 155 simulator and 155 CheckConfig cases, the Java-backed JEP diagnostic comparison, registry and CLI tests, and sustained churn with 101 full-state checkpoints per engine.
+- Replayed all 33 non-timeout exclusions from parity1 with one --random-seed 42. The modified inputs produced 12 matching successes, 19 matching failures and two exclusions (recursive node construction and memory readings). The original shared timeout uses simulation.logtime=0. Keep original verdicts separate.

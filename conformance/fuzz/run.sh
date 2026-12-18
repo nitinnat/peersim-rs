@@ -10,7 +10,8 @@
 #       minimized into out/S/minimized, each with an .explain file: the first differing
 #       stdout line and the tracediff of the two full traces.
 #   conformance/fuzz/run.sh show CASE               print a case
-#   conformance/fuzz/run.sh one [--explain] [--keep] CASE...   compare cases, exit 1 if any differs
+#   conformance/fuzz/run.sh one [--explain] [--keep] [--random-seed N] CASE...
+#       Compare cases, optionally fixing the simulation seed. Exit 1 if any differs or is skipped.
 #   conformance/fuzz/run.sh minimize CASE           shrink one diverging case
 #   conformance/fuzz/run.sh recheck S...            rerun the diverging cases recorded for seeds
 #
