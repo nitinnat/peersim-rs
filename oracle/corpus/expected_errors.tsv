@@ -7,6 +7,7 @@ err_brace_extra	1	Additional } at line
 err_brace_orphan	1	bracket block not associated
 err_brace_unclosed	1	One closing bracket .* is missing
 err_class_candidate	1	Possible candidate\(s\): peersim\.cdsim\.Shuffle
+err_cd_control_validation_order	1	control\.nosuch is not defined
 err_clustering_directed	1	IllegalArgumentException: graph is directed
 err_degreestats_undir_all	1	must not be defined if
 err_ed_control_no_step	1	MissingParameterException: Parameter "control\.obs\.step" not found
@@ -55,5 +56,13 @@ err_fuzz_wirebymethod_class	1	No method wireKOut in class Scheduler
 err_fuzz_daemon_cdscheduler	1	RuntimeException: java\.lang\.ExceptionInInitializerError
 err_fuzz_scalefree_negative_k	1	java\.lang\.NegativeArraySizeException: -4
 err_fuzz_negative_size_dm	1	java\.lang\.NegativeArraySizeException: -24
+err_negative_undir	1	java\.lang\.NegativeArraySizeException: -3
+err_negative_fast_undir	1	java\.lang\.NegativeArraySizeException: -3
+err_negative_degrees	1	java\.lang\.NegativeArraySizeException: -3
+err_negative_removal	1	java\.lang\.NegativeArraySizeException: -3
+err_negative_ball	1	java\.lang\.NegativeArraySizeException: -3
+err_negative_ball_sources	1	java\.lang\.NegativeArraySizeException: -3
+err_negative_wcc	1	java\.lang\.NegativeArraySizeException: -3
+err_negative_scc	1	java\.lang\.NegativeArraySizeException: -3
 err_debug_context	1	java\.lang\.ArrayIndexOutOfBoundsException: Index -1
 err_stdout_null	1	Class NullPrintStream has no NullPrintStream\(String\) constructor

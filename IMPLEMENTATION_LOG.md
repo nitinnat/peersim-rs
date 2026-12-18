@@ -127,3 +127,9 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Reproduced stock100k:1312 and fixed heap validation order. Both sides now report the same invalid priority bits before the negative array size. Added a golden regression.
 - Docker verification passed 155 simulator and 155 CheckConfig cases, the Java-backed JEP diagnostic comparison, registry and CLI tests, and sustained churn with 101 full-state checkpoints per engine.
 - Replayed all 33 non-timeout exclusions from parity1 with one --random-seed 42. The modified inputs produced 12 matching successes, 19 matching failures and two exclusions (recursive node construction and memory readings). The original shared timeout uses simulation.logtime=0. Keep original verdicts separate.
+
+## 2026-12-17 — Large differential campaign
+
+- PR #5 passed ARM64 CI and merged at 46f574e. The stock100k baseline finished with 49,904 matching successes, 48,543 matching failures, four divergences and 1,549 exclusions.
+- Fixed signed graph sizes and Java array allocation errors in graph observers for stock100k:26148. Preserved the negative size in formats that print it. Corrected cycle-driven control name validation order for stock100k:55752. The heap fix in PR #5 covers both other failures.
+- Replayed all four recorded failures with zero divergences remaining. Added ten corpus cases covering the graph and control validation fixes.

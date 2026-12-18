@@ -1,0 +1,1 @@
+seed stock100k: 0 of 4 recorded divergences remain
