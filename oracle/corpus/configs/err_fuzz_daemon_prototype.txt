@@ -1,0 +1,10 @@
+# Found by the fuzzer. The controls of a DaemonProtocol are constructed
+# while the prototype node is, when Network.prototype is still null: a
+# control that looks at a protocol class in its constructor throws.
+random.seed 10
+network.size 4
+simulation.cycles 2
+protocol.v peersim.vector.SingleValueHolder
+protocol.d peersim.cdsim.DaemonProtocol
+protocol.d.control.n Normalizer
+protocol.d.control.n.protocol v

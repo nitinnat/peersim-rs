@@ -1,12 +1,13 @@
 //! `peersim.vector`: values held by protocols, seen as a vector over the network.
 
-use super::stats_string;
-use crate::error::{SimError, SimResult};
+use super::{stats_string, OutputFiles};
+use crate::error::{catch, SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, NodeInitializer, Num, Pid, Protocol, SingleValue};
 use crate::reflect::{self, GetFn, JavaType, SetFn};
 use crate::sim::{Sim, SimRng};
 use pskernel::IncrementalStats;
+use std::io::Write;
 
 /// `SingleValueHolder`: one `f64` per node. Protocols that extend the Java class embed this
 /// and hand it out from their `single_value` methods.
@@ -137,7 +138,13 @@ impl<R: SimRng> Getter<R> {
     /// `get(Node)`; a boolean comes back as 1 or 0.
     pub fn get(&mut self, sim: &Sim<R>, node: NodeId) -> SimResult<Num> {
         let method = self.init(sim)?;
-        (method.call)(sim.protocols.get(method.pid)?, node, &sim.network)
+        // whatever the reflective call throws comes back wrapped
+        catch(|| (method.call)(sim.protocols.get(method.pid)?, node, &sim.network))
+            .and_then(|result| result)
+            .map_err(|e| match e {
+                SimError::Unsupported(_) | SimError::Exit { .. } => e,
+                _ => SimError::runtime(format!("While using getter {}", method.name)),
+            })
     }
 
     /// `getLong(Node)`.
@@ -293,7 +300,7 @@ impl<R: SimRng> LinearDistribution<R> {
             &format!("{prefix}.min"),
             negated,
         )?;
-        let intervals = f64::from(sim.network.size() as i32 - 1);
+        let intervals = f64::from(sim.network.java_size() - 1);
         let step = match range {
             Pair::Int(max, min) => max.wrapping_sub(min) as f64 / intervals,
             Pair::Float(max, min) => (max - min) / intervals,
@@ -423,7 +430,7 @@ impl<R: SimRng> PeakDistribution<R> {
 
 impl<R: SimRng> Control<R> for PeakDistribution<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let size = sim.network.size() as i32;
+        let size = sim.network.java_size();
         let pn = if self.peaks < 1.0 {
             (self.peaks * f64::from(size)) as i32
         } else {
@@ -529,16 +536,13 @@ impl<R: SimRng> Control<R> for VectorObserver<R> {
 pub struct ValueDumper<R: SimRng> {
     prefix: String,
     getter: Getter<R>,
+    files: Option<OutputFiles>,
 }
 
 impl<R: SimRng> ValueDumper<R> {
     pub fn new(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
-        if sim.config.contains(&format!("{prefix}.outf")) {
-            return Err(SimError::Unsupported(
-                "ValueDumper writing to files (outf)".into(),
-            ));
-        }
         Ok(ValueDumper {
+            files: OutputFiles::new(&sim.config, prefix),
             prefix: prefix.to_string(),
             getter: VectControl::new(prefix).getter,
         })
@@ -547,12 +551,28 @@ impl<R: SimRng> ValueDumper<R> {
 
 impl<R: SimRng> Control<R> for ValueDumper<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        sim.println(format_args!("{}: ", self.prefix));
+        let mut file = if let Some(files) = &mut self.files {
+            let path = files.next("vec");
+            sim.println(format_args!("{}: writing {path}", self.prefix));
+            Some(OutputFiles::create(&path).map_err(|e| {
+                SimError::runtime(format!("{}: Unable to write to file: {e}", self.prefix))
+            })?)
+        } else {
+            sim.println(format_args!("{}: ", self.prefix));
+            None
+        };
         let mut i = 0;
         while i < sim.network.size() {
             let value = self.getter.get(sim, sim.network.get(i))?;
-            sim.println(value);
+            if let Some(out) = &mut file {
+                writeln!(out, "{value}").map_err(|e| SimError::runtime(e.to_string()))?;
+            } else {
+                sim.println(value);
+            }
             i += 1;
+        }
+        if let Some(mut out) = file {
+            out.flush().map_err(|e| SimError::runtime(e.to_string()))?;
         }
         Ok(false)
     }

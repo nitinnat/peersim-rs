@@ -1,0 +1,22 @@
+# Found by the fuzzer. AverageED under the cycle-driven engine: its messages
+# go to EDSimulator.add, whose end time is 0 there, so they are dropped
+# without touching the missing queue. The transport still draws its delay.
+random.seed 9
+network.size 6
+simulation.cycles 3
+protocol.lnk IdleProtocol
+protocol.tr UniformRandomTransport
+protocol.tr.mindelay 1
+protocol.tr.maxdelay 5
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable lnk
+protocol.avg.transport tr
+init.w WireKOut
+init.w.protocol lnk
+init.w.k 2
+init.v LinearDistribution
+init.v.protocol avg
+init.v.max 6
+init.v.min 1
+control.o SingleValueObserver
+control.o.protocol avg

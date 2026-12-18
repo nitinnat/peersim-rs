@@ -3,6 +3,7 @@
 use crate::class::{short_class_name, ClassRegistry};
 use crate::jep::{self, Number, Value};
 use crate::props::{java_trim, Properties};
+use javafmt::JavaDouble;
 use std::collections::HashMap;
 use std::fmt;
 
@@ -159,22 +160,41 @@ impl Narrowing {
     }
 }
 
-/// PeerSim's `ConfigContainer`, without its `check` and `debug.config` modes.
+#[derive(Clone, Copy, Debug)]
+enum DebugConfig {
+    Off,
+    Regular,
+    Context,
+}
+
+/// PeerSim's `ConfigContainer`.
 #[derive(Clone, Debug)]
 pub struct Config {
     properties: Properties,
     protocols: HashMap<String, i32>,
     maxdepth: i32,
+    debug: DebugConfig,
+    check: bool,
 }
 
 impl Config {
     /// Fails where the Java constructor throws: when `expressions.maxdepth` does not
     /// evaluate, or when the protocol list cannot be ordered.
     pub fn new(properties: Properties) -> Result<Self, ConfigError> {
+        Self::with_mode(properties, false)
+    }
+
+    pub fn checking(properties: Properties) -> Result<Self, ConfigError> {
+        Self::with_mode(properties, true)
+    }
+
+    fn with_mode(properties: Properties, check: bool) -> Result<Self, ConfigError> {
         let mut config = Config {
             properties,
             protocols: HashMap::new(),
             maxdepth: 0,
+            debug: DebugConfig::Off,
+            check,
         };
         // evaluated while the depth limit is still zero, so it cannot refer to other properties
         config.maxdepth = config.get_int_or(PAR_MAXDEPTH, DEFAULT_MAXDEPTH)?;
@@ -184,7 +204,51 @@ impl Config {
             .zip(0..)
             .map(|(name, pid)| (name[PAR_PROT.len() + 1..].to_string(), pid))
             .collect();
+        config.debug = match config.properties.get("debug.config") {
+            Some("full") => {
+                let mut names: Vec<_> = config.properties.names().collect();
+                names.sort_by(|a, b| java_cmp(a, b));
+                for name in names {
+                    let value = config.properties.get(name).unwrap();
+                    if value.is_empty() {
+                        eprintln!("DEBUG {name}");
+                    } else {
+                        eprintln!("DEBUG {name} = {value}");
+                    }
+                }
+                DebugConfig::Off
+            }
+            Some("context") => DebugConfig::Context,
+            Some(_) => DebugConfig::Regular,
+            None => DebugConfig::Off,
+        };
         Ok(config)
+    }
+
+    pub fn is_checking(&self) -> bool {
+        self.check
+    }
+
+    // CheckConfig changes the original Properties after ConfigContainer has assigned PIDs.
+    pub fn set_property(&mut self, name: &str, value: &str) {
+        self.properties.set(name, value);
+    }
+
+    pub fn check_result<T>(
+        &self,
+        result: Result<T, ConfigError>,
+        fallback: T,
+    ) -> Result<T, ConfigError> {
+        match result {
+            Err(error) if self.check && error.java_class() != "java.lang.StackOverflowError" => {
+                println!(
+                    "Error: {}",
+                    error.short_message().as_deref().unwrap_or("null")
+                );
+                Ok(fallback)
+            }
+            result => result,
+        }
     }
 
     pub fn properties(&self) -> &Properties {
@@ -195,12 +259,41 @@ impl Config {
         self.maxdepth
     }
 
+    #[track_caller]
+    fn debug(&self, name: &str, value: impl fmt::Display) {
+        match self.debug {
+            DebugConfig::Off => {}
+            DebugConfig::Regular => eprintln!("DEBUG {name} = {value}"),
+            DebugConfig::Context => {
+                let caller = std::panic::Location::caller();
+                eprintln!("DEBUG {name} = {value}\n  at {caller}");
+            }
+        }
+    }
+
+    #[track_caller]
+    fn debug_default(&self, name: &str, value: impl fmt::Display) {
+        self.debug(name, format_args!("{value} (DEFAULT)"));
+        if self.check {
+            println!("Warning: Property {name} = {value} (DEFAULT)");
+        }
+    }
+
+    #[track_caller]
     pub fn contains(&self, name: &str) -> bool {
-        self.properties.contains_key(name)
+        let present = self.properties.contains_key(name);
+        self.debug(name, present);
+        present
     }
 
     /// `true` only for a value equal to "true" ignoring case; any other non-blank value is `false`.
+    #[track_caller]
     pub fn get_boolean(&self, name: &str) -> Result<bool, ConfigError> {
+        self.check_result(self.boolean(name), false)
+    }
+
+    #[track_caller]
+    fn boolean(&self, name: &str) -> Result<bool, ConfigError> {
         let value = self
             .properties
             .get(name)
@@ -211,63 +304,85 @@ impl Config {
                 motivation: Some("Blank value is not accepted when parsing Boolean.".to_string()),
             });
         }
-        Ok(value.eq_ignore_ascii_case("true"))
+        let result = value.eq_ignore_ascii_case("true");
+        self.debug(name, result);
+        Ok(result)
     }
 
+    #[track_caller]
     pub fn get_boolean_or(&self, name: &str, default: bool) -> Result<bool, ConfigError> {
-        or_default(self.get_boolean(name), default)
+        self.or_default(name, self.boolean(name), default, default)
     }
 
+    #[track_caller]
     pub fn get_int(&self, name: &str) -> Result<i32, ConfigError> {
-        Ok(self.number(name, INT)?.int_value())
+        self.check_result(self.number(name, INT).map(|n| n.int_value()), 0)
     }
 
+    #[track_caller]
     pub fn get_int_or(&self, name: &str, default: i32) -> Result<i32, ConfigError> {
-        or_default(
+        self.or_default(
+            name,
             self.number(name, INT.with_default(1))
                 .map(|n| n.int_value()),
             default,
+            default,
         )
     }
 
+    #[track_caller]
     pub fn get_long(&self, name: &str) -> Result<i64, ConfigError> {
-        Ok(self.number(name, LONG)?.long_value())
+        self.check_result(self.number(name, LONG).map(|n| n.long_value()), 0)
     }
 
+    #[track_caller]
     pub fn get_long_or(&self, name: &str, default: i64) -> Result<i64, ConfigError> {
-        or_default(
+        self.or_default(
+            name,
             self.number(name, LONG.with_default(2))
                 .map(|n| n.long_value()),
             default,
+            default,
         )
     }
 
+    #[track_caller]
     pub fn get_double(&self, name: &str) -> Result<f64, ConfigError> {
-        Ok(self.number(name, DOUBLE)?.double_value())
+        self.check_result(self.number(name, DOUBLE).map(|n| n.double_value()), 0.0)
     }
 
+    #[track_caller]
     pub fn get_double_or(&self, name: &str, default: f64) -> Result<f64, ConfigError> {
-        or_default(
+        self.or_default(
+            name,
             self.number(name, DOUBLE.with_default(2))
                 .map(|n| n.double_value()),
             default,
+            JavaDouble(default),
         )
     }
 
     /// The value of an expression before narrowing: an arbitrary-precision integer or a double.
+    #[track_caller]
     pub fn get_number(&self, name: &str) -> Result<Number, ConfigError> {
         self.number(name, INT)
     }
 
+    #[track_caller]
     fn number(&self, name: &str, narrowing: Narrowing) -> Result<Number, ConfigError> {
-        self.get_val(name, name, 0)?
-            .ok_or_else(|| ConfigError::Java {
-                class: "java.lang.NullPointerException",
-                message: Some(format!(
-                    "Cannot invoke \"java.lang.Number.{}()\" because \"<local{}>\" is null",
-                    narrowing.method, narrowing.slot
-                )),
-            })
+        let value = self.get_val(name, name, 0)?;
+        match &value {
+            Some(Number::Int(value)) => self.debug(name, value),
+            Some(Number::Double(value)) => self.debug(name, JavaDouble(*value)),
+            None => self.debug(name, "null"),
+        }
+        value.ok_or_else(|| ConfigError::Java {
+            class: "java.lang.NullPointerException",
+            message: Some(format!(
+                "Cannot invoke \"java.lang.Number.{}()\" because \"<local{}>\" is null",
+                narrowing.method, narrowing.slot
+            )),
+        })
     }
 
     /// `getVal`. `Ok(None)` is the `null` JEP returns for an expression it cannot
@@ -306,6 +421,11 @@ impl Config {
         for symbol in &expression.symbols {
             variables.insert(symbol.clone(), self.get_val(initial, symbol, depth + 1)?);
         }
+        if expression.unexpected_eof {
+            let line = s.matches('\n').count() + 1;
+            let column = s.rsplit('\n').next().unwrap().encode_utf16().count();
+            eprintln!("Encountered \"<EOF>\" at line {line}, column {column}.");
+        }
         match jep::evaluate(&expression, &variables) {
             Some(Value::Num(n)) => Ok(Some(n)),
             Some(Value::Bool(_)) => Err(cast_failure("Boolean")),
@@ -315,26 +435,47 @@ impl Config {
     }
 
     /// The value with characters up to U+0020 stripped from both ends.
+    #[track_caller]
     pub fn get_string(&self, name: &str) -> Result<String, ConfigError> {
-        self.properties
-            .get(name)
-            .map(|s| java_trim(s).to_string())
-            .ok_or_else(|| ConfigError::missing(name))
+        self.check_result(self.string(name), String::new())
     }
 
+    #[track_caller]
+    fn string(&self, name: &str) -> Result<String, ConfigError> {
+        let value = self
+            .properties
+            .get(name)
+            .ok_or_else(|| ConfigError::missing(name))?;
+        self.debug(name, value);
+        Ok(java_trim(value).to_string())
+    }
+
+    #[track_caller]
     pub fn get_string_or(&self, name: &str, default: &str) -> String {
-        self.get_string(name)
-            .unwrap_or_else(|_| default.to_string())
+        match self.string(name) {
+            Ok(value) => value,
+            Err(_) => {
+                self.debug_default(name, default);
+                default.to_string()
+            }
+        }
     }
 
     /// Reads the name of a protocol and returns its pid.
+    #[track_caller]
     pub fn get_pid(&self, name: &str) -> Result<i32, ConfigError> {
-        self.lookup_pid(&self.get_string(name)?)
+        self.check_result(self.pid(name), 0)
+    }
+
+    #[track_caller]
+    fn pid(&self, name: &str) -> Result<i32, ConfigError> {
+        self.lookup_pid(&self.string(name)?)
     }
 
     /// The default also covers a value that names no protocol.
+    #[track_caller]
     pub fn get_pid_or(&self, name: &str, default: i32) -> Result<i32, ConfigError> {
-        or_default(self.get_pid(name), default)
+        self.or_default(name, self.pid(name), default, default)
     }
 
     pub fn lookup_pid(&self, protocol: &str) -> Result<i32, ConfigError> {
@@ -352,14 +493,19 @@ impl Config {
     }
 
     /// The untrimmed class-name string of a component, as `getClass` reads it.
+    #[track_caller]
     pub fn get_class_string(&self, name: &str) -> Result<&str, ConfigError> {
-        self.properties
+        let value = self
+            .properties
             .get(name)
-            .ok_or_else(|| ConfigError::missing(name))
+            .ok_or_else(|| ConfigError::missing(name))?;
+        self.debug(name, value);
+        Ok(value)
     }
 
     /// `getClass` up to the point of loading: the fully-qualified name the component's
     /// class-name string stands for among the classes of `registry`.
+    #[track_caller]
     pub fn get_class_name(
         &self,
         name: &str,
@@ -408,6 +554,7 @@ impl Config {
 
     /// The property names `name.X` with no further dot, ordered as `order.name` or
     /// `include.name` says and alphabetically otherwise.
+    #[track_caller]
     pub fn get_names(&self, name: &str) -> Result<Vec<String>, ConfigError> {
         let prefix = format!("{name}.");
         let mut names: Vec<String> = self
@@ -419,12 +566,12 @@ impl Config {
             })
             .map(str::to_string)
             .collect();
-        let include = self.get_string(&format!("{PAR_INCLUDE}.{name}")).ok();
+        let include = self.get_optional_string(&format!("{PAR_INCLUDE}.{name}"));
         let (parameter, order) = match include {
             Some(order) => (PAR_INCLUDE, Some(order)),
             None => (
                 PAR_ORDER,
-                self.get_string(&format!("{PAR_ORDER}.{name}")).ok(),
+                self.get_optional_string(&format!("{PAR_ORDER}.{name}")),
             ),
         };
         let mut placed = 0;
@@ -452,12 +599,38 @@ impl Config {
         }
         Ok(names)
     }
-}
+    #[track_caller]
+    pub fn get_optional_string(&self, name: &str) -> Option<String> {
+        match self.string(name) {
+            Ok(value) => Some(value),
+            Err(_) => {
+                self.debug_default(name, "null");
+                None
+            }
+        }
+    }
 
-fn or_default<T>(result: Result<T, ConfigError>, default: T) -> Result<T, ConfigError> {
-    match result {
-        Err(e) if e.is_missing() => Ok(default),
-        other => other,
+    #[track_caller]
+    fn or_default<T>(
+        &self,
+        name: &str,
+        result: Result<T, ConfigError>,
+        default: T,
+        display: impl fmt::Display,
+    ) -> Result<T, ConfigError> {
+        match result {
+            Err(error) if error.is_missing() => {
+                self.debug_default(name, display);
+                Ok(default)
+            }
+            Err(error) => {
+                if error.java_class() != "java.lang.StackOverflowError" {
+                    self.debug_default(name, display);
+                }
+                self.check_result(Err(error), default)
+            }
+            ok => ok,
+        }
     }
 }
 

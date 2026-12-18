@@ -85,9 +85,13 @@ impl State {
         self.cycle >= 0
     }
 
-    /// `CDState.getCycle`; negative under the event-driven engine, where Java throws.
-    pub fn cycle(&self) -> i32 {
-        self.cycle
+    /// `CDState.getCycle`.
+    pub fn cycle(&self) -> SimResult<i32> {
+        if self.cycle >= 0 {
+            Ok(self.cycle)
+        } else {
+            Err(SimError::no_cycle_state())
+        }
     }
 
     pub fn set_cycle(&mut self, cycle: i32) {
@@ -97,8 +101,12 @@ impl State {
     }
 
     /// `CDState.getCycleT`.
-    pub fn cycle_t(&self) -> i32 {
-        self.cycle_t
+    pub fn cycle_t(&self) -> SimResult<i32> {
+        if self.cycle_t >= 0 {
+            Ok(self.cycle_t)
+        } else {
+            Err(SimError::no_cycle_state())
+        }
     }
 
     pub fn set_cycle_t(&mut self, t: i32) {
@@ -109,7 +117,22 @@ impl State {
 /// The protocol columns by pid.
 pub struct Protocols<R: SimRng> {
     columns: Vec<Option<Box<dyn Protocol<R>>>>,
+    pending_kills: Vec<(Pid, NodeId)>,
     names: Vec<String>,
+    /// `Network.prototype` is null while the prototype node is being constructed, which is
+    /// when the controls of a `DaemonProtocol` are constructed.
+    no_prototype: bool,
+    /// By pid: what the class of the column is, also while the column is checked out.
+    classes: Vec<ClassInfo<R>>,
+}
+
+struct ClassInfo<R: SimRng> {
+    class: &'static str,
+    linkable: bool,
+    single_value: bool,
+    transport: bool,
+    cd: bool,
+    detached_cycle: Option<fn(NodeId, Pid, &mut Sim<R>) -> SimResult<()>>,
 }
 
 impl<R: SimRng> Protocols<R> {
@@ -124,6 +147,11 @@ impl<R: SimRng> Protocols<R> {
     }
 
     fn missing(&self, pid: Pid) -> SimError {
+        if self.no_prototype {
+            return SimError::null_pointer(
+                "Cannot invoke \"peersim.core.Node.getProtocol(int)\" because \"peersim.core.Network.prototype\" is null",
+            );
+        }
         if pid >= self.columns.len() {
             return SimError::index_out_of_bounds(pid as i64, self.columns.len());
         }
@@ -136,18 +164,58 @@ impl<R: SimRng> Protocols<R> {
         )
     }
 
+    /// The error of reaching for the column `pid` as a `to` when it cannot be had: the
+    /// failing Java cast if the column is running and its class is no `to`.
+    fn cast_error(&self, pid: Pid, to: &str, is: fn(&ClassInfo<R>) -> bool) -> SimError {
+        match (self.columns.get(pid), self.classes.get(pid)) {
+            (Some(None), Some(info)) if !self.no_prototype && !is(info) => {
+                SimError::class_cast(info.class, to)
+            }
+            _ => self.missing(pid),
+        }
+    }
+
+    fn push(&mut self, name: String, mut column: Box<dyn Protocol<R>>) {
+        self.classes.push(ClassInfo {
+            class: column.java_class(),
+            linkable: column.linkable().is_some(),
+            single_value: column.single_value().is_some(),
+            transport: column.transport().is_some(),
+            cd: column.cd().is_some(),
+            detached_cycle: column.detached_cycle(),
+        });
+        self.columns.push(Some(column));
+        self.names.push(name);
+    }
+
+    fn clear(&mut self) {
+        self.columns.clear();
+        self.names.clear();
+        self.classes.clear();
+    }
+
     /// Fails for the column whose code is running, which is checked out.
     #[inline]
     pub fn get(&self, pid: Pid) -> SimResult<&dyn Protocol<R>> {
         match self.columns.get(pid) {
-            Some(Some(column)) => Ok(column.as_ref()),
+            Some(Some(column)) if !self.no_prototype => Ok(column.as_ref()),
             _ => Err(self.missing(pid)),
         }
     }
 
+    /// `Network.prototype.protocolSize()`.
+    pub fn prototype_size(&self) -> SimResult<usize> {
+        if self.no_prototype {
+            return Err(SimError::null_pointer(
+                "Cannot invoke \"peersim.core.Node.protocolSize()\" because \"peersim.core.Network.prototype\" is null",
+            ));
+        }
+        Ok(self.columns.len())
+    }
+
     #[inline]
     pub fn get_mut(&mut self, pid: Pid) -> SimResult<&mut dyn Protocol<R>> {
-        if !matches!(self.columns.get(pid), Some(Some(_))) {
+        if self.no_prototype || !matches!(self.columns.get(pid), Some(Some(_))) {
             return Err(self.missing(pid));
         }
         match &mut self.columns[pid] {
@@ -158,7 +226,9 @@ impl<R: SimRng> Protocols<R> {
 
     #[inline]
     pub fn linkable(&self, pid: Pid) -> SimResult<&dyn Linkable> {
-        let column = self.get(pid)?;
+        let column = self
+            .get(pid)
+            .map_err(|_| self.cast_error(pid, "peersim.core.Linkable", |r| r.linkable))?;
         column
             .linkable()
             .ok_or_else(|| SimError::class_cast(column.java_class(), "peersim.core.Linkable"))
@@ -166,6 +236,9 @@ impl<R: SimRng> Protocols<R> {
 
     #[inline]
     pub fn linkable_mut(&mut self, pid: Pid) -> SimResult<&mut dyn Linkable> {
+        if self.get(pid).is_err() {
+            return Err(self.cast_error(pid, "peersim.core.Linkable", |r| r.linkable));
+        }
         let column = self.get_mut(pid)?;
         let class = column.java_class();
         column
@@ -175,7 +248,9 @@ impl<R: SimRng> Protocols<R> {
 
     #[inline]
     pub fn single_value(&self, pid: Pid) -> SimResult<&dyn SingleValue> {
-        let column = self.get(pid)?;
+        let column = self.get(pid).map_err(|_| {
+            self.cast_error(pid, "peersim.vector.SingleValue", |r| r.single_value)
+        })?;
         column
             .single_value()
             .ok_or_else(|| SimError::class_cast(column.java_class(), "peersim.vector.SingleValue"))
@@ -183,6 +258,9 @@ impl<R: SimRng> Protocols<R> {
 
     #[inline]
     pub fn single_value_mut(&mut self, pid: Pid) -> SimResult<&mut dyn SingleValue> {
+        if self.get(pid).is_err() {
+            return Err(self.cast_error(pid, "peersim.vector.SingleValue", |r| r.single_value));
+        }
         let column = self.get_mut(pid)?;
         let class = column.java_class();
         column
@@ -213,6 +291,7 @@ impl<R: SimRng> Protocols<R> {
             None => Err(self.missing(pid)),
         }
     }
+
 }
 
 pub(crate) enum Payload<R: SimRng> {
@@ -249,6 +328,42 @@ struct Out {
     sink: Box<dyn Write>,
     lines: StdoutLines,
     scratch: String,
+    tags: Option<OutputTags>,
+}
+
+struct OutputTags {
+    ranges: String,
+    timed: Vec<String>,
+    pending: String,
+}
+
+impl Out {
+    fn emit(&mut self, tracer: &mut impl Tracer, time: i64) {
+        if let Some(tags) = &mut self.tags {
+            for chunk in self.scratch.split_inclusive('\n') {
+                let Some(line) = chunk.strip_suffix('\n') else {
+                    tags.pending.push_str(chunk);
+                    break;
+                };
+                tags.pending.push_str(line);
+                if let Some((name, _)) = tags.pending.split_once(':').filter(|(_, m)| !m.contains(':')) {
+                    let start = name.len() + 1;
+                    if tags.timed.iter().any(|observer| observer == name) {
+                        tags.pending.insert_str(start, &format!(" TIME {time} "));
+                    }
+                    tags.pending.insert_str(start, &tags.ranges);
+                    tags.pending.insert(start, ' ');
+                }
+                tags.pending.push_str("\x01\n");
+                self.lines.feed(tracer, tags.pending.as_bytes());
+                let _ = self.sink.write_all(tags.pending.as_bytes());
+                tags.pending.clear();
+            }
+        } else {
+            self.lines.feed(tracer, self.scratch.as_bytes());
+            let _ = self.sink.write_all(self.scratch.as_bytes());
+        }
+    }
 }
 
 pub struct Sim<R: SimRng> {
@@ -264,9 +379,27 @@ pub struct Sim<R: SimRng> {
     classes: ClassRegistry,
     fast: OnceCell<Result<FastConfig, ConfigError>>,
     queue: Option<EventQueue<R>>,
+    /// Whether the static initializer of `CommonState` has run.
+    common_state: bool,
+    node_depth: u32,
+    transport_depth: u32,
     statics: HashMap<TypeId, Box<dyn Any>>,
     out: Out,
     trace_step: i64,
+}
+
+/// `Configuration.getInstance` rethrows what a constructor throws, but an `Error` or a
+/// checked exception only as the message of a new `RuntimeException`.
+fn thrown_by_constructor(e: SimError) -> SimError {
+    match e {
+        SimError::Java { class, message } if class.ends_with("Error") => {
+            SimError::runtime(match message {
+                Some(message) => format!("{class}: {message}"),
+                None => class.to_string(),
+            })
+        }
+        e => e,
+    }
 }
 
 fn heap_error(e: HeapError) -> SimError {
@@ -289,7 +422,10 @@ impl<R: SimRng> Sim<R> {
             network: Network::default(),
             protocols: Protocols {
                 columns: Vec::new(),
+                pending_kills: Vec::new(),
                 names: Vec::new(),
+                no_prototype: false,
+                classes: Vec::new(),
             },
             state: State {
                 clock: Clock::new(),
@@ -304,11 +440,15 @@ impl<R: SimRng> Sim<R> {
             registry: Rc::new(registry),
             fast: OnceCell::new(),
             queue: None,
+            common_state: false,
+            node_depth: 0,
+            transport_depth: 0,
             statics: HashMap::new(),
             out: Out {
                 sink: stdout,
                 lines: StdoutLines::new(),
                 scratch: String::new(),
+                tags: None,
             },
             trace_step,
         }
@@ -322,13 +462,32 @@ impl<R: SimRng> Sim<R> {
 
     // ---- stdout ----
 
+    pub(crate) fn redirect_stdout(&mut self) -> SimResult<()> {
+        if !self.config.contains("simulation.stdout") {
+            return Ok(());
+        }
+        let class = self.class_name("simulation.stdout")?;
+        if class != "peersim.rangesim.TaggedOutputStream" {
+            self.construct("simulation.stdout", &class).map_err(thrown_by_constructor)?;
+            return Err(SimError::class_cast(&class, "java.io.PrintStream"));
+        }
+        self.out.tags = Some(OutputTags {
+            ranges: self.config.get_string_or("simulation.stdout.ranges", ""),
+            timed: self.config.get_string_or("simulation.timed-observers", "")
+                .split([' ', ':', ','])
+                .map(|name| format!("control.{name}"))
+                .collect(),
+            pending: String::new(),
+        });
+        Ok(())
+    }
+
     /// `System.out.print`.
     pub fn print(&mut self, text: impl fmt::Display) {
         let out = &mut self.out;
         out.scratch.clear();
         let _ = write!(out.scratch, "{text}");
-        out.lines.feed(self.rng.tracer(), out.scratch.as_bytes());
-        let _ = out.sink.write_all(out.scratch.as_bytes());
+        out.emit(self.rng.tracer(), self.state.clock.time());
     }
 
     /// `System.out.println`.
@@ -336,8 +495,7 @@ impl<R: SimRng> Sim<R> {
         let out = &mut self.out;
         out.scratch.clear();
         let _ = writeln!(out.scratch, "{text}");
-        out.lines.feed(self.rng.tracer(), out.scratch.as_bytes());
-        let _ = out.sink.write_all(out.scratch.as_bytes());
+        out.emit(self.rng.tracer(), self.state.clock.time());
     }
 
     /// Flushes stdout and ends the trace. Call once, whether the run failed or not.
@@ -423,18 +581,186 @@ impl<R: SimRng> Sim<R> {
         java_type: &str,
         pick: fn(&ClassEntry<R>) -> Option<Ctor<R, T>>,
     ) -> SimResult<Box<T>> {
+        self.instantiate_uncast(name, java_type, pick)?
+    }
+
+    /// `Configuration.getInstance(name)` with the cast to `T` left to the caller: the inner
+    /// error is the `ClassCastException`, to be thrown where the original casts.
+    fn instantiate_uncast<T: ?Sized>(
+        &mut self,
+        name: &str,
+        java_type: &str,
+        pick: fn(&ClassEntry<R>) -> Option<Ctor<R, T>>,
+    ) -> SimResult<SimResult<Box<T>>> {
         let class = self.class_name(name)?;
         let registry = Rc::clone(&self.registry);
-        let entry = registry
-            .get(&class)
-            .ok_or_else(|| SimError::Unsupported(format!("class {class}, named by {name}")))?;
-        let ctor = pick(entry).ok_or_else(|| SimError::class_cast(&class, java_type))?;
-        ctor(name, self)
+        let entry = registry.get(&class);
+        // `Class.forName` initializes the class, outside the reflective constructor call
+        if let Some(init) = entry.and_then(|e| e.static_init) {
+            init(self)?;
+        }
+        if let Some(ctor) = entry.and_then(pick) {
+            return ctor(name, self).map(Ok).map_err(thrown_by_constructor);
+        }
+        self.construct(name, &class)
+            .map_err(thrown_by_constructor)?;
+        Ok(Err(SimError::class_cast(&class, java_type)))
+    }
+
+    /// The elements of `Configuration.getInstanceArray`, each cast to `Control` only when used.
+    pub fn new_control_uncast(&mut self, name: &str) -> SimResult<SimResult<Box<dyn Control<R>>>> {
+        match self.instantiate_uncast(name, "peersim.core.Control", |e| e.control) {
+            Err(SimError::Config(error)) if self.config.is_checking() => {
+                self.config.check_result(Err(error), ())?;
+                Ok(Ok(Box::new(NullControl)))
+            }
+            Err(SimError::Java { class, message })
+                if self.config.is_checking() && !class.ends_with("Error") =>
+            {
+                println!("Error: {}", message.as_deref().unwrap_or("null"));
+                Ok(Ok(Box::new(NullControl)))
+            }
+            result => result,
+        }
+    }
+
+    /// `Configuration.getInstanceArray(name)` cast to `NodeInitializer`s: all are constructed
+    /// before the first cast.
+    pub fn new_node_initializers(
+        &mut self,
+        name: &str,
+    ) -> SimResult<Vec<Box<dyn NodeInitializer<R>>>> {
+        let mut inits = Vec::new();
+        for name in self.config.get_names(name)? {
+            inits.push(
+                self.instantiate_uncast(&name, "peersim.dynamics.NodeInitializer", |e| {
+                    e.node_initializer
+                })?,
+            );
+        }
+        inits.into_iter().collect()
+    }
+
+    /// `Configuration.getInstance(name)` for an object of a type the caller does not want:
+    /// runs the constructor of `class` for what it throws and discards the object.
+    fn construct(&mut self, name: &str, class: &str) -> SimResult<()> {
+        let registry = Rc::clone(&self.registry);
+        if let Some(entry) = registry.get(class) {
+            if let Some(ctor) = entry.protocol {
+                return ctor(name, self).map(drop);
+            }
+            if let Some(ctor) = entry.control {
+                return ctor(name, self).map(drop);
+            }
+            if let Some(ctor) = entry.node_initializer {
+                return ctor(name, self).map(drop);
+            }
+            if let Some(ctor) = entry.next_cycle {
+                return ctor(name, self).map(drop);
+            }
+        }
+        match class {
+            "peersim.config.NullPrintStream" => Err(SimError::illegal_parameter(
+                name,
+                "Class NullPrintStream has no NullPrintStream(String) constructor",
+            )),
+            "peersim.core.Scheduler" => self.scheduler(name, true).map(drop),
+            "peersim.edsim.Heap" | "trace.TracingHeap" => self.heap_params(name).map(drop),
+            // their constructors take the name for something else and throw nothing
+            "trace.TracingRandom" | "org.nfunk.jep.ParseException" => Ok(()),
+            "peersim.core.GeneralNode" | "peersim.core.ModifiableNode" => {
+                // a node that is its own protocol recurses until the JVM gives up
+                if self.node_depth > 500 {
+                    return Err(SimError::Java {
+                        class: "java.lang.StackOverflowError",
+                        message: None,
+                    });
+                }
+                self.node_depth += 1;
+                for protocol in self.config.get_names("protocol")? {
+                    self.new_protocol(&protocol)?;
+                }
+                self.node_depth -= 1;
+                Ok(())
+            }
+            "peersim.config.ConfigProperties" | "peersim.config.ParsedProperties" => {
+                match std::fs::File::open(name) {
+                    Ok(_) => Err(SimError::Unsupported(format!(
+                        "class {class}, named by {name}, which is a file"
+                    ))),
+                    Err(_) => Err(SimError::runtime(format!(
+                        "java.io.FileNotFoundException: {name} (No such file or directory)"
+                    ))),
+                }
+            }
+            _ => Err(SimError::Unsupported(format!(
+                "class {class}, named by {name}"
+            ))),
+        }
+    }
+
+    /// The parameters `new Heap(prefix)` reads: `(pbits, size)`.
+    pub(crate) fn heap_params(&self, prefix: &str) -> SimResult<(i32, i32)> {
+        const PAR_PBITS_LEGACY: &str = "simulation.timebits";
+        let config = &self.config;
+        let size = config.get_int_or(&format!("{prefix}.size"), 65536)?;
+        let pbits_name = format!("{prefix}.pbits");
+        let pbits = if !config.contains(PAR_PBITS_LEGACY) {
+            config.get_int_or(&pbits_name, 8)?
+        } else {
+            let pbits = config.get_int(PAR_PBITS_LEGACY)?;
+            if config.contains(&pbits_name) {
+                return Err(SimError::illegal_parameter(
+                    PAR_PBITS_LEGACY,
+                    format!(
+                        "Your configuration file contains both {pbits_name} and {PAR_PBITS_LEGACY}; \
+                         please remove {PAR_PBITS_LEGACY}"
+                    ),
+                ));
+            }
+            pbits
+        };
+        Ok((pbits, size))
+    }
+
+    /// The static initializer of `CommonState`: creates and seeds the generator. It runs
+    /// when the class is first used, and whatever it throws surfaces as an `Error`.
+    pub(crate) fn init_common_state(&mut self) -> SimResult<()> {
+        if self.common_state {
+            return Ok(());
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        let seed = self
+            .config
+            .get_long_or("random.seed", now)
+            .map_err(|_| SimError::initializer())?;
+        if self.config.contains("random") {
+            let class = self
+                .class_name("random")
+                .map_err(|_| SimError::initializer())?;
+            if class != "peersim.util.ExtendedRandom" && class != "trace.TracingRandom" {
+                return Err(SimError::Unsupported(format!("random generator {class}")));
+            }
+        }
+        self.rng.set_seed(seed);
+        self.common_state = true;
+        Ok(())
+    }
+
+    /// The checkpoint the oracle's `trace.Main` takes after `Simulator.main` returns.
+    pub fn final_checkpoint(&mut self) -> SimResult<()> {
+        if self.rng.tracer().enabled() {
+            self.init_common_state()?;
+            self.checkpoint();
+        }
+        Ok(())
     }
 
     /// `(Control) Configuration.getInstance(name)`.
     pub fn new_control(&mut self, name: &str) -> SimResult<Box<dyn Control<R>>> {
-        self.instantiate(name, "peersim.core.Control", |e| e.control)
+        self.new_control_uncast(name)?
     }
 
     /// `(NodeInitializer) Configuration.getInstance(name)`.
@@ -467,6 +793,9 @@ impl<R: SimRng> Sim<R> {
 
     /// `Network.reset`.
     pub fn reset_network(&mut self) -> SimResult<()> {
+        while let Some(node) = self.network.pop() {
+            self.kill(node);
+        }
         let size = self.config.get_int("network.size")?;
         let capacity = self.config.get_int_or("network.initialCapacity", size)?;
         if capacity < size {
@@ -474,34 +803,53 @@ impl<R: SimRng> Sim<R> {
                 "network.initialCapacity is less than network.size",
             ));
         }
-        if size < 0 {
+        if capacity < 0 {
             return Err(SimError::java(
                 "java.lang.NegativeArraySizeException",
-                size.to_string(),
+                capacity.to_string(),
             ));
         }
         self.network.clear(capacity as usize);
-        self.protocols.columns.clear();
-        self.protocols.names.clear();
+        self.protocols.clear();
+        // the size is set before there are nodes, and the prototype only after it is built
+        self.network.declare_size(Some(size));
+        self.protocols.no_prototype = true;
         if !self.config.contains("network.node") {
             eprintln!("Network: no node defined, using GeneralNode");
+            self.new_prototype()?;
         } else {
             let class = self.class_name("network.node")?;
-            if class != "peersim.core.GeneralNode" {
-                return Err(SimError::Unsupported(format!("node class {class}")));
+            match class.as_str() {
+                // a named class goes through `Configuration.getInstance`
+                "peersim.core.GeneralNode" | "peersim.core.ModifiableNode" => {
+                    self.new_prototype().map_err(thrown_by_constructor)?
+                }
+                _ => {
+                    self.construct("network.node", &class)
+                        .map_err(thrown_by_constructor)?;
+                    return Err(SimError::class_cast(&class, "peersim.core.Node"));
+                }
             }
         }
+        self.protocols.no_prototype = false;
+        if size >= 0 {
+            self.network.declare_size(None);
+        }
+        for _ in 0..size {
+            let node = self.clone_node(NodeId::PROTOTYPE)?;
+            self.network.add(node)?;
+        }
+        Ok(())
+    }
+
+    /// `new GeneralNode(prefix)` as the prototype.
+    fn new_prototype(&mut self) -> SimResult<()> {
         let names = self.config.get_names("protocol")?;
         self.state.node = self.network.new_slot();
         for (pid, name) in names.into_iter().enumerate() {
             self.state.pid = pid;
             let column = self.new_protocol(&name)?;
-            self.protocols.columns.push(Some(column));
-            self.protocols.names.push(name);
-        }
-        for _ in 0..size {
-            let node = self.clone_node(NodeId::PROTOTYPE)?;
-            self.network.add(node);
+            self.protocols.push(name, column);
         }
         Ok(())
     }
@@ -520,8 +868,12 @@ impl<R: SimRng> Sim<R> {
     /// `node.setFailState(Fallible.DEAD)`.
     pub fn kill(&mut self, node: NodeId) {
         self.network.mark_dead(node);
-        for column in self.protocols.columns.iter_mut().flatten() {
-            column.on_kill(node);
+        for (pid, column) in self.protocols.columns.iter_mut().enumerate() {
+            if let Some(column) = column {
+                column.on_kill(node);
+            } else {
+                self.protocols.pending_kills.push((pid, node));
+            }
         }
     }
 
@@ -530,7 +882,10 @@ impl<R: SimRng> Sim<R> {
         let node = self
             .network
             .pop()
-            .ok_or_else(|| SimError::index_out_of_bounds(-1, self.network.capacity()))?;
+            .ok_or_else(|| SimError::index_out_of_bounds(
+                self.network.java_size().wrapping_sub(1).into(),
+                self.network.capacity(),
+            ))?;
         self.kill(node);
         Ok(node)
     }
@@ -560,8 +915,63 @@ impl<R: SimRng> Sim<R> {
     ) -> SimResult<T> {
         let mut column = self.protocols.take(pid)?;
         let result = f(column.as_mut(), self);
+        // A protocol can remove a node while its own column is checked out.
+        for (_, node) in self.protocols.pending_kills.extract_if(.., |(p, _)| *p == pid) {
+            column.on_kill(node);
+        }
         self.protocols.columns[pid] = Some(column);
         result
+    }
+
+    /// `((CDProtocol) node.getProtocol(pid)).nextCycle(node, pid)`. False, with nothing
+    /// done, if the protocol is no `CDProtocol`.
+    pub fn next_cycle(&mut self, pid: Pid, node: NodeId) -> SimResult<bool> {
+        let Some(info) = self.protocols.classes.get(pid) else {
+            return self.protocols.get(pid).map(|_| false);
+        };
+        if !info.cd {
+            return Ok(false);
+        }
+        if let Some(cycle) = info.detached_cycle {
+            return cycle(node, pid, self).map(|()| true);
+        }
+        self.with_protocol(pid, |column, sim| match column.cd() {
+            Some(cd) => cd.next_cycle(node, pid, sim).map(|()| true),
+            None => Ok(false),
+        })
+    }
+
+    /// The transport column, or the error of the cast `(Transport) src.getProtocol(pid)`.
+    fn with_transport<T>(
+        &mut self,
+        pid: Pid,
+        f: impl FnOnce(&mut dyn crate::protocol::Transport<R>, &mut Self) -> SimResult<T>,
+    ) -> SimResult<T> {
+        const TRANSPORT: &str = "peersim.transport.Transport";
+        let detached = match self.protocols.get(pid) {
+            Ok(column) => column.detached_transport(),
+            Err(_) => return Err(self.protocols.cast_error(pid, TRANSPORT, |r| r.transport)),
+        };
+        if let Some(mut transport) = detached {
+            // a transport over itself that never drops recurses until the JVM gives up
+            if self.transport_depth > 4000 {
+                return Err(SimError::Java {
+                    class: "java.lang.StackOverflowError",
+                    message: None,
+                });
+            }
+            self.transport_depth += 1;
+            let result = f(transport.as_mut(), self);
+            self.transport_depth -= 1;
+            return result;
+        }
+        self.with_protocol(pid, |column, sim| {
+            let class = column.java_class();
+            match column.transport() {
+                Some(t) => f(t, sim),
+                None => Err(SimError::class_cast(class, TRANSPORT)),
+            }
+        })
     }
 
     /// `((Transport) src.getProtocol(transport)).send(src, dest, msg, pid)`.
@@ -573,24 +983,12 @@ impl<R: SimRng> Sim<R> {
         msg: Box<dyn Event>,
         pid: Pid,
     ) -> SimResult<()> {
-        self.with_protocol(transport, |column, sim| {
-            let class = column.java_class();
-            match column.transport() {
-                Some(t) => t.send(src, dest, msg, pid, sim),
-                None => Err(SimError::class_cast(class, "peersim.transport.Transport")),
-            }
-        })
+        self.with_transport(transport, |t, sim| t.send(src, dest, msg, pid, sim))
     }
 
     /// `((Transport) src.getProtocol(transport)).getLatency(src, dest)`.
     pub fn latency(&mut self, transport: Pid, src: NodeId, dest: NodeId) -> SimResult<i64> {
-        self.with_protocol(transport, |column, sim| {
-            let class = column.java_class();
-            match column.transport() {
-                Some(t) => t.latency(src, dest, sim),
-                None => Err(SimError::class_cast(class, "peersim.transport.Transport")),
-            }
-        })
+        self.with_transport(transport, |t, sim| t.latency(src, dest, sim))
     }
 
     // ---- event queue ----
@@ -638,12 +1036,15 @@ impl<R: SimRng> Sim<R> {
                 "This version does not support more than 127 protocols",
             ));
         }
-        let queue = self.queue.as_mut().ok_or(SimError::Java {
-            class: "java.lang.NullPointerException",
-            message: None,
-        })?;
         let now = self.state.clock.time();
-        if queue.endtime.wrapping_sub(now) > delay {
+        // under the cycle-driven engine `EDSimulator.endtime` is 0 and there is no heap
+        let endtime = self.queue.as_ref().map_or(0, |q| q.endtime);
+        if endtime.wrapping_sub(now) > delay {
+            let queue = self.queue.as_mut().ok_or_else(|| {
+                SimError::null_pointer(
+                    "Cannot invoke \"peersim.edsim.PriorityQ.add(long, Object, peersim.core.Node, byte)\" because \"peersim.edsim.EDSimulator.heap\" is null",
+                )
+            })?;
             let time = now.wrapping_add(delay);
             let tracer = self.rng.tracer();
             if tracer.enabled() {
@@ -732,7 +1133,7 @@ impl<R: SimRng> Sim<R> {
             return;
         }
         let network: &Network = network;
-        tracer.checkpoint_start(state.clock.time(), network.size());
+        tracer.checkpoint_start(state.clock.time(), network.java_size());
         for (i, &node) in network.nodes().iter().enumerate() {
             let fail_state = network.fail_state(node);
             tracer.node(i, network.id(node), fail_state);
@@ -755,5 +1156,13 @@ impl<R: SimRng> Sim<R> {
             }
         }
         tracer.checkpoint_end();
+    }
+}
+
+struct NullControl;
+
+impl<R: SimRng> Control<R> for NullControl {
+    fn execute(&mut self, _sim: &mut Sim<R>) -> SimResult<bool> {
+        Err(SimError::null_pointer("Control is null"))
     }
 }

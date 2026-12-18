@@ -1,0 +1,7 @@
+random.seed 0
+network.size 1
+simulation.cycles 1
+protocol.news peersim.core.IdleProtocol
+init.w WireScaleFreeBA
+init.w.protocol news
+init.w.k -1

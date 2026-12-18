@@ -1,0 +1,17 @@
+# Found by the fuzzer. An initializer builds the shared graph of the graph
+# observers before any observer asked for the undirected one, so an undir
+# observer at the same time finds it null. DegreeStats then fails on
+# g.size(), before drawing its permutation; BallExpansion after printing
+# its name.
+random.seed 14
+network.size 5
+simulation.cycles 2
+protocol.lnk IdleProtocol
+init.w WireKOut
+init.w.protocol lnk
+init.w.k 2
+init.x ConnectivityObserver
+init.x.protocol lnk
+control.b BallExpansion
+control.b.protocol lnk
+control.b.undir

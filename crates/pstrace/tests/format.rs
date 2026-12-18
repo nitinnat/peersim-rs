@@ -94,7 +94,7 @@ fn replay<T: Tracer>(record: &Record, t: &mut T) {
         Record::Removed(e) => t.event_removed(e.time, e.node, e.pid, &e.class),
         Record::QueueEmpty => t.queue_empty(),
         Record::Stdout(text) => t.stdout_line(text),
-        Record::CheckpointStart { time, size, .. } => t.checkpoint_start(*time, *size as usize),
+        Record::CheckpointStart { time, size, .. } => t.checkpoint_start(*time, *size),
         Record::Node {
             index,
             id,

@@ -1,6 +1,6 @@
 //! `peersim.core`: `IdleProtocol` and `OverlayGraph`.
 
-use crate::error::{SimError, SimResult};
+use crate::error::{throw, SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::protocol::{Linkable, Pid, Protocol};
 use crate::sim::{Protocols, Sim, SimRng, State};
@@ -8,9 +8,12 @@ use crate::sim::{Protocols, Sim, SimRng, State};
 /// A static list of neighbours per node.
 pub struct IdleProtocol {
     neighbors: Vec<Vec<NodeId>>,
-    /// Length of the Java array, which grows by half and so never grows from 0 or 1.
-    capacity: Vec<usize>,
+    /// Length of the Java array, which grows by half and so never grows from 0 or 1. `None`
+    /// after `onKill`, which sets the array to null.
+    capacity: Vec<Option<usize>>,
 }
+
+const NULL_NEIGHBORS: &str = "Cannot read the array length because \"this.neighbors\" is null";
 
 impl IdleProtocol {
     pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
@@ -23,7 +26,7 @@ impl IdleProtocol {
         }
         Ok(IdleProtocol {
             neighbors: vec![Vec::new()],
-            capacity: vec![capacity as usize],
+            capacity: vec![Some(capacity as usize)],
         })
     }
 }
@@ -41,6 +44,7 @@ impl<R: SimRng> Protocol<R> for IdleProtocol {
 
     fn on_kill(&mut self, node: NodeId) {
         self.neighbors[node.slot()] = Vec::new();
+        self.capacity[node.slot()] = None;
     }
 
     fn linkable(&self) -> Option<&dyn Linkable> {
@@ -60,6 +64,11 @@ impl Linkable for IdleProtocol {
 
     #[inline]
     fn neighbor(&self, node: NodeId, i: usize, _: &Network) -> NodeId {
+        if self.capacity[node.slot()].is_none() {
+            throw(SimError::null_pointer(
+                "Cannot load from object array because \"this.neighbors\" is null",
+            ));
+        }
         self.neighbors[node.slot()][i]
     }
 
@@ -74,7 +83,9 @@ impl Linkable for IdleProtocol {
         if list.contains(&neighbor) {
             return Ok(false);
         }
-        let capacity = &mut self.capacity[node.slot()];
+        let Some(capacity) = &mut self.capacity[node.slot()] else {
+            return Err(SimError::null_pointer(NULL_NEIGHBORS));
+        };
         if list.len() == *capacity {
             *capacity = 3 * *capacity / 2;
             if list.len() == *capacity {
@@ -90,7 +101,10 @@ impl Linkable for IdleProtocol {
     }
 
     fn pack(&mut self, node: NodeId) {
-        self.capacity[node.slot()] = self.neighbors[node.slot()].len();
+        let Some(capacity) = &mut self.capacity[node.slot()] else {
+            throw(SimError::null_pointer(NULL_NEIGHBORS));
+        };
+        *capacity = self.neighbors[node.slot()].len();
         self.neighbors[node.slot()].shrink_to_fit();
     }
 }

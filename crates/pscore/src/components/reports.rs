@@ -1,6 +1,6 @@
 //! `peersim.reports`: `GraphObserver` and the observers built on it.
 
-use super::stats_string;
+use super::{stats_string, OutputFiles};
 use super::wave3_graph::overlay::{catch, throw, Overlay, UndirSnapshot, UndirView};
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
@@ -10,6 +10,35 @@ use javafmt::double_to_string;
 use psgraph::{Graph, GraphAlgorithms, PrefixSubGraph};
 use pskernel::{IncrementalFreq, IncrementalStats, RandPermutation};
 use std::rc::Rc;
+
+/// Linux memory in bytes. Rust has no JVM heap, so use the container's memory budget.
+pub struct MemoryObserver(pub(crate) String);
+
+impl<R: SimRng> Control<R> for MemoryObserver {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        let info = std::fs::read_to_string("/proc/meminfo")
+            .map_err(|e| SimError::runtime(format!("reading /proc/meminfo: {e}")))?;
+        let bytes = |field| {
+            info.lines()
+                .find_map(|line| line.strip_prefix(field))
+                .and_then(|s| s.split_whitespace().next()?.parse::<u64>().ok())
+                .map(|kb| kb * 1024)
+                .ok_or_else(|| SimError::runtime(format!("missing {field} in /proc/meminfo")))
+        };
+        let cgroup = |file| {
+            std::fs::read_to_string(format!("/sys/fs/cgroup/memory.{file}"))
+                .ok()?.trim().parse::<u64>().ok()
+        };
+        let max = bytes("MemTotal:")?;
+        let total = cgroup("max").unwrap_or(max).min(max);
+        let mut free = bytes("MemAvailable:")?;
+        if let Some(used) = cgroup("current") {
+            free = free.min(total.saturating_sub(used));
+        }
+        sim.println(format_args!("{}: max={max}, total={total}, free={free}", self.0));
+        Ok(false)
+    }
+}
 
 /// The static fields of `GraphObserver`: the graph the last observer looked at, kept while
 /// time, phase and protocol stay the same.
@@ -66,7 +95,11 @@ impl GraphObserver {
 
     pub fn update_graph<R: SimRng>(&mut self, sim: &mut Sim<R>) -> SimResult<()> {
         let (time, phase, pid) = (sim.time(), sim.state.phase, self.pid);
-        let ctime = sim.state.is_cd().then(|| sim.state.cycle_t());
+        let ctime = if sim.state.is_cd() {
+            Some(sim.state.cycle_t()?)
+        } else {
+            None
+        };
         let shared = sim.statics::<Shared>();
         if time != shared.time
             || ctime.is_some_and(|ctime| ctime != shared.ctime)
@@ -106,6 +139,11 @@ impl GraphObserver {
         }
     }
 
+    /// `g.size()`.
+    pub fn size<R: SimRng>(&self, sim: &Sim<R>) -> SimResult<i32> {
+        catch(|| self.graph(sim).size())
+    }
+
     fn println_stats<R: SimRng>(&self, sim: &mut Sim<R>, stats: &IncrementalStats) {
         sim.println(format_args!(
             "{}: {}",
@@ -128,7 +166,8 @@ pub struct DegreeStats {
     base: GraphObserver,
     n: i32,
     trace: bool,
-    traced: Option<Vec<NodeId>>,
+    /// `Network.get` of the first positions when first executed; null past the network.
+    traced: Option<Vec<Option<NodeId>>>,
     method: String,
     link_type: String,
     rp: RandPermutation,
@@ -181,19 +220,23 @@ impl DegreeStats {
             } else {
                 self.n as usize
             };
-            if count > sim.network.size() {
-                return Err(SimError::index_out_of_bounds(
-                    sim.network.size() as i64,
-                    sim.network.capacity(),
-                ));
+            let capacity = sim.network.capacity();
+            if count > capacity {
+                return Err(SimError::index_out_of_bounds(capacity as i64, capacity));
             }
-            self.traced = Some(sim.network.nodes()[..count].to_vec());
+            let nodes = sim.network.nodes();
+            self.traced = Some((0..count).map(|j| nodes.get(j).copied()).collect());
         }
         let traced = self.traced.as_deref().unwrap_or_default();
         let node = *traced
             .get(self.next_node)
             .ok_or_else(|| SimError::index_out_of_bounds(self.next_node as i64, traced.len()))?;
         self.next_node += 1;
+        let node = node.ok_or_else(|| {
+            SimError::null_pointer(
+                "Cannot invoke \"peersim.core.Node.getIndex()\" because \"this.traced[this.nextnode]\" is null",
+            )
+        })?;
         Ok(sim.network.index(node))
     }
 
@@ -216,7 +259,7 @@ impl<R: SimRng> Control<R> for DegreeStats {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         self.base.update_graph(sim)?;
         if !self.trace {
-            self.rp.reset(sim.network.size());
+            self.rp.reset(self.base.size(sim)? as usize);
         } else {
             self.next_node = 0;
         }
@@ -276,10 +319,14 @@ impl<R: SimRng> Control<R> for Clustering {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         self.base.update_graph(sim)?;
         let stats = catch(|| {
-            let g = self.base.graph(sim);
             let mut stats = IncrementalStats::new();
-            for i in 0..self.n.min(g.size()) {
-                stats.add(clustering(&*g, i));
+            // `i < n && i < g.size()`: with `n` below 1 the graph, which may be null, is
+            // not looked at
+            if self.n > 0 {
+                let g = self.base.graph(sim);
+                for i in 0..self.n.min(g.size()) {
+                    stats.add(clustering(&*g, i));
+                }
             }
             stats
         })?;
@@ -368,7 +415,7 @@ impl<R: SimRng> Control<R> for BallExpansion {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         self.base.update_graph(sim)?;
         sim.print(format_args!("{}: ", self.base.name));
-        let size = sim.network.size();
+        let size = self.base.size(sim)? as usize;
         self.rp.reset(size);
         let sources = self.n.min(size as i32);
         let mut distances = IncrementalStats::new();
@@ -472,18 +519,14 @@ impl<R: SimRng> Control<R> for GraphStats {
 pub struct GraphPrinter {
     base: GraphObserver,
     format: String,
+    files: Option<OutputFiles>,
 }
 
 impl GraphPrinter {
     pub fn new<R: SimRng>(name: &str, sim: &mut Sim<R>) -> SimResult<Self> {
-        let base = GraphObserver::new(name, sim)?;
-        if sim.config.contains(&format!("{name}.outf")) {
-            return Err(SimError::Unsupported(format!(
-                "{name}.outf: writing graphs to files"
-            )));
-        }
         Ok(GraphPrinter {
-            base,
+            base: GraphObserver::new(name, sim)?,
+            files: OutputFiles::new(&sim.config, name),
             format: sim
                 .config
                 .get_string_or(&format!("{name}.format"), "neighborlist"),
@@ -494,7 +537,16 @@ impl GraphPrinter {
 impl<R: SimRng> Control<R> for GraphPrinter {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         self.base.update_graph(sim)?;
-        sim.println(format_args!("{}: ", self.base.name));
+        sim.print(format_args!("{}: ", self.base.name));
+        let mut file = if let Some(files) = &mut self.files {
+            let path = files.next("graph");
+            let file = OutputFiles::create(&path).map_err(SimError::runtime)?;
+            sim.println(format_args!("writing to file {path}"));
+            Some(file)
+        } else {
+            sim.println("");
+            None
+        };
         let write = match self.format.as_str() {
             "neighborlist" => psgraph::write_neighbor_list,
             "edgelist" => psgraph::write_edge_list,
@@ -508,9 +560,14 @@ impl<R: SimRng> Control<R> for GraphPrinter {
             }
         };
         let mut text = Vec::new();
-        // what was written before an exception still reaches stdout
-        let written = catch(|| write(&*self.base.graph(sim), &mut text));
-        sim.print(String::from_utf8_lossy(&text));
+        let out: &mut dyn std::io::Write = match &mut file {
+            Some(writer) => writer,
+            None => &mut text,
+        };
+        let written = catch(|| write(&*self.base.graph(sim), out).and_then(|_| out.flush()));
+        if file.is_none() {
+            sim.print(String::from_utf8_lossy(&text));
+        }
         written?.map_err(|e| SimError::runtime(format!("java.io.IOException: {e}")))?;
         Ok(false)
     }

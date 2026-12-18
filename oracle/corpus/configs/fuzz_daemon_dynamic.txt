@@ -1,0 +1,28 @@
+# Found by the fuzzer. A control run by a DaemonProtocol may change the
+# network in the middle of a cycle: the nodes added here get their turn in
+# the same pass of FullNextCycle.
+random.seed 19
+network.size 5
+simulation.cycles 3
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+protocol.d peersim.cdsim.DaemonProtocol
+protocol.d.cstep 4
+protocol.d.control.dyn DynamicNetwork
+protocol.d.control.dyn.add 2
+protocol.d.control.dyn.maxsize 12
+protocol.d.control.dyn.init.r RandNI
+protocol.d.control.dyn.init.r.protocol lnk
+protocol.d.control.dyn.init.r.k 2
+protocol.d.control.o DegreeStats
+protocol.d.control.o.protocol lnk
+init.w WireKOut
+init.w.protocol lnk
+init.w.k 2
+init.v LinearDistribution
+init.v.protocol avg
+init.v.max 5
+init.v.min 1
+control.o SingleValueObserver
+control.o.protocol avg

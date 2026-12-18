@@ -44,4 +44,5 @@ pub fn register<R: SimRng>(r: &mut Registry<R>) {
         Ok(Box::new(hot::InetCoordinates::new()))
     });
     observer!("example.hot.InetInitializer", hot::InetInitializer);
+    observer!("example.hot.InetObserver", hot::InetObserver);
 }

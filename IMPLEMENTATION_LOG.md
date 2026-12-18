@@ -79,3 +79,42 @@ Known gaps and cleanup still open:
 - Four `err_brace_*` entries have no golden and empty stdout, so only their exit code is checked; make their stderr regex mandatory.
 
 In progress: a differential config fuzzer under `conformance/fuzz` (generated configs, both sides, automatic minimization).
+
+## 2026-12-17 — Wave 4 handoff after the Claude usage limit
+
+The goal remains Java-compatible behavior for seeded PeerSim 1.0.5 configurations. Compare semantic traces, stdout, exit status and expected errors. Passing a finite corpus gives evidence of compatibility, not a formal proof. Keep the exact mode as the reference for later performance work.
+
+### Recovery checkpoint
+
+- PRs #1 and #2 merged. Local feature/wave-4-hardening starts at 9d34b78, whose tree matches the cached origin/main merge 02d15d0. Local main is stale. Preserve the uncommitted pscore edits, fuzzer, configs and goldens before syncing branches. Check generated files under conformance/fuzz/found and oracle/graph_dump00000000.dat before staging.
+- The saved conformance/out/last.tsv reports 147 passes, including 28 new regression cases beyond the merged 119. This was read from disk, not rerun during handoff. The four brace errors show stderr checks. Reconcile earlier gap lists against the working tree.
+- Six fuzz seeds (a1, b2, c3, d4, e5, f6) have 86,000 recorded cases across successive revisions. No PeerSim container was running at inspection. The final f6 run recorded 20,000 cases, including 3 divergences with one signature. Skipped cases are separate from matches. The ignored out/ directory holds local evidence.
+- The interruption left an empty bench/ and a psrange manifest with an empty src/lib.rs. Neither feature is implemented there.
+
+### Resume order
+
+1. Replay with the Docker wrapper from the repository root: `conformance/fuzz/run.sh one --explain f6:3832 f6:11748 f6:19562`. The minimized WireScaleFreeBA config uses k=-1. Java raises NegativeArraySizeException while Rust panics at crates/psgraph/src/factory.rs:128. Exit, stdout and trace agree in the minimized example. Add a regression checking the exception, then fix propagation through the graph and simulator boundary.
+2. Run `conformance/fuzz/run.sh recheck a1 b2 c3 d4 e5 f6` and `conformance/run.sh`. Test affected crates and the workspace in Docker. Use a fresh seed for new coverage because completed rows are cached. Review skips, especially negative network size with nonnegative initial capacity.
+3. Audit outstanding compatibility gaps above against the Java source. Cover supported file output, stdout routing, RangeSimulator, and lifecycle behavior with Java comparisons. Document unsupported JVM-specific features. Measure runtime and peak memory on fixed seeded workloads before optimizing churn or parallelizing independent runs. Keep checking exact mode after changes.
+
+Astra coordinates and reviews integration. Assign difficult implementation work to Sol and routine independent tasks to GPT-6 Luna in T3.
+
+## 2026-12-17 — Wave 4 integration and first benchmarks
+
+- Reproduced the three f6 failures. Sol added fallible scale-free wiring for direct and reflective callers. Added a Java golden for negative k. Rechecking a1 through f6 left zero of 244 recorded divergences. Fresh g7 ran 1,000 cases with 521 matches, 466 matching failures and 13 skips (8 nondeterministic, 4 unsupported, 1 timeout). These runs preceded the final tagged-output integration.
+- Luna tightened the brace error tests. Extended mandatory stderr matching to fuzz regressions and the expression EOF case, separated harness logs from TSV, and restored the missing EOF diagnostic. The runner selftest passed.
+- Added numbered GraphPrinter and ValueDumper output. After building the fuzz image and running conformance, run `docker run --rm -v "$PWD:/work:ro" peersim-fuzz bash /work/conformance/tests/file-output.sh`. All six graph formats, vectors and stdout matched Java across two cycles.
+- Sol implemented range sweeps. Integrated tagging at the simulator output boundary using its actual clock, removing the need to wrap controls or infer time from event notifications. Build with `cargo build --release -p psrange` in Docker. Run `rangesim crates/psrange/tests/sweep.conf` for a seeded example. Compared both engines with Java RangeSimulator, including timed output and stderr.
+- Final Docker release workspace tests passed (67 passed, 2 ignored). A concurrent debug test run had retained a deleted empty psrange library target for doctests. The release run used the final binary-only target. All 149 conformance cases passed with zero stderr regex mismatches, including the new tagged-output golden.
+- `bench/run.sh --nodes 250000 --runs 3` on aarch64 Docker compared fresh processes including startup, with one unmeasured pair and alternating order. Median elapsed seconds and peak RSS in MiB: cd_basic Java 0.5057 / 116.5, Rust 0.0910 / 28.7. ed_basic Java 4.8448 / 235.7, Rust 2.5924 / 47.9. Every stdout matched. Small process RSS may include launcher overhead. These two workloads do not establish general speedups.
+- Next: measure churn and slot retention, audit running-protocol lifecycle callbacks and negative network sizes, and extend coverage for unsupported features listed in docs/QUIRKS.md. Independent sweep parallelism remains future work. Changes remain local on feature/wave-4-hardening.
+
+## 2026-12-17 — Java command checks and reproducible evidence
+
+- Completed CheckConfig after the interrupted implementation. Fixed optional output filenames and nine corpus differences. Added debug configuration behavior, InetObserver files, Linux MemoryObserver output, signed network sizes and deferred kill callbacks. Fuzz runs now isolate each side's generated files and compare hashes.
+- Docker `conformance/verify.sh --jobs 6` passed 70 Rust tests with two exhaustive tests ignored, all 154 CheckConfig comparisons, command and file checks, harness self-tests and 154 simulator cases. Four parser failures have no trace. CheckConfig normalizes the time-derived default seed.
+- Replayed 244 prior divergences across a1–f6 with none remaining. Fresh parity1 generated 2,000 cases, with 992 matching successes, 974 matching failures, 34 skips and no divergences. See bench/results/arm64-250k for case-level verdicts and skip reasons.
+- Measured five pairs per engine at 250,000 nodes. Verified input hashes, trial counts, stdout hashes and medians with bench/verify.py. Java/Rust median time ratios were 6.19× for cycle-driven and 1.67× for event-driven aggregation. README includes commands and scope.
+- Local feature branch only. Before release, review redistribution rights for vendored jars, freeze toolchain and image versions, and rerun on a clean revision. Next performance experiment is bounded range sweeps with ordered output, followed by churn and event queue profiling.
+
+- Added a read-only GitHub Actions check for pull requests into main. The ARM64 runner executes the Docker verification suite against the Java goldens.

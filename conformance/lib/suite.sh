@@ -152,11 +152,16 @@ run_entry() { # <name> <config> <step> <extra>; leaves one TSV row in $out/run/<
 		fi
 		[[ $trace != ok && $verdict == PASS ]] && verdict=TRACE
 	fi
-	if [[ -n $regex ]]; then
+	if [[ $name == err_* && -z $regex ]]; then
+		stderr=diff
+		[[ $verdict == PASS ]] && verdict=STDERR
+		reasons+=("expected stderr regex is missing")
+	elif [[ -n $regex ]]; then
 		stderr=ok
 		if ! grep -a -Eq -- "$regex" "$p.stderr"; then
 			stderr=diff
-			[[ $verdict == PASS ]] && reasons+=("stderr does not match /$regex/ (not fatal)")
+			[[ $verdict == PASS ]] && verdict=STDERR
+			reasons+=("stderr does not match /$regex/")
 		fi
 	fi
 	if [[ $verdict != PASS && $verdict != TIMEOUT ]] && grep -a -Eiq -- "$missing_re" "$p.stderr"; then
@@ -269,13 +274,12 @@ else
 		failed_only && $2 == "PASS" && $8 != "diff" { next }
 		{ printf format, $1, $2, $3, $8, $10 }' <<<"$rows"
 	awk -F'\t' -v seconds="$seconds" -v baseline="$baseline" '
-		{ n++; verdicts[$2]++; changes[$3]++; if ($8 == "diff" && $2 == "PASS") loose++ }
+		{ n++; verdicts[$2]++; changes[$3]++ }
 		END {
 			printf "\n%d entries: %d pass, %d fail", n, verdicts["PASS"], n - verdicts["PASS"]
-			split("MISSING CRASH TIMEOUT EXIT STDOUT TRACE ERROR", order, " ")
+			split("MISSING CRASH TIMEOUT EXIT STDERR STDOUT TRACE ERROR", order, " ")
 			for (i = 1; i in order; i++) if (verdicts[order[i]]) detail = detail ", " order[i] " " verdicts[order[i]]
 			if (detail != "") printf " (%s)", substr(detail, 3)
-			if (loose) printf "; %d passing with a stderr mismatch", loose
 			if (baseline != "") printf "; against the baseline: %d regressions, %d fixed, %d new", \
 				changes["REGRESSION"], changes["fixed"], changes["new"]
 			printf "; %d.%ds\n", seconds / 10, seconds % 10

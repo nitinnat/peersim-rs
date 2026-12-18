@@ -119,13 +119,24 @@ pub fn wire_scale_free_ba<G: Graph + ?Sized, R: RandomSource + ?Sized>(
     k: i32,
     r: &mut R,
 ) {
+    if let Err(size) = try_wire_scale_free_ba(g, k, r) {
+        panic!("NegativeArraySizeException: {size}");
+    }
+}
+
+/// Returns the negative Java array length if allocating the edge endpoint array would fail.
+pub fn try_wire_scale_free_ba<G: Graph + ?Sized, R: RandomSource + ?Sized>(
+    g: &mut G,
+    k: i32,
+    r: &mut R,
+) -> Result<(), i32> {
     let nodes = g.size();
     if nodes <= k {
-        return;
+        return Ok(());
     }
     let size = 2i32.wrapping_mul(k).wrapping_mul(nodes.wrapping_sub(k));
     if size < 0 {
-        panic!("NegativeArraySizeException: {size}");
+        return Err(size);
     }
     let mut ends = vec![0i32; size as usize];
     for i in 0..k {
@@ -148,4 +159,5 @@ pub fn wire_scale_free_ba<G: Graph + ?Sized, R: RandomSource + ?Sized>(
         }
         len += 2 * k;
     }
+    Ok(())
 }

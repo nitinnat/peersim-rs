@@ -1,0 +1,26 @@
+# Found by the fuzzer. An UnreliableTransport whose transport is itself
+# calls its own send again and again, drawing once per level, until a
+# message is dropped: nothing is ever delivered.
+random.seed 25
+network.size 5
+simulation.endtime 20
+protocol.lnk IdleProtocol
+protocol.tr peersim.transport.UnreliableTransport
+protocol.tr.transport tr
+protocol.tr.drop 0.2
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable lnk
+protocol.avg.transport tr
+protocol.avg.step 5
+init.w WireKOut
+init.w.protocol lnk
+init.w.k 2
+init.v LinearDistribution
+init.v.protocol avg
+init.v.max 5
+init.v.min 1
+init.s CDScheduler
+init.s.protocol avg
+control.o SingleValueObserver
+control.o.protocol avg
+control.o.step 5

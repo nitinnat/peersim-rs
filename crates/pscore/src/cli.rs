@@ -143,27 +143,25 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
     C::register(&mut registry);
     let stdout = Box::new(BufWriter::new(io::stdout()));
     let mut sim = Sim::new(config, registry, rng, stdout, trace_step);
-    let mut code = match catch_unwind(AssertUnwindSafe(|| engine::run(&mut sim))) {
-        Ok(Ok(engine)) => {
-            if engine.is_some() {
-                sim.checkpoint();
-            }
-            0
-        }
+    let run = |sim: &mut Sim<R>| match engine::run(sim)? {
+        Some(_) => sim.final_checkpoint(),
+        None => Ok(()),
+    };
+    let mut code = match catch_unwind(AssertUnwindSafe(|| run(&mut sim))) {
+        Ok(Ok(())) => 0,
         Ok(Err(e)) => {
             eprintln!("{e}");
             e.exit_code()
         }
         // the panic message is already on stderr; Java ends with an uncaught exception here
-        Err(panic) => {
-            // javarand's argument checks, which are `IllegalArgumentException`s in Java
-            if let Some(&message @ ("bound must be positive" | "n must be positive")) =
-                panic.downcast_ref::<&str>()
-            {
-                eprintln!("Exception in thread \"main\" java.lang.IllegalArgumentException: {message}");
+        Err(panic) => match crate::SimError::of_panic(panic) {
+            // thrown where no `SimResult` could be returned
+            Ok(e) => {
+                eprintln!("{e}");
+                e.exit_code()
             }
-            1
-        }
+            Err(_) => 1,
+        },
     };
     if let Err(e) = sim.finish() {
         eprintln!("peersim: {e}");

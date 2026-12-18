@@ -1,0 +1,19 @@
+# Found by the fuzzer. network.node may name ModifiableNode.
+random.seed 5
+network.size 6
+network.node ModifiableNode
+simulation.cycles 3
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+init.w WireKOut
+init.w.protocol lnk
+init.w.k 2
+init.v LinearDistribution
+init.v.protocol avg
+init.v.max 6
+init.v.min 1
+control.o SingleValueObserver
+control.o.protocol avg
+control.dyn DynamicNetwork
+control.dyn.add 1

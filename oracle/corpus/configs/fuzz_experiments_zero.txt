@@ -1,0 +1,7 @@
+# Found by the fuzzer. No experiment runs, so CommonState is first used, and
+# the generator seeded, by the final checkpoint.
+random.seed 77
+network.size 5
+simulation.cycles 3
+simulation.experiments 0
+protocol.lnk IdleProtocol

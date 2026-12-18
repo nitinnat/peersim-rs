@@ -1,0 +1,15 @@
+# Found by the fuzzer. CDScheduler first named inside a DaemonProtocol: its
+# static initializer runs while Network.prototype is null and fails, and
+# the Error comes out of Configuration.getInstance as the message of a
+# RuntimeException.
+random.seed 21
+network.size 4
+simulation.endtime 20
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.step 5
+protocol.d peersim.cdsim.DaemonProtocol
+protocol.d.step 5
+protocol.d.control.dyn DynamicNetwork
+protocol.d.control.dyn.add 1
+protocol.d.control.dyn.init.s CDScheduler
+protocol.d.control.dyn.init.s.protocol avg

@@ -1,0 +1,19 @@
+# Found while fixing fuzzer findings. The controls and cstep of
+# DaemonProtocol are static: both protocols run those of the one
+# constructed last.
+random.seed 12
+network.size 4
+simulation.cycles 2
+protocol.v peersim.vector.SingleValueHolder
+protocol.d1 peersim.cdsim.DaemonProtocol
+protocol.d1.cstep 1
+protocol.d1.control.s peersim.cdsim.Shuffle
+protocol.d2 peersim.cdsim.DaemonProtocol
+protocol.d2.cstep 2
+protocol.d2.control.o DegreeStats
+protocol.d2.control.o.protocol lnk
+protocol.d2.control.o.method list
+protocol.lnk IdleProtocol
+init.w WireKOut
+init.w.protocol lnk
+init.w.k 2

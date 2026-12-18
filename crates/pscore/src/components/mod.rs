@@ -19,6 +19,32 @@ use crate::registry::Registry;
 use crate::sim::{Sim, SimRng};
 use pskernel::StatField;
 
+struct OutputFiles {
+    base: String,
+    counter: u64,
+}
+
+impl OutputFiles {
+    fn new(config: &psconfig::Config, prefix: &str) -> Option<Self> {
+        let base = config.get_optional_string(&format!("{prefix}.outf"))?;
+        Some(Self { base, counter: 0 })
+    }
+
+    fn next(&mut self, extension: &str) -> String {
+        let path = format!("{}{:08}.{extension}", self.base, self.counter);
+        self.counter += 1;
+        path
+    }
+
+    fn create(path: &str) -> Result<std::io::BufWriter<std::fs::File>, String> {
+        std::fs::File::create(path).map(std::io::BufWriter::new).map_err(|err| {
+            let message = err.to_string();
+            let reason = message.split(" (os error ").next().unwrap_or(&message);
+            format!("java.io.FileNotFoundException: {path} ({reason})")
+        })
+    }
+}
+
 /// Adds every component of this crate under its Java class name.
 pub fn register<R: SimRng>(r: &mut Registry<R>) {
     r.control("trace.StateDump", |_, _| Ok(Box::new(StateDump)));
@@ -54,6 +80,7 @@ pub fn register<R: SimRng>(r: &mut Registry<R>) {
     r.node_initializer("peersim.edsim.CDScheduler", |p, s| {
         Ok(Box::new(edsim::CDScheduler::new(p, s)?))
     });
+    r.static_init("peersim.edsim.CDScheduler", edsim::CDScheduler::init_schedules);
     r.next_cycle("peersim.edsim.NextCycleEvent", |_, _| {
         Ok(Box::new(edsim::FixedNextCycle))
     });
@@ -110,6 +137,9 @@ pub fn register<R: SimRng>(r: &mut Registry<R>) {
 
     r.control("peersim.reports.DegreeStats", |p, s| {
         Ok(Box::new(reports::DegreeStats::new(p, s)?))
+    });
+    r.control("peersim.reports.MemoryObserver", |p, _| {
+        Ok(Box::new(reports::MemoryObserver(p.to_owned())))
     });
 
     r.protocol("example.aggregation.AverageFunction", |_, _| {

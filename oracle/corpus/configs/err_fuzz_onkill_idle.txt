@@ -1,0 +1,11 @@
+# Found by the fuzzer. MethodInvoker calling onKill leaves live nodes whose
+# IdleProtocol has a null array: the next addNeighbor throws.
+random.seed 6
+network.size 4
+simulation.cycles 2
+protocol.lnk IdleProtocol
+init.a MethodInvoker
+init.a.method onKill
+init.b WireKOut
+init.b.protocol lnk
+init.b.k 2

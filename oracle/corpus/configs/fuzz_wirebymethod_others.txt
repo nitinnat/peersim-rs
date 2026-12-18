@@ -1,0 +1,17 @@
+# Found while fixing fuzzer findings. Two methods outside GraphFactory have
+# a signature WireByMethod accepts. Thread.holdsLock(Object), inherited by
+# ProcessManager, is called with the graph and does nothing.
+random.seed 22
+network.size 6
+simulation.cycles 2
+protocol.lnk IdleProtocol
+init.a WireByMethod
+init.a.protocol lnk
+init.a.class peersim.rangesim.ProcessManager
+init.a.method holdsLock
+init.b WireKOut
+init.b.protocol lnk
+init.b.k 2
+control.o DegreeStats
+control.o.protocol lnk
+control.o.method list

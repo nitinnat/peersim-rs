@@ -1,0 +1,11 @@
+random.seed 12
+network.size 4
+simulation.cycles 3
+simulation.stdout peersim.rangesim.TaggedOutputStream
+simulation.stdout.ranges EXP 1
+simulation.timed-observers stats
+protocol.v SingleValueHolder
+control.stats SingleValueObserver
+control.stats.protocol v
+control.dump ValueDumper
+control.dump.protocol v

@@ -1,0 +1,18 @@
+# Found by the fuzzer. An undirected Clustering finds the shared graph null
+# (an initializer filled the cache before any undir observer existed), but
+# with n 0 its loop condition never reads the graph, so it prints empty
+# statistics instead of failing.
+random.seed 26
+network.size 6
+simulation.cycles 2
+protocol.lnk IdleProtocol
+init.w WireKOut
+init.w.protocol lnk
+init.w.k 2
+init.x DegreeStats
+init.x.protocol lnk
+control.c peersim.reports.Clustering
+control.c.protocol lnk
+control.c.undir
+control.c.n 0
+control.c.at 0

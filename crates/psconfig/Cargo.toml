@@ -4,5 +4,6 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+javafmt = { path = "../javafmt" }
 javamath = { path = "../javamath" }
 num-bigint = "0.4"

@@ -1,0 +1,88 @@
+use std::process::{Command, Output};
+
+fn sweep(overrides: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_rangesim"))
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sweep.conf"))
+        .args(overrides)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn sweeps_in_java_order_with_java_seeds_and_timed_output() {
+    let result = sweep(&[]);
+    assert!(result.status.success());
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    let seeds: Vec<_> = stderr
+        .lines()
+        .filter_map(|line| line.strip_prefix("Random seed: "))
+        .collect();
+    assert_eq!(
+        seeds,
+        [
+            "-5106534569952410475",
+            "-167885730524958550",
+            "4672433029010564658",
+            "-7216359497931550918",
+            "-3581075550420886390",
+            "-2298228485105199876",
+            "-5237980416576129062",
+            "1326634973105178603",
+        ]
+    );
+    let mut lines = stdout.lines();
+    for exp in [1, 2] {
+        for unused in ["0.5", "1.0"] {
+            for (size, stats) in [
+                (2, "1.0 2.0 2 1.5 0.5 1 1"),
+                (4, "1.0 4.0 4 2.5 1.6666666666666665 1 1"),
+            ] {
+                for _ in 0..3 {
+                    assert_eq!(lines.next(), Some(""));
+                }
+                for time in 0..3 {
+                    assert_eq!(lines.next(), Some(format!("control.o: EXP {exp} UNUSED {unused} N {size} TIME {time}  {stats}").as_str()));
+                }
+            }
+        }
+    }
+    assert_eq!(lines.next(), None);
+}
+
+#[test]
+fn continues_after_a_failed_child_and_honors_command_line_overrides() {
+    let result = sweep(&[
+        "simulation.experiments=1",
+        "include.range=a",
+        "range.a=simulation.endtime;-1,2",
+        "N=2",
+    ]);
+    assert!(result.status.success());
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert!(stderr.contains("No negative values are allowed"));
+    assert_eq!(stderr.matches("Experiment: ").count(), 2);
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(stdout.contains("control.o: EXP 1 simulation.endtime 2 TIME 1"));
+}
+
+#[test]
+fn timed_cycle_observer_uses_cycle_clock() {
+    let result = sweep(&[
+        "simulation.cycles=3",
+        "simulation.experiments=1",
+        "include.range=",
+        "N=2",
+        "simulation.nodefaultcycle",
+    ]);
+    assert!(result.status.success());
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    let times: Vec<_> = stdout
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("control.o: EXP 1 TIME ")
+                .and_then(|line| line.split_whitespace().next())
+        })
+        .collect();
+    assert_eq!(times, ["0", "1", "2"]);
+}

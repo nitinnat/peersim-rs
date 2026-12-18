@@ -1,6 +1,6 @@
 //! `example.newscast.SimpleNewscast`.
 
-use crate::error::{SimError, SimResult};
+use crate::error::{throw, SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::protocol::{CdProtocol, Linkable, Pid, Protocol};
 use crate::sim::{Sim, SimRng, State};
@@ -12,8 +12,14 @@ pub struct SimpleNewscast {
     /// `size` entries per node; the used entries come first.
     cache: Vec<Option<NodeId>>,
     tstamps: Vec<i32>,
+    /// By slot: `onKill` has set the node's arrays to null.
+    killed: Vec<bool>,
     /// The merged cache being built, `SimpleNewscast.tn` and `ts`. Entry 0 is never written.
     merged: Vec<(Option<NodeId>, i32)>,
+}
+
+fn null_cache() -> SimError {
+    SimError::null_pointer("Cannot read the array length because \"this.cache\" is null")
 }
 
 impl SimpleNewscast {
@@ -30,6 +36,7 @@ impl SimpleNewscast {
             size,
             cache: vec![None; size],
             tstamps: vec![0; size],
+            killed: vec![false],
             merged: vec![(None, 0); size],
         })
     }
@@ -38,7 +45,11 @@ impl SimpleNewscast {
         node.slot() * self.size..(node.slot() + 1) * self.size
     }
 
+    /// The node's `cache` array; reading it throws once it is null.
     fn cache(&self, node: NodeId) -> &[Option<NodeId>] {
+        if self.killed[node.slot()] {
+            throw(null_cache());
+        }
         &self.cache[self.range(node)]
     }
 
@@ -64,12 +75,12 @@ impl SimpleNewscast {
     /// and without the two nodes themselves.
     fn merge<R: SimRng>(&mut self, this: NodeId, peer: NodeId, sim: &mut Sim<R>) {
         let (r1, r2) = (self.range(this), self.range(peer));
+        let mut last_tie_winner = sim.rng.next_boolean();
         let (d1, d2, size) = (self.used(this), self.used(peer), self.size);
         let (cache1, ts1) = (&self.cache[r1.clone()], &self.tstamps[r1]);
         let (cache2, ts2) = (&self.cache[r2.clone()], &self.tstamps[r2]);
         let merged = &mut self.merged;
         let (mut i1, mut i2, mut i) = (0, 0, 1);
-        let mut last_tie_winner = sim.rng.next_boolean();
         let mut take = |i: &mut usize, entry: Option<NodeId>, tstamp: i32, other: NodeId| {
             if entry != Some(other) && !merged[..*i].iter().any(|m| m.0 == entry) {
                 merged[*i] = (entry, tstamp);
@@ -125,11 +136,13 @@ impl<R: SimRng> Protocol<R> for SimpleNewscast {
         let range = self.range(from);
         self.cache.extend_from_within(range.clone());
         self.tstamps.extend_from_within(range);
+        self.killed.push(false);
     }
 
     fn on_kill(&mut self, node: NodeId) {
         let range = self.range(node);
         self.cache[range].fill(None);
+        self.killed[node.slot()] = true;
     }
 
     fn linkable(&self) -> Option<&dyn Linkable> {
@@ -161,6 +174,9 @@ impl Linkable for SimpleNewscast {
         _: &Network,
         state: &State,
     ) -> SimResult<bool> {
+        if self.killed[node.slot()] {
+            return Err(null_cache());
+        }
         let range = self.range(node);
         let (cache, tstamps) = (&mut self.cache[range.clone()], &mut self.tstamps[range]);
         let mut i = 0;

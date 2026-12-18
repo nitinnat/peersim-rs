@@ -598,6 +598,7 @@ impl Parser {
 /// them, and the program, absent when JEP reported an error.
 pub(crate) struct Expression {
     pub symbols: Vec<String>,
+    pub unexpected_eof: bool,
     code: Option<Vec<Instr>>,
 }
 
@@ -626,6 +627,7 @@ pub(crate) fn parse(input: &str) -> Expression {
     let ok = parser.start().is_ok() && !parser.unparsable_number;
     Expression {
         symbols: hashtable_order(parser.symbols),
+        unexpected_eof: !ok && parser.lookahead.front().is_some_and(|t| t.kind == Kind::Eof),
         code: ok.then_some(parser.code),
     }
 }

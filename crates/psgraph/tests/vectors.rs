@@ -479,6 +479,15 @@ impl Graph for Rec {
 }
 
 #[test]
+fn wiring_ba_negative_array_size() {
+    let mut g = BitMatrixGraph::new(4, true);
+    let mut rng = JavaRandom::new(123);
+    assert_eq!(try_wire_scale_free_ba(&mut g, -1, &mut rng), Err(-10));
+    assert_eq!(g.degree(0), 0);
+    assert_eq!(rng.next_long(), JavaRandom::new(123).next_long());
+}
+
+#[test]
 fn wiring() {
     let count = replay("factory.txt", |input| {
         let mut t = input.split_whitespace();

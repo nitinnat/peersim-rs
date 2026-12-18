@@ -1,0 +1,11 @@
+# Found by the fuzzer. An object of the wrong class is constructed before
+# the cast fails, so what its constructor throws comes first: here the
+# missing parameter of WireKOut, not a ClassCastException.
+random.seed 4
+network.size 4
+simulation.cycles 2
+protocol.lnk IdleProtocol
+control.dyn DynamicNetwork
+control.dyn.add 1
+control.dyn.init.a WireKOut
+control.dyn.init.a.protocol lnk

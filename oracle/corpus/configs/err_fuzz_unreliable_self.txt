@@ -1,0 +1,21 @@
+# Found by the fuzzer. UnreliableTransport over a protocol that is no
+# Transport, here the protocol that is sending.
+random.seed 18
+network.size 4
+simulation.endtime 20
+protocol.lnk IdleProtocol
+protocol.tr UnreliableTransport
+protocol.tr.transport avg
+protocol.tr.drop 0
+protocol.avg example.edaggregation.AverageED
+protocol.avg.linkable lnk
+protocol.avg.transport tr
+protocol.avg.step 5
+init.w WireKOut
+init.w.protocol lnk
+init.w.k 2
+init.s CDScheduler
+init.s.protocol avg
+control.o SingleValueObserver
+control.o.protocol avg
+control.o.step 5

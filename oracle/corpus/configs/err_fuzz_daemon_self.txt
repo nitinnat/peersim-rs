@@ -1,0 +1,11 @@
+# Found by the fuzzer. A control run by a DaemonProtocol that names the
+# daemon itself as its protocol: there is no getValue to find.
+random.seed 20
+network.size 4
+simulation.cycles 2
+protocol.v peersim.vector.SingleValueHolder
+protocol.d peersim.cdsim.DaemonProtocol
+protocol.d.control.x ValueDumper
+protocol.d.control.x.protocol d
+control.o SingleValueObserver
+control.o.protocol v

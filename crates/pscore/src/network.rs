@@ -34,6 +34,8 @@ pub struct Network {
     id_base: i64,
     /// `GeneralNode.counterID`, which outlives experiments.
     next_id: i64,
+    /// Java sets len before cloning. A negative len can persist with an explicit capacity.
+    declared: Option<i32>,
 }
 
 impl Default for Network {
@@ -45,6 +47,7 @@ impl Default for Network {
             fail: Vec::new(),
             id_base: -1,
             next_id: -1,
+            declared: None,
         }
     }
 }
@@ -75,7 +78,15 @@ impl Network {
 
     #[inline]
     pub fn size(&self) -> usize {
-        self.order.len()
+        self.declared.map_or(self.order.len(), |n| n.max(0) as usize)
+    }
+
+    pub fn java_size(&self) -> i32 {
+        self.declared.unwrap_or(self.order.len() as i32)
+    }
+
+    pub(crate) fn declare_size(&mut self, size: Option<i32>) {
+        self.declared = size;
     }
 
     pub fn capacity(&self) -> usize {
@@ -86,6 +97,18 @@ impl Network {
     #[inline]
     pub fn get(&self, index: usize) -> NodeId {
         self.order[index]
+    }
+
+    /// `Network.get(index)` where the result is used at once: the array has the network's
+    /// capacity and is null past its size.
+    pub fn at(&self, index: i64) -> SimResult<NodeId> {
+        if index < 0 || index >= self.capacity as i64 {
+            return Err(SimError::index_out_of_bounds(index, self.capacity));
+        }
+        self.order
+            .get(index as usize)
+            .copied()
+            .ok_or_else(|| SimError::null_pointer("Network.get gave null"))
     }
 
     /// The nodes in network order.
@@ -134,12 +157,16 @@ impl Network {
         Ok(())
     }
 
-    pub fn add(&mut self, node: NodeId) {
+    pub fn add(&mut self, node: NodeId) -> SimResult<()> {
+        if let Some(index) = self.declared.filter(|&n| n < 0) {
+            return Err(SimError::index_out_of_bounds(index.into(), self.capacity));
+        }
         if self.order.len() == self.capacity {
             self.capacity = 3 * self.capacity / 2 + 1;
         }
         self.index[node.slot()] = self.order.len() as i32;
         self.order.push(node);
+        Ok(())
     }
 
     pub(crate) fn pop(&mut self) -> Option<NodeId> {

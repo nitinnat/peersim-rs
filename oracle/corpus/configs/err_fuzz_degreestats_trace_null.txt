@@ -1,0 +1,15 @@
+# Found by the fuzzer. DegreeStats with trace and n above the network size
+# (but within its capacity) records null nodes and fails when it reaches one.
+random.seed 15
+network.size 3
+network.initialCapacity 8
+simulation.cycles 2
+protocol.lnk IdleProtocol
+init.w WireKOut
+init.w.protocol lnk
+init.w.k 1
+control.d DegreeStats
+control.d.protocol lnk
+control.d.trace
+control.d.n 5
+control.d.method list

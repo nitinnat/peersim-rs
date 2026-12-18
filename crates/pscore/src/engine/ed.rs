@@ -1,5 +1,6 @@
 //! `peersim.edsim.EDSimulator` with its `ControlEvent`.
 
+use super::cd::reset_network;
 use super::run_initializers;
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
@@ -8,7 +9,6 @@ use crate::sim::{Payload, Sim, SimRng, PHASE_UNKNOWN, POST_SIMULATION};
 use pskernel::{Heap, HeapError, Scheduler};
 
 const PAR_PQ: &str = "simulation.eventqueue";
-const PAR_PBITS_LEGACY: &str = "simulation.timebits";
 
 /// `new Heap(prefix)`.
 fn new_heap<R: SimRng, T>(sim: &Sim<R>) -> SimResult<Heap<T>> {
@@ -22,23 +22,8 @@ fn new_heap<R: SimRng, T>(sim: &Sim<R>) -> SimResult<Heap<T>> {
     } else {
         ""
     };
-    let size = config.get_int_or(&format!("{prefix}.size"), 65536)?;
+    let (pbits, size) = sim.heap_params(prefix)?;
     let pbits_name = format!("{prefix}.pbits");
-    let pbits = if !config.contains(PAR_PBITS_LEGACY) {
-        config.get_int_or(&pbits_name, 8)?
-    } else {
-        let pbits = config.get_int(PAR_PBITS_LEGACY)?;
-        if config.contains(&pbits_name) {
-            return Err(SimError::illegal_parameter(
-                PAR_PBITS_LEGACY,
-                format!(
-                    "Your configuration file contains both {pbits_name} and {PAR_PBITS_LEGACY}; \
-                     please remove {PAR_PBITS_LEGACY}"
-                ),
-            ));
-        }
-        pbits
-    };
     if size < 0 {
         return Err(SimError::java(
             "java.lang.NegativeArraySizeException",
@@ -60,6 +45,7 @@ struct Log {
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let heap = new_heap(sim)?;
     let endtime = sim.config.get_long("simulation.endtime")?;
+    sim.init_common_state()?;
     if sim.state.clock.end_time() < 0 {
         sim.state
             .clock
@@ -85,7 +71,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     eprintln!("EDSimulator: resetting");
     sim.state.phase = PHASE_UNKNOWN;
     sim.state.clock.set_time(0);
-    sim.reset_network()?;
+    reset_network(sim)?;
     eprintln!("EDSimulator: running initializers");
     run_initializers(sim)?;
 
@@ -170,13 +156,12 @@ fn execute_next<R: SimRng>(
     sim.state.node = node;
     match event.payload {
         Payload::NextCycle(mut event) => {
-            sim.with_protocol(pid, |column, sim| {
-                let class = column.java_class();
-                match column.cd() {
-                    Some(cd) => cd.next_cycle(node, pid, sim),
-                    None => Err(SimError::class_cast(class, "peersim.cdsim.CDProtocol")),
-                }
-            })?;
+            if !sim.next_cycle(pid, node)? {
+                return Err(SimError::class_cast(
+                    sim.protocols.get(pid)?.java_class(),
+                    "peersim.cdsim.CDProtocol",
+                ));
+            }
             let schedule = sim
                 .cd_schedules
                 .as_ref()
