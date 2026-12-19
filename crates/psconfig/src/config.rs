@@ -105,6 +105,22 @@ fn cast_failure(class: &str) -> ConfigError {
     }
 }
 
+fn number_from_value(value: Value) -> Result<Number, ConfigError> {
+    match value {
+        Value::Num(number) => Ok(number),
+        Value::Bool(_) => Err(cast_failure("Boolean")),
+        Value::Str => Err(cast_failure("String")),
+    }
+}
+
+/// Evaluates a standalone JEP expression without property lookups or diagnostics.
+pub fn constant_number(expression: &str) -> Result<Option<Number>, ConfigError> {
+    match jep::evaluate(&jep::parse(expression), &HashMap::new()) {
+        Ok(value) => number_from_value(value).map(Some),
+        Err(_) => Ok(None),
+    }
+}
+
 /// `String.split("\\W+")`.
 pub(crate) fn split_non_word(s: &str) -> Vec<&str> {
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -422,9 +438,7 @@ impl Config {
             variables.insert(symbol.clone(), self.get_val(initial, symbol, depth + 1)?);
         }
         match jep::evaluate(&expression, &variables) {
-            Ok(Value::Num(n)) => Ok(Some(n)),
-            Ok(Value::Bool(_)) => Err(cast_failure("Boolean")),
-            Ok(Value::Str) => Err(cast_failure("String")),
+            Ok(value) => number_from_value(value).map(Some),
             Err(error) => {
                 eprintln!("{error}\n");
                 Ok(None)

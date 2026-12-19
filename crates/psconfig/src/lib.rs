@@ -10,7 +10,7 @@ mod jep;
 mod props;
 
 pub use class::{short_class_name, ClassRegistry};
-pub use config::{expression_symbols, Config, ConfigError, DEFAULT_MAXDEPTH};
+pub use config::{constant_number, expression_symbols, Config, ConfigError, DEFAULT_MAXDEPTH};
 pub use fast::FastConfig;
 pub use jep::Number;
 pub use num_bigint::BigInt;

@@ -330,6 +330,36 @@ fn number_format(input: &str) -> SimError {
     )
 }
 
+fn parse_router(token: &str) -> SimResult<i32> {
+    // JDK 21 Integer.parseInt uses Character.digit(char, 10), which accepts only BMP digits.
+    const DECIMAL_ZEROES: [u32; 36] = [
+        0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66,
+        0x0CE6, 0x0D66, 0x0DE6, 0x0E50, 0x0ED0, 0x0F20, 0x1040, 0x1090, 0x17E0, 0x1810,
+        0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0,
+        0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10,
+    ];
+    let normalized = if token.is_ascii() {
+        Cow::Borrowed(token)
+    } else {
+        let digits = token
+            .chars()
+            .map(|c| {
+                if c.is_ascii() {
+                    return Some(c);
+                }
+                let code = c as u32;
+                let zero = DECIMAL_ZEROES
+                    .iter()
+                    .find(|&&zero| (zero..zero + 10).contains(&code))?;
+                char::from_digit(code - zero, 10)
+            })
+            .collect::<Option<String>>()
+            .ok_or_else(|| number_format(token))?;
+        Cow::Owned(digits)
+    };
+    normalized.parse().map_err(|_| number_format(token))
+}
+
 /// Loads the [`E2ENetwork`] from a text file: lines starting with `node`, one per router,
 /// then one `a, b, latency` line per pair, with routers counted from 1.
 pub struct KingParser {
@@ -399,9 +429,8 @@ impl<R: SimRng> Control<R> for KingParser {
                     "Specified line does not contain a <node1, node2, latency> triple",
                 ));
             };
-            let router = |token: &str| token.parse::<i32>().map_err(|_| number_format(token));
-            let n1 = router(n1)?.wrapping_sub(1);
-            let n2 = router(n2)?.wrapping_sub(1);
+            let n1 = parse_router(n1)?.wrapping_sub(1);
+            let n2 = parse_router(n2)?.wrapping_sub(1);
             let latency = javafmt::parse_double(latency).map_err(|_| number_format(latency))?;
             network.set_latency(n1, n2, (latency * self.ratio) as i32)?;
             lc += 1;
@@ -413,7 +442,7 @@ impl<R: SimRng> Control<R> for KingParser {
 /// The primitive data of a Java `ObjectOutputStream`: a header, then the bytes in blocks.
 struct ObjectInput<'a> {
     rest: &'a [u8],
-    block: &'a [u8],
+    block_remaining: usize,
 }
 
 /// `IOException.getMessage()`; `EOFException` has none.
@@ -429,7 +458,7 @@ impl<'a> ObjectInput<'a> {
     fn new(bytes: &'a [u8]) -> Result<Self, StreamError> {
         let mut input = ObjectInput {
             rest: bytes,
-            block: &[],
+            block_remaining: 0,
         };
         let header = input.take(4)?;
         if header != [0xAC, 0xED, 0x00, 0x05] {
@@ -440,11 +469,12 @@ impl<'a> ObjectInput<'a> {
     }
 
     fn read_byte(&mut self) -> Result<u8, StreamError> {
-        while self.block.is_empty() {
-            let length = match self.take(1)?[0] {
-                0x77 => usize::from(self.take(1)?[0]),
+        let header_eof = |_| Some("unexpected EOF while reading block data header".into());
+        while self.block_remaining == 0 {
+            self.block_remaining = match self.take(1)?[0] {
+                0x77 => usize::from(self.take(1).map_err(header_eof)?[0]),
                 0x7A => {
-                    let length = self.take(4)?;
+                    let length = self.take(4).map_err(header_eof)?;
                     let length = i32::from_be_bytes([length[0], length[1], length[2], length[3]]);
                     usize::try_from(length).map_err(|_| {
                         Some(format!("illegal block data header length: {length}"))
@@ -454,10 +484,11 @@ impl<'a> ObjectInput<'a> {
                 0x70..=0x7E => return Err(None),
                 code => return Err(Some(format!("invalid type code: {code:02X}"))),
             };
-            self.block = self.take(length)?;
         }
-        let byte = self.block[0];
-        self.block = &self.block[1..];
+        let byte = self
+            .take(1)
+            .map_err(|_| Some("unexpected EOF in middle of data block".into()))?[0];
+        self.block_remaining -= 1;
         Ok(byte)
     }
 

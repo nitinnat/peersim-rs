@@ -1,0 +1,62 @@
+PeerSim 1.0.5 stock compatibility follow-up, Linux ARM64 and JDK 21
+
+Baseline reconstruction and replay from the repository root
+
+  conformance/fuzz/run.sh run --seed stock100k --count 100000 --jobs 12 --minimize 1
+  conformance/fuzz/run.sh recheck stock100k --jobs 4
+
+Run the first command on 1a7fae4, then the second with this revision and the same
+conformance/fuzz/out/stock100k directory. All four recorded divergences agreed
+after fixes. Of the 1,094 originally nondeterministic cases, 1,093 agreed with
+random.seed=42 (344 successes and 749 matching failures).
+
+The remaining seed replay, stock100k:59442, completed six cycles against the
+unmodified Java jar. A subsequent complete ten-cycle replay with
+control.A0.maxsize=256 also matched the unmodified jar. The Rust run of the
+original ten-cycle configuration matched a separate Java run with an equivalent
+membership shortcut in OracleIdleProtocol.contains. The shortcut returns true
+early when n != null, 0 <= n.getIndex() < Network.size() and
+Network.node[n.getIndex()] == n. This is the same successful identity comparison
+the original scan would reach. All other cases still use the original scan.
+Compile the edited class, put the output directory first on CLASSPATH and set
+protocol.9=peersim.core.OracleIdleProtocol for Java to avoid a duplicate short
+class name. Use the same generated configuration and random.seed=42 on both
+sides. This accelerated comparison is separate from the stock-jar replay.
+The unmodified full-size replay completed nine cycles before the last observed
+status, with no final verdict recorded.
+
+  Full-run stdout SHA-256: cbd8a817b2ebdc06c15609caaa1a98a58b1cb898266955223ee115e69570fca6
+  Full-run trace SHA-256:  78ae00624803d65a75fd300195e10e7db75409caf7f7a9590ad26e7e30a08ee9
+  Full-run result: equal stdout, digest trace (11 checkpoints), generated files
+  and exit status.
+
+All 22 original exclusions caused by tracing's random and event queue
+overrides matched with the normal simulator commands (one success and 21
+matching failures). Replay them from the saved baseline results with this command.
+
+  awk -F '\t' '$2=="skip_unsupported" && $5 ~ /lost to the harness|simulation.eventqueue/ {print "stock100k:" $1}' conformance/fuzz/out/stock100k/results.tsv |
+    xargs conformance/fuzz/run.sh one --untraced --timeout 20
+
+The 455 other baseline exclusions were replayed with tracing off, an 8-second
+per-process limit and the fuzzer's output and memory limits. Those replays
+produced 81 exact agreements and 86 agreements after removing only JVM memory
+numbers or the final elapsed-time number. Seven runs depended on JVM object
+identity hashes. Another 151 hit JVM resource limits or recursive node
+construction. Java exceeded the time or output limit in the other 130 cases.
+Of those, 39 set simulation.logtime to zero, which stalls the event progress
+loop in both implementations when it attempts to advance the log clock.
+The other 91 were replayed with a 25-second per-process limit. Java reached
+a JVM resource error in 32 and exceeded the time or output limit in 59.
+Time and memory limits are recorded separately from successful comparisons.
+
+Fresh generated cases
+
+  conformance/fuzz/run.sh run --seed closeout1 --count 4000 --jobs 8 --minimize 1
+
+  1978 matching successes, 1967 matching failures, 0 confirmed divergences.
+  55 exclusions: 37 nondeterministic, 9 runtime-specific, 6 timeouts and 3 JVM
+  resource failures. All 37 nondeterministic cases matched with random.seed=42
+  (13 successes and 24 matching failures).
+
+  awk -F '\t' '$2=="skip_nondet" {print "closeout1:" $1}' conformance/fuzz/out/closeout1/results.tsv |
+    xargs conformance/fuzz/run.sh one --random-seed 42 --timeout 60

@@ -133,3 +133,11 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - PR #5 passed ARM64 CI and merged at 46f574e. The stock100k baseline finished with 49,904 matching successes, 48,543 matching failures, four divergences and 1,549 exclusions.
 - Fixed signed graph sizes and Java array allocation errors in graph observers for stock100k:26148. Preserved the negative size in formats that print it. Corrected cycle-driven control name validation order for stock100k:55752. The heap fix in PR #5 covers both other failures.
 - Replayed all four recorded failures with zero divergences remaining. Added ten corpus cases covering the graph and control validation fixes.
+
+## 2026-12-18 — Stock compatibility follow-up
+
+- Replayed all 22 configurations whose random generator or event queue settings were replaced by the trace harness. The direct simulator comparisons all agreed. Added `one --untraced` and `--timeout` for repeatability. A skipped recheck stays unresolved.
+- Fixed JDK 21 decimal router IDs and lazy Java object-stream block reads. Added Java comparisons for Unicode inputs, split blocks, and truncated streams.
+- Matched RangeSimulator's range evaluation, empty-axis errors, and merged child output. Added file redirection for the JDK PrintStream, including Java's behavior on write failures, and matched the startup error header for invalid stdout classes.
+- Ran a fresh 4,000-case differential campaign with zero confirmed differences and replayed all 37 nondeterministic cases with a fixed seed. The ten-cycle `stock100k:59442` comparison matched the stock jar with population bounded and matched at full size with an equivalent Java membership shortcut. See `conformance/results/stock100k-closeout.txt` for results and limits.
+- Docker verification passed all 165 simulator runs and 165 CheckConfig comparisons, stock component and command comparisons, churn, workspace tests and runner self-tests.

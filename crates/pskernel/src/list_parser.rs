@@ -7,6 +7,9 @@ use std::fmt;
 
 /// What the original needs from the `Number` an expression evaluates to.
 pub trait JepNumber {
+    fn is_null(&self) -> bool {
+        false
+    }
     /// Whether the Java value is a `BigInteger`.
     fn is_integer(&self) -> bool;
     /// Java `longValue()`.
@@ -54,8 +57,10 @@ pub enum ListItem {
 pub enum ListError<E> {
     /// Java: `IllegalArgumentException`, see `Display`.
     Format(String),
-    /// The evaluator failed. In Java the value is null and a `NullPointerException` follows.
+    /// An error raised while evaluating an expression.
     Eval(E),
+    /// An expression returned null; Java dereferences it after evaluating the full range.
+    NullExpression,
     /// More than [`MAX_ITEMS`] values. The original has no limit and never returns from
     /// ranges that do not terminate (zero step, factor 1, wrap-around).
     TooLong,
@@ -69,6 +74,7 @@ impl<E: fmt::Display> fmt::Display for ListError<E> {
                 "Element {item}should be formatted as <start>:<stop> or <value>"
             ),
             ListError::Eval(e) => e.fmt(f),
+            ListError::NullExpression => write!(f, "java.lang.NullPointerException"),
             ListError::TooLong => write!(f, "range list longer than {MAX_ITEMS} elements"),
         }
     }
@@ -119,6 +125,9 @@ fn parse_range<N: JepNumber, E>(
     } else {
         (eval(stop)?, None, true)
     };
+    if vstart.is_null() || vstop.is_null() || vinc.as_ref().is_some_and(JepNumber::is_null) {
+        return Err(ListError::NullExpression);
+    }
     let mut push = |item| {
         list.push(item);
         if list.len() > MAX_ITEMS {

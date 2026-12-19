@@ -36,8 +36,14 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
     if sim.config.properties().get("debug.config") == Some("context") {
         return Err(SimError::index_out_of_bounds(-1, if sim.rng.tracer().enabled() { 6 } else { 5 }));
     }
-    sim.redirect_stdout()?;
-    let experiments = sim.config.get_int_or("simulation.experiments", 1)?;
+    sim.redirect_stdout().map_err(|error| match error {
+        SimError::Config(error) => SimError::uncaught_config(error),
+        error => error,
+    })?;
+    let experiments = sim
+        .config
+        .get_int_or("simulation.experiments", 1)
+        .map_err(SimError::uncaught_config)?;
     let Some(engine) = Engine::of(|name| sim.config.contains(name)) else {
         eprintln!("Simulator: unable to determine simulation engine type");
         return Ok(None);

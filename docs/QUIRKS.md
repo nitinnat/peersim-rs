@@ -88,5 +88,5 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - The `At <class>.<method>:<line>` suffix of exception messages, and stack traces on stderr.
 - Exact call sites for every configuration diagnostic. The simulator supports `debug.config`, including the reference failure in context mode. The standalone `checkconfig` command can print a different time-derived default seed.
 - Expression diagnostics beyond the tested JavaCC syntax and evaluation cases. Deeply nested expressions are subject to the Rust parser's recursion limit.
-- JVM heap and wall-clock readings, object identity hashes and custom Java output streams. On Linux, `MemoryObserver` reports system and cgroup estimates in the same output format. The stock `TaggedOutputStream`, `InetObserver`, numbered graph files and vector dumps are supported.
+- JVM heap and wall-clock readings, object identity hashes and custom Java output streams. On Linux, `MemoryObserver` reports system and cgroup estimates in the same output format. The stock `TaggedOutputStream`, file redirection with `simulation.stdout=java.io.PrintStream`, `InetObserver`, numbered graph files and vector dumps are supported.
 - The Rust `rangesim` command uses fresh Rust processes. JVM flags, custom Java random generators and the JVM shutdown hook are unavailable.

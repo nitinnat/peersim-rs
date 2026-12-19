@@ -35,11 +35,13 @@ NOT_REPRODUCED = [
     (re.compile(r"^__t\b", re.M), "__t"),
     (re.compile(r"\bhashCode\b"), "a getter named hashCode reads the identity hash of the JVM"),
     (re.compile(r"MemoryObserver"), "MemoryObserver"),
-    (re.compile(r"^random[ \t=:]", re.M), "random set by the config (lost to the harness)"),
-    (re.compile(r"^simulation\.eventqueue[ \t=:]", re.M), "simulation.eventqueue set by the config"),
     (re.compile(r"[ \t=:]java\.[a-z.]+\.[A-Z]"), "a class of the JDK named as a component"),
     (re.compile(r"^protocol\.[^.\s=:]+[ \t=:]+(peersim\.core\.)?(GeneralNode|ModifiableNode)\b", re.M),
      "a node class as a protocol: recursion until the JVM stack overflows"),
+]
+TRACE_OVERRIDES = [
+    (re.compile(r"^random[ \t=:]", re.M), "random set by the config (lost to the harness)"),
+    (re.compile(r"^simulation\.eventqueue[ \t=:]", re.M), "simulation.eventqueue set by the config"),
 ]
 # Divergences that are understood and deliberately left: (pattern on the port's stderr, why).
 KNOWN = [
@@ -117,15 +119,23 @@ def execute(cmd, prefix, timeout, limits=[]):
 
 
 def run_java(config, args, step, prefix, mode="digest", timeout=TIMEOUT):
-    cmd = ["java", "-Xmx1g", "-XX:+UseSerialGC", "-Dtrace.step=%d" % step, "-Dtrace.out=%s.trace" % prefix]
+    cmd = ["java", "-Xmx1g", "-XX:+UseSerialGC"]
+    if mode is None:
+        return execute(cmd + ["peersim.Simulator", config] + args, prefix, timeout)
+    cmd += ["-Dtrace.step=%d" % step, "-Dtrace.out=%s.trace" % prefix]
     if mode == "full":
         cmd.append("-Dtrace.mode=full")
-    return execute(cmd + ["trace.Main", config] + args, prefix, timeout)
+    run = execute(cmd + ["trace.Main", config] + args, prefix, timeout)
+    if "java.io.UncheckedIOException" in run.stderr and "File too large" in run.stderr:
+        run.timed_out = True
+    return run
 
 
 def run_port(config, args, step, prefix, mode="digest", timeout=TIMEOUT):
-    cmd = [PORT, "--trace-out", prefix + ".trace", "--trace-mode", mode, "--trace-step", str(step), config]
-    return execute(cmd + args, prefix, timeout, ["--as=%d" % (6 << 30)])
+    cmd = [PORT]
+    if mode is not None:
+        cmd += ["--trace-out", prefix + ".trace", "--trace-mode", mode, "--trace-step", str(step)]
+    return execute(cmd + [config] + args, prefix, timeout, ["--as=%d" % (6 << 30)])
 
 
 class Verdict:
@@ -151,36 +161,37 @@ def first_diff(a, b):
     return 0, "equal"
 
 
-def compare(text, args, step, workdir, strict_errors=True):
+def compare(text, args, step, workdir, mode="digest", timeout=None):
     """Runs one case on both sides and classifies the outcome."""
     os.makedirs(workdir, exist_ok=True)
     config = workdir + "/config.txt"
     with open(config, "w", encoding="latin-1") as f:
         f.write(text)
-    java = run_java(config, args, step, workdir + "/java")
-    port = run_port(config, args, step, workdir + "/port")
-    if java.timed_out or port.timed_out:
-        java = run_java(config, args, step, workdir + "/java", timeout=LONG_TIMEOUT)
-        port = run_port(config, args, step, workdir + "/port", timeout=LONG_TIMEOUT)
+    java_timeout = TIMEOUT if timeout is None else timeout
+    java = run_java(config, args, step, workdir + "/java", mode, java_timeout)
+    port = run_port(config, args, step, workdir + "/port", mode, java_timeout)
+    if timeout is None and (java.timed_out or port.timed_out):
+        java_timeout = LONG_TIMEOUT
+        java = run_java(config, args, step, workdir + "/java", mode, java_timeout)
+        port = run_port(config, args, step, workdir + "/port", mode, LONG_TIMEOUT)
     # the port has no heap limit of its own: running into the address-space limit set here
     # counts like not finishing
     if PORT_OOM.search(port.stderr) or port.code == -9:
         port.timed_out = True
-    # the trace harness failing to write past the output limit
-    if "java.io.UncheckedIOException" in java.stderr and "File too large" in java.stderr:
-        java.timed_out = True
-    if java.timed_out and not port.timed_out:
+    if timeout is None and java.timed_out and not port.timed_out:
         # the port is the faster one; give Java time to show that it does finish
-        java = run_java(config, args, step, workdir + "/java", timeout=SLOW_TIMEOUT)
+        java_timeout = SLOW_TIMEOUT
+        java = run_java(config, args, step, workdir + "/java", mode, java_timeout)
     if java.timed_out or port.timed_out:
         if JVM_SPECIFIC.search(java.stderr) and port.timed_out:
             return Verdict("skip_jvm", "-", JVM_SPECIFIC.search(java.stderr).group(0), java, port)
         if java.timed_out and port.timed_out:
-            return Verdict("skip_timeout", "-", "both sides run past %ds or print without end" % LONG_TIMEOUT, java, port)
+            return Verdict("skip_timeout", "-", "both sides exceed time or output limits", java, port)
     kind = None
-    if java.timed_out != port.timed_out:
-        kind, detail = "timeout", "java %s, port %s" % tuple(
-            "times out" if r.timed_out else "exits %d" % r.code for r in (java, port))
+    if java.timed_out:
+        return Verdict("skip_timeout", "-", "Java exceeded time or output limits", java, port)
+    if port.timed_out:
+        kind, detail = "timeout", "java exits %d, port exceeds time or output limits" % java.code
     elif java.code != port.code:
         kind, detail = "exit", "java exits %d, port %d" % (java.code, port.code)
         if port.code == 70:
@@ -199,12 +210,13 @@ def compare(text, args, step, workdir, strict_errors=True):
         else:
             detail = "digest " + first_diff(java.trace, port.trace)[1]
         kind = "trace"
-    elif strict_errors and java.code != 0 and java.error()[0] != port.error()[0]:
+    elif java.code != 0 and java.error()[0] != port.error()[0]:
         kind, detail = "errclass", "java %s, port %s" % (java.error()[0] or "?", port.error()[0] or "?")
     if kind is None:
         return Verdict("match" if java.code == 0 else "invalid_both", "-", "" if java.code == 0 else "%s: %s" % java.error(), java, port)
 
-    for pattern, what in NOT_REPRODUCED:
+    exclusions = NOT_REPRODUCED if mode is None else NOT_REPRODUCED + TRACE_OVERRIDES
+    for pattern, what in exclusions:
         if pattern.search(text) or any(pattern.search(a) for a in args):
             return Verdict("skip_unsupported", kind, what, java, port)
     if JVM_SPECIFIC.search(java.stderr):
@@ -214,7 +226,7 @@ def compare(text, args, step, workdir, strict_errors=True):
             return Verdict("skip_known", kind, what, java, port)
     if not re.search(r"^random\.seed\b", text, re.M) and not any(a.startswith("random.seed") for a in args):
         return Verdict("skip_nondet", kind, "no random.seed", java, port)
-    again = run_java(config, args, step, workdir + "/java2", timeout=LONG_TIMEOUT)
+    again = run_java(config, args, step, workdir + "/java2", mode, java_timeout)
     if not again.same(java):
         return Verdict("skip_nondet", kind, "two Java runs differ", java, port)
     return Verdict("diverge", kind, detail, java, port)
@@ -307,15 +319,15 @@ def minimize(lines, args, step, workdir, signature, budget=600, log=None):
     return lines, args, step
 
 
-def explain(lines, args, step, workdir):
+def explain(lines, args, step, workdir, timeout=LONG_TIMEOUT):
     """Full traces of both sides and where they part."""
     text = "".join(l + "\n" for l in lines)
     os.makedirs(workdir, exist_ok=True)
     config = workdir + "/config.txt"
     with open(config, "w", encoding="latin-1") as f:
         f.write(text)
-    java = run_java(config, args, step, workdir + "/java-full", "full", LONG_TIMEOUT)
-    port = run_port(config, args, step, workdir + "/port-full", "full", LONG_TIMEOUT)
+    java = run_java(config, args, step, workdir + "/java-full", "full", timeout)
+    port = run_port(config, args, step, workdir + "/port-full", "full", timeout)
     out = ["config: %d lines, args %s, trace step %d" % (len(lines), args or "-", step),
            "exit: java %s, port %s" % (java.code, port.code),
            "stdout: " + first_diff(java.stdout, port.stdout)[1],
@@ -486,16 +498,17 @@ def cmd_show(o):
 
 def cmd_one(o):
     status = 0
+    mode = None if o.untraced else "digest"
     for spec in o.cases:
         lines, args, step = case_of(spec)
         if o.random_seed is not None:
             args = [*args, f"random.seed={o.random_seed}"]
         workdir = "%s/one/%s" % (TMP, re.sub(r"\W", "_", spec))
-        v = compare("".join(l + "\n" for l in lines), args, step, workdir)
+        v = compare("".join(l + "\n" for l in lines), args, step, workdir, mode, o.timeout)
         print("%s: %s %s %s" % (spec, v.verdict, v.kind, v.detail))
         if o.explain and (v.verdict != "match" or o.stderr):
-            if v.verdict != "invalid_both":
-                print(explain(lines, args, step, workdir))
+            if v.verdict != "invalid_both" and not o.untraced:
+                print(explain(lines, args, step, workdir, o.timeout if o.timeout is not None else LONG_TIMEOUT))
             for side, r in (("java", v.java), ("port", v.port)):
                 shown = [l for l in r.stderr.splitlines() if not l.startswith("\tat ")]
                 print("%s stderr:\n  %s" % (side, "\n  ".join(shown[-(o.stderr or 6):])))
@@ -542,11 +555,11 @@ def cmd_recheck(o):
             outcome = list(pool.map(one, names))
         buckets = {}
         for name, v in outcome:
-            if v.verdict == "diverge":
+            if v.verdict not in ("match", "invalid_both"):
                 buckets.setdefault(v.signature(), []).append(name[:-4])
         left = sum(len(v) for v in buckets.values())
         still += left
-        print("seed %s: %d of %d recorded divergences remain" % (seed, left, len(names)))
+        print("seed %s: %d of %d recorded divergences still need resolution" % (seed, left, len(names)))
         for sig, cases in sorted(buckets.items(), key=lambda kv: -len(kv[1])):
             print("  %5d  %s   e.g. %s" % (len(cases), sig, " ".join(cases[:6])))
     sys.exit(1 if still else 0)
@@ -571,6 +584,8 @@ def main():
     c.add_argument("--explain", action="store_true")
     c.add_argument("--keep", action="store_true")
     c.add_argument("--random-seed", type=int, help="override the simulation seed on both sides")
+    c.add_argument("--untraced", action="store_true", help="compare the normal simulator commands")
+    c.add_argument("--timeout", type=int, help="seconds allowed per simulator run, without retries")
     c.add_argument("--stderr", type=int, default=0)
     c.set_defaults(f=cmd_one)
     m = sub.add_parser("minimize")

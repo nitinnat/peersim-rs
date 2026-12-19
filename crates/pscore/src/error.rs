@@ -45,6 +45,13 @@ impl From<ConfigError> for SimError {
 }
 
 impl SimError {
+    pub(crate) fn uncaught_config(error: ConfigError) -> Self {
+        Self::Java {
+            class: error.java_class(),
+            message: error.short_message(),
+        }
+    }
+
     pub fn java(class: &'static str, message: impl Into<String>) -> Self {
         SimError::Java {
             class,

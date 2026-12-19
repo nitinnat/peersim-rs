@@ -1,17 +1,38 @@
-use psconfig::{Config, Number, Properties};
-use pskernel::list_parser::{parse_list, ListItem, Number as ListNumber};
-use std::error::Error;
+use psconfig::{constant_number, ConfigError, Number};
+use pskernel::list_parser::{parse_list, JepNumber, ListError, ListItem};
 
-pub fn values(list: &str) -> Result<Vec<String>, Box<dyn Error>> {
+enum RangeNumber {
+    Null,
+    Number(Number),
+}
+
+impl JepNumber for RangeNumber {
+    fn is_null(&self) -> bool {
+        matches!(self, Self::Null)
+    }
+
+    fn is_integer(&self) -> bool {
+        matches!(self, Self::Number(Number::Int(_)))
+    }
+
+    fn long_value(&self) -> i64 {
+        match self {
+            Self::Number(number) => number.long_value(),
+            Self::Null => unreachable!(),
+        }
+    }
+
+    fn double_value(&self) -> f64 {
+        match self {
+            Self::Number(number) => number.double_value(),
+            Self::Null => unreachable!(),
+        }
+    }
+}
+
+pub fn values(list: &str) -> Result<Vec<String>, ListError<ConfigError>> {
     Ok(parse_list(list, |expression| {
-        let mut properties = Properties::new();
-        properties.set("", expression);
-        Config::new(properties)?
-            .get_number("")
-            .map(|number| match number {
-                Number::Int(_) => ListNumber::Int(number.long_value()),
-                Number::Double(value) => ListNumber::Double(value),
-            })
+        Ok(constant_number(expression)?.map_or(RangeNumber::Null, RangeNumber::Number))
     })?
     .into_iter()
     .map(|item| match item {
