@@ -10,15 +10,17 @@
 #       minimized into out/S/minimized, each with an .explain file: the first differing
 #       stdout line and the tracediff of the two full traces.
 #   conformance/fuzz/run.sh show CASE               print a case
-#   conformance/fuzz/run.sh one [--explain] [--keep] [--random-seed N] CASE...
+#   conformance/fuzz/run.sh one [--explain] [--keep] [--random-seed N] [--untraced] [--timeout SECS] CASE...
 #       Compare cases, optionally fixing the simulation seed. Exit 1 if any differs or is skipped.
+#       Use --untraced for configs that set random or simulation.eventqueue.
+#       --timeout applies the same time limit to each run and disables automatic retries.
 #   conformance/fuzz/run.sh minimize CASE           shrink one diverging case
 #   conformance/fuzz/run.sh recheck S...            rerun the diverging cases recorded for seeds
 #
 # CASE is seed:index, or the path (inside the project) of a saved case: FILE with FILE.argv
 # and FILE.step next to it. Verdicts: match, invalid_both (both sides fail alike), diverge,
 # skip_unsupported (docs/QUIRKS.md "Not reproduced"), skip_nondet (Java differs from itself
-# or has no seed), skip_jvm (OutOfMemoryError, StackOverflowError), skip_timeout (both hang).
+# or has no seed), skip_jvm (OutOfMemoryError, StackOverflowError), skip_timeout (reference did not finish).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)

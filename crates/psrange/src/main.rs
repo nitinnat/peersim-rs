@@ -1,6 +1,7 @@
 use javarand::{JavaRandom, RandomSource};
-use psconfig::{Config, Properties};
-use pscore::{cli, SimError};
+use psconfig::{Config, ConfigError, Properties};
+use pscore::{cli, SimError, SimResult};
+use pskernel::list_parser::ListError;
 use psrange::{range_parts, values};
 use std::error::Error;
 use std::io::{self, BufRead, BufReader, Write};
@@ -27,23 +28,71 @@ fn load(args: &[String]) -> Result<Properties, u8> {
     }
 }
 
-fn axes(config: &Config) -> Result<Vec<(String, Vec<String>)>, Box<dyn Error>> {
-    let names = config.get_names("range")?;
+fn uncaught(error: ConfigError) -> SimError {
+    SimError::Java {
+        class: error.java_class(),
+        message: error.short_message(),
+    }
+}
+
+fn range_values(list: &str) -> SimResult<Vec<String>> {
+    values(list).map_err(|error| match error {
+        ListError::Format(_) | ListError::TooLong => SimError::illegal_argument(error.to_string()),
+        ListError::Eval(error) => uncaught(error),
+        ListError::NullExpression => SimError::Java {
+            class: "java.lang.NullPointerException",
+            message: None,
+        },
+    })
+}
+
+fn axes(config: &Config) -> SimResult<Vec<(String, Vec<String>)>> {
+    let names = config.get_names("range").map_err(uncaught)?;
     let mut axes = Vec::new();
     if names.is_empty() || config.contains(EXPERIMENTS) {
         axes.push((
             "EXP".into(),
-            values(&format!("1:{}", config.get_int_or(EXPERIMENTS, 1)?))?,
+            range_values(&format!(
+                "1:{}",
+                config.get_int_or(EXPERIMENTS, 1).map_err(uncaught)?
+            ))?,
         ));
     }
-    for name in names {
-        let definition = config.get_string(&name)?;
+    for name in &names {
+        let definition = config.get_string(name).map_err(uncaught)?;
         let Some((parameter, list)) = range_parts(&definition) else {
-            return Err(format!("{name} should be formatted as <parameter>;<value list>").into());
+            // Java uses the index including EXP when looking up the name for this error.
+            let index = axes.len();
+            return Err(match names.get(index) {
+                Some(name) => uncaught(ConfigError::Illegal {
+                    name: name.clone(),
+                    message: " should be formatted as <parameter>;<value list>".into(),
+                }),
+                None => SimError::index_out_of_bounds(index as i64, names.len()),
+            });
         };
-        axes.push((parameter.into(), values(list)?));
+        axes.push((parameter.into(), range_values(list)?));
     }
     Ok(axes)
+}
+
+fn route_output(mut child: impl BufRead) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    let mut stderr = io::stderr().lock();
+    let mut line = String::new();
+    while child.read_line(&mut line)? != 0 {
+        let contents = line.strip_suffix('\n').unwrap_or(&line);
+        let contents = contents.strip_suffix('\r').unwrap_or(contents);
+        for contents in contents.split('\r') {
+            match contents.strip_suffix('\x01') {
+                Some(text) => writeln!(stdout, "{text}")?,
+                None if contents.is_empty() => writeln!(stdout)?,
+                None => writeln!(stderr, "{contents}")?,
+            }
+        }
+        line.clear();
+    }
+    Ok(())
 }
 
 fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
@@ -51,8 +100,15 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
     if axes[0].1.is_empty() {
         return Ok(());
     }
-    if let Some((name, _)) = axes.iter().find(|(_, values)| values.is_empty()) {
-        return Err(format!("empty range for {name}").into());
+    if axes.iter().any(|(_, values)| values.is_empty()) {
+        return Err(SimError::Exit {
+            code: 1,
+            stderr: format!(
+                "{}\nTerminating simulation.",
+                SimError::index_out_of_bounds(0, 0)
+            ),
+        }
+        .into());
     }
     if !config.get_string_or("jvm.options", "").is_empty() {
         eprintln!("rangesim: jvm.options applies only to Java");
@@ -73,6 +129,7 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
             overrides.push(format!("{name}={value}"));
         }
         eprintln!("Experiment: {log}");
+        let (reader, writer) = io::pipe()?;
         let mut child = Command::new(&executable)
             .arg("--range-child")
             .args(args)
@@ -84,13 +141,10 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
             ])
             .args(overrides)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
+            .stdout(writer.try_clone()?)
+            .stderr(writer)
             .spawn()?;
-        let mut stdout = io::stdout().lock();
-        for line in BufReader::new(child.stdout.take().unwrap()).lines() {
-            let line = line?;
-            writeln!(stdout, "{}", line.strip_suffix('\x01').unwrap_or(&line))?;
-        }
+        route_output(BufReader::new(reader))?;
         child.wait()?;
 
         for (index, (_, values)) in indices.iter_mut().zip(&axes).rev() {
@@ -119,7 +173,11 @@ fn run(args: &[String]) -> Result<(), u8> {
                 1
             })?;
             sweep(args, &config).map_err(|error| {
-                eprintln!("rangesim: {error}");
+                if error.is::<SimError>() {
+                    eprintln!("{error}");
+                } else {
+                    eprintln!("rangesim: {error}");
+                }
                 1
             })
         }

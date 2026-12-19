@@ -1,6 +1,7 @@
 //! The state of a run: what the Java original keeps in the statics of `Configuration`,
 //! `CommonState`, `CDState`, `Network`, `FastConfig` and `EDSimulator`.
 
+use crate::components::OutputFiles;
 use crate::error::{SimError, SimResult};
 use crate::network::{FailState, Network, NodeId};
 use crate::protocol::{
@@ -326,7 +327,7 @@ pub(crate) struct EventQueue<R: SimRng> {
 
 struct Out {
     sink: Box<dyn Write>,
-    lines: StdoutLines,
+    lines: Option<StdoutLines>,
     scratch: String,
     tags: Option<OutputTags>,
 }
@@ -355,12 +356,16 @@ impl Out {
                     tags.pending.insert(start, ' ');
                 }
                 tags.pending.push_str("\x01\n");
-                self.lines.feed(tracer, tags.pending.as_bytes());
+                if let Some(lines) = &mut self.lines {
+                    lines.feed(tracer, tags.pending.as_bytes());
+                }
                 let _ = self.sink.write_all(tags.pending.as_bytes());
                 tags.pending.clear();
             }
         } else {
-            self.lines.feed(tracer, self.scratch.as_bytes());
+            if let Some(lines) = &mut self.lines {
+                lines.feed(tracer, self.scratch.as_bytes());
+            }
             let _ = self.sink.write_all(self.scratch.as_bytes());
         }
     }
@@ -446,7 +451,7 @@ impl<R: SimRng> Sim<R> {
             statics: HashMap::new(),
             out: Out {
                 sink: stdout,
-                lines: StdoutLines::new(),
+                lines: Some(StdoutLines::new()),
                 scratch: String::new(),
                 tags: None,
             },
@@ -467,6 +472,12 @@ impl<R: SimRng> Sim<R> {
             return Ok(());
         }
         let class = self.class_name("simulation.stdout")?;
+        if class == "java.io.PrintStream" {
+            self.out.sink =
+                Box::new(OutputFiles::open("simulation.stdout").map_err(SimError::runtime)?);
+            self.out.lines = None;
+            return Ok(());
+        }
         if class != "peersim.rangesim.TaggedOutputStream" {
             self.construct("simulation.stdout", &class).map_err(thrown_by_constructor)?;
             return Err(SimError::class_cast(&class, "java.io.PrintStream"));
@@ -500,7 +511,9 @@ impl<R: SimRng> Sim<R> {
 
     /// Flushes stdout and ends the trace. Call once, whether the run failed or not.
     pub fn finish(&mut self) -> std::io::Result<()> {
-        self.out.lines.finish(self.rng.tracer());
+        if let Some(lines) = &mut self.out.lines {
+            lines.finish(self.rng.tracer());
+        }
         let flushed = self.out.sink.flush();
         self.rng.tracer().close().and(flushed)
     }
@@ -572,6 +585,9 @@ impl<R: SimRng> Sim<R> {
 
     /// The fully-qualified class a component's configuration entry names.
     pub fn class_name(&self, name: &str) -> SimResult<String> {
+        if self.config.properties().get(name) == Some("java.io.PrintStream") {
+            return Ok(self.config.get_class_string(name)?.to_owned());
+        }
         Ok(self.config.get_class_name(name, &self.classes)?)
     }
 
@@ -660,6 +676,7 @@ impl<R: SimRng> Sim<R> {
             }
         }
         match class {
+            "java.io.PrintStream" => OutputFiles::open(name).map(drop).map_err(SimError::runtime),
             "peersim.config.NullPrintStream" => Err(SimError::illegal_parameter(
                 name,
                 "Class NullPrintStream has no NullPrintStream(String) constructor",

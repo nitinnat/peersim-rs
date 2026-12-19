@@ -19,7 +19,7 @@ use crate::registry::Registry;
 use crate::sim::{Sim, SimRng};
 use pskernel::StatField;
 
-struct OutputFiles {
+pub(crate) struct OutputFiles {
     base: String,
     counter: u64,
 }
@@ -37,7 +37,11 @@ impl OutputFiles {
     }
 
     fn create(path: &str) -> Result<std::io::BufWriter<std::fs::File>, String> {
-        std::fs::File::create(path).map(std::io::BufWriter::new).map_err(|err| {
+        Self::open(path).map(std::io::BufWriter::new)
+    }
+
+    pub(crate) fn open(path: &str) -> Result<std::fs::File, String> {
+        std::fs::File::create(path).map_err(|err| {
             let message = err.to_string();
             let reason = message.split(" (os error ").next().unwrap_or(&message);
             format!("java.io.FileNotFoundException: {path} ({reason})")

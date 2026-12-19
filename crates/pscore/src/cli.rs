@@ -141,7 +141,11 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
     };
     let mut registry = Registry::new();
     C::register(&mut registry);
-    let stdout = Box::new(BufWriter::new(io::stdout()));
+    let stdout: Box<dyn io::Write> = if rng.tracer().enabled() {
+        Box::new(BufWriter::new(io::stdout()))
+    } else {
+        Box::new(io::stdout())
+    };
     let mut sim = Sim::new(config, registry, rng, stdout, trace_step);
     let run = |sim: &mut Sim<R>| match engine::run(sim)? {
         Some(_) => sim.final_checkpoint(),
