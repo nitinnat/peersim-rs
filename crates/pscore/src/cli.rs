@@ -30,6 +30,9 @@ impl Components for Stock {
     fn register<R: SimRng>(_: &mut Registry<R>) {}
 }
 
+const USAGE: &str = "usage: peersim [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] \
+                     <config> [key=value ...]";
+
 struct Options {
     trace_out: Option<String>,
     mode: Mode,
@@ -77,19 +80,31 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
 /// Runs the simulator on command-line arguments (without the program name) and returns the
 /// exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
+    let compat_1_0_5 = match compat_from_env() {
+        Ok(compat) => compat,
+        Err(message) => {
+            eprintln!("peersim: {message}");
+            return 2;
+        }
+    };
+    if !compat_1_0_5 && matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
+        println!("{USAGE}");
+        return 0;
+    }
     let options = match parse(args) {
+        Ok(options) if !compat_1_0_5 && options.simulator_args.is_empty() => {
+            eprintln!("{USAGE}");
+            return 2;
+        }
         Ok(options) => options,
         Err(message) => {
             eprintln!("peersim: {message}");
-            eprintln!(
-                "usage: peersim [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] \
-                 <config> [key=value ...]"
-            );
+            eprintln!("{USAGE}");
             return 2;
         }
     };
     eprintln!("Simulator: loading configuration");
-    let mut properties = match Properties::from_args(&options.simulator_args) {
+    let mut properties = match Properties::from_args(&options.simulator_args, compat_1_0_5) {
         Ok(loaded) => {
             loaded.stderr.iter().for_each(|line| eprintln!("{line}"));
             loaded.properties
@@ -143,13 +158,6 @@ pub fn compat_from_env() -> Result<bool, String> {
 }
 
 fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_step: i64) -> i32 {
-    let compat_1_0_5 = match compat_from_env() {
-        Ok(compat) => compat,
-        Err(message) => {
-            eprintln!("peersim: {message}");
-            return 2;
-        }
-    };
     let config = match Config::new(properties) {
         Ok(config) => config,
         Err(e) => {
@@ -166,7 +174,6 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
         Box::new(io::stdout())
     };
     let mut sim = Sim::new(config, registry, rng, stdout, trace_step);
-    sim.compat_1_0_5 = compat_1_0_5;
     let run = |sim: &mut Sim<R>| match engine::run(sim)? {
         Some(_) => sim.final_checkpoint(),
         None => Ok(()),
@@ -190,6 +197,17 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
     if let Err(e) = sim.finish() {
         eprintln!("peersim: {e}");
         code = code.max(1);
+    }
+    let properties = sim.config.properties();
+    // the reads of a failed run are incomplete, and those of a sweep differ between its runs
+    if code == 0
+        && !sim.compat_1_0_5
+        && Engine::of(|name| properties.contains_key(name)).is_some()
+        && !properties.contains_key("simulation.stdout.ranges")
+    {
+        for name in properties.unread_overrides() {
+            eprintln!("peersim: warning: nothing read the property {name}, so it had no effect");
+        }
     }
     code
 }

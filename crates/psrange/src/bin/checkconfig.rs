@@ -1,13 +1,20 @@
 use psconfig::{Config, ConfigError, Properties};
 use pscore::engine::{cd, Engine};
-use pscore::SimError;
+use pscore::{cli, SimError};
 use pskernel::SchedulerError;
 use psrange::{range_parts, values};
 use std::process::{Command, ExitCode, Stdio};
 
 fn run(args: &[String]) -> Result<(), ()> {
-    let mut config = Config::checking(Properties::from_args(args).map_err(|_| ())?.properties)
-        .map_err(|_| ())?;
+    let compat = cli::compat_from_env().map_err(|error| eprintln!("checkconfig: {error}"))?;
+    let properties = Properties::from_args(args, compat)
+        .map_err(|exit| {
+            if !compat {
+                println!("{exit}");
+            }
+        })?
+        .properties;
+    let mut config = Config::checking(properties).map_err(|_| ())?;
     if config.properties().get("debug.config") == Some("context") {
         return Err(());
     }

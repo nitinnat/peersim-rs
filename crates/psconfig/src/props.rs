@@ -1,13 +1,24 @@
 //! Loading of properties: `ConfigProperties` (command line, `java.util.Properties`
 //! syntax) and `ParsedProperties` (the PeerSim config file syntax).
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 /// The key/value store behind a configuration.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Properties {
-    map: HashMap<String, String>,
+    /// Keeps the defects of PeerSim 1.0.5 that docs/ROADMAP.md lists as fixed.
+    pub compat_1_0_5: bool,
+    map: HashMap<String, Property>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Property {
+    value: String,
+    read: Cell<bool>,
+    /// Set on the command line, with no value in a file loaded before.
+    added: bool,
 }
 
 /// Why loading one source stopped.
@@ -195,15 +206,38 @@ impl Properties {
     }
 
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.map.get(name).map(String::as_str)
+        let property = self.map.get(name)?;
+        property.read.set(true);
+        Some(&property.value)
+    }
+
+    /// [`Self::get`] without counting as a read.
+    pub(crate) fn peek(&self, name: &str) -> Option<&str> {
+        self.map.get(name).map(|property| property.value.as_str())
     }
 
     pub fn set(&mut self, name: impl Into<String>, value: impl Into<String>) {
-        self.map.insert(name.into(), value.into());
+        let property = Property {
+            value: value.into(),
+            ..Property::default()
+        };
+        self.map.insert(name.into(), property);
     }
 
     pub fn contains_key(&self, name: &str) -> bool {
-        self.map.contains_key(name)
+        self.get(name).is_some()
+    }
+
+    /// The properties that only the command line sets and that nothing has read, sorted.
+    pub fn unread_overrides(&self) -> Vec<&str> {
+        let mut names: Vec<_> = self
+            .map
+            .iter()
+            .filter(|(_, property)| property.added && !property.read.get())
+            .map(|(name, _)| name.as_str())
+            .collect();
+        names.sort_unstable();
+        names
     }
 
     /// The property names, in no particular order.
@@ -222,17 +256,37 @@ impl Properties {
     /// `new ParsedProperties(args)`, which is what `peersim.Simulator.main` builds its
     /// configuration from. Each argument is loaded as a config file if it can be read
     /// as one, and otherwise as a line of a `java.util.Properties` file.
-    pub fn from_args<S: AsRef<str>>(args: &[S]) -> Result<Loaded, LoadExit> {
-        let mut properties = Properties::new();
+    ///
+    /// Unless `compat_1_0_5` is set, an argument that must have been meant as a file is an
+    /// error instead: a path without a value, or a first argument that is not `key=value`
+    /// when the other arguments define no protocol.
+    pub fn from_args<S: AsRef<str>>(
+        args: &[S],
+        compat_1_0_5: bool,
+    ) -> Result<Loaded, LoadExit> {
+        let mut properties = Properties {
+            compat_1_0_5,
+            ..Properties::default()
+        };
         let mut stderr = Vec::new();
-        for arg in args {
+        let mut unreadable = None;
+        let mut is_path = false;
+        for (index, arg) in args.iter().enumerate() {
             let arg = arg.as_ref();
             let mut result = properties
                 .load_file(arg)
                 .map(|()| format!("File {arg} loaded."));
-            if matches!(result, Err(LoadError::Io(_))) {
+            if let Err(LoadError::Io(error)) = &result {
+                let key = arg.split(['=', ':', ' ', '\t']).next().unwrap_or("");
+                let bare_path = key == arg && arg.contains('/');
+                if bare_path || index == 0 && (!arg.contains('=') || key.contains('/')) {
+                    is_path |= bare_path;
+                    unreadable.get_or_insert_with(|| {
+                        format!("cannot read configuration file: {arg}: {error}")
+                    });
+                }
                 result = properties
-                    .load_property_string(arg)
+                    .load_override(arg)
                     .map(|()| format!("Property '{arg}' set."));
             }
             match result {
@@ -244,7 +298,30 @@ impl Properties {
                 Err(e) => stderr.push(format!("ConfigProperties: {e}")),
             }
         }
-        Ok(Loaded { properties, stderr })
+        match unreadable {
+            Some(message) if !compat_1_0_5 && (is_path || !properties.define_protocol()) => {
+                Err(LoadExit {
+                    stderr: vec![message],
+                })
+            }
+            _ => Ok(Loaded { properties, stderr }),
+        }
+    }
+
+    fn define_protocol(&self) -> bool {
+        self.names()
+            .filter_map(|name| name.strip_prefix("protocol."))
+            .any(|name| !name.contains('.'))
+    }
+
+    fn load_override(&mut self, property: &str) -> Result<(), LoadError> {
+        let mut overrides = Properties::new();
+        let result = overrides.load_property_string(property);
+        for (name, mut property) in overrides.map {
+            property.added = self.map.get(&name).is_none_or(|earlier| earlier.added);
+            self.map.insert(name, property);
+        }
+        result
     }
 
     /// `ParsedProperties.load(fileName)`. The file is decoded as UTF-8, the default

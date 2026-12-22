@@ -28,6 +28,7 @@ impl Write for Captured {
 
 fn run(config: &str, registry: Registry<Rng>, compat: bool) -> (SimResult<()>, Vec<String>) {
     let mut properties = Properties::new();
+    properties.compat_1_0_5 = compat;
     properties.load_parsed(config).unwrap();
     let stdout = Captured::default();
     let mut sim = Sim::new(
@@ -37,7 +38,6 @@ fn run(config: &str, registry: Registry<Rng>, compat: bool) -> (SimResult<()>, V
         Box::new(stdout.clone()),
         0,
     );
-    sim.compat_1_0_5 = compat;
     let result = pscore::catch(|| engine::run(&mut sim)).and_then(|r| r).map(|_| ());
     sim.finish().unwrap();
     let text = String::from_utf8(stdout.0.borrow().clone()).unwrap();

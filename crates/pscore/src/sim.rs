@@ -448,8 +448,8 @@ impl<R: SimRng> Sim<R> {
         trace_step: i64,
     ) -> Self {
         Sim {
+            compat_1_0_5: config.properties().compat_1_0_5,
             config,
-            compat_1_0_5: false,
             rng,
             network: Network::default(),
             protocols: Protocols {

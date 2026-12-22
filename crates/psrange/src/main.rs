@@ -16,7 +16,11 @@ const SEED: &str = "random.seed";
 
 fn load(args: &[String]) -> Result<Properties, u8> {
     eprintln!("Simulator: loading configuration");
-    match Properties::from_args(args) {
+    let compat = cli::compat_from_env().map_err(|error| {
+        eprintln!("rangesim: {error}");
+        2
+    })?;
+    match Properties::from_args(args, compat) {
         Ok(loaded) => {
             loaded.stderr.iter().for_each(|line| eprintln!("{line}"));
             Ok(loaded.properties)

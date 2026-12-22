@@ -178,3 +178,9 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 
 - Made `Protocol::cd` a required method. A `CdProtocol` that forgot it was skipped without a message, and now does not compile. A run-time warning was rejected: it cannot tell the mistake from a protocol that is meant to have no cycle. Protocols without a cycle return `None`.
 - Added `Event::is` and `downcast_ref`, `Sim::with_column` for typed calls that need the simulation, `Sim::untraced`, and `pscore` re-exports of the types needed to create a `Sim`.
+
+## 2026-12-22 — Command-line and configuration errors
+
+- Outside compatibility mode, missing configuration files, non-numeric values and invalid expressions are reported by name, `peersim` has `--help`, and unread command-line properties give a warning on stderr. Java's text and exit codes are unchanged with `PEERSIM_COMPAT=1.0.5`.
+- `Properties` records which keys were read and carries the compatibility setting. The warning covers only keys absent from the configuration files, and only successful runs outside `rangesim`, because failed runs and single sweep experiments read fewer keys.
+- Passed every property of 141 corpus configurations as an override. All reported keys were ones the 95 successful runs really did not use, such as components left out by `include`.

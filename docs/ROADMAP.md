@@ -32,6 +32,13 @@ the fixes are finished, as a second set of numbers.
 | `IdleProtocol` | Crashes on the second neighbor when `capacity` is 0 or 1 | This port |
 | `SingleValueComparator` | Values less than 1 apart compare as equal | This port |
 
+These command-line errors are also clearer by default, with the same results for valid runs:
+
+- A missing configuration file is an error that names the file, instead of being read as a property.
+- A value that is not a number and an invalid expression are reported with the property and its text.
+- `peersim` warns about command-line properties that nothing read. A sweep with `rangesim` does not.
+- `peersim --help` prints the usage, and `peersim` without arguments fails with it.
+
 Upstream revisions are commits made to the PeerSim Subversion trunk after 1.0.5 and
 never released.
 

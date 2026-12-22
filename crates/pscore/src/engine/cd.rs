@@ -71,7 +71,6 @@ pub fn check_config(mut config: Config, engine: Engine) -> SimResult<()> {
     config.set_property(duration, "0");
     let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
     let mut sim = Sim::new(config, Registry::new(), rng, Box::new(std::io::stdout()), 0);
-    sim.compat_1_0_5 = crate::cli::compat_from_env().map_err(SimError::runtime)?;
     let result = crate::catch(|| match engine {
         Engine::CycleDriven => next_experiment(&mut sim),
         Engine::EventDriven => ed::next_experiment(&mut sim),

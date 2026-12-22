@@ -86,3 +86,34 @@ fn timed_cycle_observer_uses_cycle_clock() {
         .collect();
     assert_eq!(times, ["0", "1", "2"]);
 }
+
+#[test]
+fn unreadable_configuration_file_stops_the_sweep() {
+    let sweep = |compat| {
+        Command::new(env!("CARGO_BIN_EXE_rangesim"))
+            .arg("missing.txt")
+            .env("PEERSIM_COMPAT", compat)
+            .output()
+            .unwrap()
+    };
+    let fixed = sweep("");
+    assert_eq!(fixed.status.code(), Some(1));
+    let stderr = String::from_utf8(fixed.stderr).unwrap();
+    assert!(stderr.contains("cannot read configuration file: missing.txt: "));
+    assert!(sweep("1.0.5").status.success());
+}
+
+#[test]
+fn sweeps_do_not_report_unread_properties() {
+    let result = Command::new(env!("CARGO_BIN_EXE_rangesim"))
+        .args([
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sweep.conf"),
+            "simulation.experiments=1",
+            "range.c=LABEL;1,2",
+        ])
+        .env("PEERSIM_COMPAT", "")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert!(!String::from_utf8(result.stderr).unwrap().contains("warning"));
+}

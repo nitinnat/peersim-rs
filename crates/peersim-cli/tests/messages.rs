@@ -1,0 +1,134 @@
+use std::process::{Command, Output};
+
+const CONFIG: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../oracle/corpus/configs/cd_basic.txt"
+);
+
+fn peersim(args: &[&str], compat: &str) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_peersim"))
+        .args(args)
+        .env("PEERSIM_COMPAT", compat)
+        .output()
+        .unwrap()
+}
+
+fn both(args: &[&str]) -> [(Option<i32>, String); 2] {
+    ["", "1.0.5"].map(|compat| {
+        let output = peersim(args, compat);
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        (output.status.code(), stderr)
+    })
+}
+
+#[test]
+fn help_and_missing_arguments_print_the_usage() {
+    for flag in ["--help", "-h"] {
+        let output = peersim(&[flag], "");
+        assert_eq!(output.status.code(), Some(0));
+        assert!(output.stdout.starts_with(b"usage: peersim "));
+        assert!(output.stderr.is_empty());
+    }
+    let [fixed, compat] = both(&[]);
+    assert_eq!(fixed.0, Some(2));
+    assert!(fixed.1.starts_with("usage: peersim "), "{}", fixed.1);
+    assert_eq!(compat.0, Some(0));
+    assert_eq!(both(&["--help"])[1].0, Some(2));
+    assert_eq!(both(&["-h"])[1].0, Some(0));
+}
+
+#[test]
+fn unreadable_configuration_files_are_named() {
+    for (args, named) in [
+        (&["missing.txt"][..], "missing.txt"),
+        (&["missing.txt", "simulation.cycles=1"], "missing.txt"),
+        (&["my", "configs/a.txt"], "my"),
+        (&["my configs/a.txt"], "my configs/a.txt"),
+        (&["runs/n=5/a.txt"], "runs/n=5/a.txt"),
+        (&[CONFIG, "configs/extra.txt"], "configs/extra.txt"),
+    ] {
+        let [fixed, compat] = both(args);
+        assert_eq!(fixed.0, Some(1), "{args:?}");
+        let expected = format!("cannot read configuration file: {named}: ");
+        assert!(fixed.1.contains(&expected), "{}", fixed.1);
+        assert!(!compat.1.contains("cannot read"), "{}", compat.1);
+    }
+}
+
+#[test]
+fn a_run_needs_no_configuration_file() {
+    let args = [
+        "simulation.nodefaultcycle",
+        "simulation.cycles 1",
+        "network.size=2",
+        "protocol.p=IdleProtocol",
+        "init.w.data=corpus/data",
+    ];
+    assert_eq!(both(&args).map(|run| run.0), [Some(0), Some(0)]);
+}
+
+#[test]
+fn unread_overrides_are_reported() {
+    let overrides = [
+        CONFIG,
+        "network.sise=50",
+        "network.size=N",
+        "N=20",
+        "control.avgo.until=3",
+    ];
+    let [fixed, compat] = both(&overrides);
+    assert_eq!(fixed.0, Some(0));
+    let warnings: Vec<_> = fixed.1.lines().filter(|l| l.contains("warning")).collect();
+    assert_eq!(
+        warnings,
+        ["peersim: warning: nothing read the property network.sise, so it had no effect"]
+    );
+    assert!(!compat.1.contains("warning"));
+    assert_eq!(peersim(&overrides, "").stdout, peersim(&overrides, "1.0.5").stdout);
+}
+
+#[test]
+fn bad_values_name_the_property() {
+    let cases = [
+        (
+            &["network.size=abc"][..],
+            r#"Parameter "network.size": "abc" is neither a number nor the name of a property"#,
+            r#"Parameter "abc" not found  when evaluating property network.size"#,
+        ),
+        (
+            &["network.size=10ms"],
+            r#"Parameter "network.size": cannot evaluate "10ms": no property is named "ms""#,
+            r#"Parameter "ms" not found  when evaluating property network.size"#,
+        ),
+        (
+            &["network.size=\"text\""],
+            r#"Parameter "network.size": "text" is not a number"#,
+            "java.lang.ClassCastException: class java.lang.String",
+        ),
+        (
+            &["network.size=1 +"],
+            r#"Parameter "network.size": syntax error in "1 +""#,
+            "java.lang.NullPointerException: Cannot invoke",
+        ),
+        (
+            &["network.size=N*2", "N=1/0"],
+            r#"Parameter "network.size": cannot evaluate "1/0", the value of N"#,
+            "java.lang.NullPointerException: Cannot invoke",
+        ),
+    ];
+    for (overrides, expected, java) in cases {
+        let [fixed, compat] = both(&[&[CONFIG], overrides].concat());
+        assert_eq!((fixed.0, compat.0), (Some(1), Some(1)));
+        assert!(fixed.1.contains(expected), "{}", fixed.1);
+        assert!(!fixed.1.contains("NullPointerException"), "{}", fixed.1);
+        assert!(compat.1.contains(java), "{}", compat.1);
+    }
+}
+
+#[test]
+fn an_undefined_reference_still_selects_the_default() {
+    let args = [CONFIG, "control.avgo.step=BAD*UNDEFINED", "BAD=1 +"];
+    let (fixed, compat) = (peersim(&args, ""), peersim(&args, "1.0.5"));
+    assert_eq!(fixed.status.code(), Some(0));
+    assert_eq!(fixed.stdout, compat.stdout);
+}
