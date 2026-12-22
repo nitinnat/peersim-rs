@@ -377,6 +377,14 @@ impl Properties {
                 continue;
             }
             complete = !part.ends_with('\\');
+            if !complete && !self.compat_1_0_5 {
+                let kept = part[..part.len() - 1].trim_end_matches(|c| c <= ' ');
+                if !kept.is_empty() {
+                    line.push_str(kept);
+                    line.push(' ');
+                }
+                continue;
+            }
             if !complete {
                 // substring(0, length-2): the character before the backslash goes too
                 let mut kept = part.chars();

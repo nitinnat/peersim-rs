@@ -203,7 +203,8 @@ impl E2ENetwork {
     }
 }
 
-/// The static fields of `E2ETransport`: the last constructed instance sets them for all.
+/// The static fields of `E2ETransport`: the last constructed instance sets them for all. A
+/// node has one router in the global [`E2ENetwork`], so only `local` counts as a defect.
 #[derive(Default)]
 struct E2EStatics {
     tid: Pid,
@@ -214,6 +215,7 @@ struct E2EStatics {
 /// [`E2ENetwork`], plus a fixed delay at both ends. Also the only `RouterInfo`.
 pub struct E2ETransport {
     pid: Pid,
+    local: i64,
     router: Vec<i32>,
 }
 
@@ -221,15 +223,19 @@ impl E2ETransport {
     pub fn new<R: SimRng>(prefix: &str, sim: &mut Sim<R>) -> SimResult<Self> {
         let pid = sim.state.pid;
         sim.statics::<E2EStatics>().tid = pid;
-        sim.statics::<E2EStatics>().local = sim.config.get_long_or(&format!("{prefix}.local"), 0)?;
+        let local = sim.config.get_long_or(&format!("{prefix}.local"), 0)?;
+        sim.statics::<E2EStatics>().local = local;
         Ok(E2ETransport {
             pid,
+            local,
             router: vec![-1],
         })
     }
 
     fn delay<R: SimRng>(&self, src: NodeId, dest: NodeId, sim: &mut Sim<R>) -> SimResult<i64> {
+        let compat = sim.compat_1_0_5;
         let &mut E2EStatics { tid, local } = sim.statics();
+        let local = if compat { local } else { self.local };
         let routers = if tid == self.pid {
             &self.router
         } else {

@@ -292,7 +292,7 @@ fn clock() {
             }
             "B" => assert_eq!(
                 Clock::new()
-                    .set_end_time(num(t[1]))
+                    .set_end_time(num(t[1]), true)
                     .unwrap_err()
                     .to_string(),
                 t[2]
@@ -300,9 +300,9 @@ fn clock() {
             "S" => {
                 let (shift, end) = t[2].split_once(' ').unwrap();
                 clock = Clock::new();
-                clock.set_end_time(num(t[1])).unwrap();
+                clock.set_end_time(num(t[1]), true).unwrap();
                 assert_eq!(
-                    (end_time_shift(num(t[1])), clock.end_time()),
+                    (end_time_shift(num(t[1]), true), clock.end_time()),
                     (num(shift), num(end)),
                     "{line}"
                 );
@@ -317,8 +317,8 @@ fn clock() {
             }
             "O" => {
                 let message = line.split_once(' ').unwrap().1;
-                assert_eq!(clock.set_end_time(5).unwrap_err().to_string(), message);
-                assert_eq!(clock.set_end_time(-5).unwrap_err().to_string(), message);
+                assert_eq!(clock.set_end_time(5, true).unwrap_err().to_string(), message);
+                assert_eq!(clock.set_end_time(-5, true).unwrap_err().to_string(), message);
             }
             _ => panic!("{line}"),
         }
@@ -682,7 +682,7 @@ fn list_parser() {
     let mut checked = 0;
     for line in data("listparser.txt").lines() {
         let t: Vec<&str> = line.split('\t').collect();
-        let result = parse_list(t[0], eval);
+        let result = parse_list(t[0], true, eval);
         if t[1] == "ERR" {
             match (result.expect_err(line), t[2]) {
                 (ListError::Format(_), "IllegalArgumentException")
@@ -704,10 +704,36 @@ fn list_parser() {
         }
         checked += 1;
     }
-    let err = parse_list("1:2:3", eval).unwrap_err();
+    let err = parse_list("1:2:3", true, eval).unwrap_err();
     assert_eq!(
         err.to_string(),
         "Element 1:2:3should be formatted as <start>:<stop> or <value>"
     );
     println!("list_parser: {checked} inputs");
+}
+
+#[test]
+fn fixed_int_time_never_wraps() {
+    for end in [i32::MAX as i64, 1 << 31, (1 << 32) - 1, 1 << 32, 1 << 40, i64::MAX] {
+        let int_time = |compat| {
+            let mut clock = Clock::new();
+            clock.set_end_time(end, compat).unwrap();
+            clock.set_time(end);
+            clock.int_time()
+        };
+        assert!(int_time(false) >= 1 << 30, "{end}");
+        assert_eq!(int_time(true) == int_time(false), end <= i32::MAX as i64, "{end}");
+    }
+}
+
+#[test]
+fn fixed_range_stops_before_a_fractional_end() {
+    let list = |compat| {
+        parse_list("-3:-1.5", compat, |s| {
+            s.parse().map(Number::Int).or_else(|_| s.parse().map(Number::Double))
+        })
+        .unwrap()
+        .len()
+    };
+    assert_eq!((list(false), list(true)), (2, 3));
 }

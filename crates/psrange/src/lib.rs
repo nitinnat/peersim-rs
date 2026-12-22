@@ -1,5 +1,39 @@
+//! Parameter sweeps and configuration checks, for the stock components or a binary's own.
+//!
+//! [`sweep::run`] and [`check::run`] start the calling program again with its own arguments,
+//! so its `main` has to reach the same call whenever it is given the same arguments.
+
+pub mod check;
+pub mod sweep;
+
 use psconfig::{constant_number, ConfigError, Number};
 use pskernel::list_parser::{parse_list, JepNumber, ListError, ListItem};
+use std::io;
+use std::process::Command;
+
+/// Tells a restarted program how many of its arguments come before those of the simulator.
+const CHILD: &str = "PEERSIM_CHILD_ARGS";
+
+/// Starts the calling program again so that its `main` takes the same path. Arguments added
+/// to the command are seen by the child as further simulator arguments.
+fn restart(args: &[String]) -> io::Result<Command> {
+    let mut program_args: Vec<_> = std::env::args().skip(1).collect();
+    if !program_args.ends_with(args) {
+        program_args.extend_from_slice(args);
+    }
+    let mut command = Command::new(std::env::current_exe()?);
+    command
+        .env(CHILD, (program_args.len() - args.len()).to_string())
+        .args(program_args);
+    Ok(command)
+}
+
+/// The simulator arguments, if [`restart`] started this process.
+fn child_args() -> Option<Vec<String>> {
+    let skipped: usize = std::env::var(CHILD).ok()?.parse().ok()?;
+    std::env::remove_var(CHILD);
+    Some(std::env::args().skip(1 + skipped).collect())
+}
 
 enum RangeNumber {
     Null,
@@ -30,9 +64,9 @@ impl JepNumber for RangeNumber {
     }
 }
 
-pub fn values(list: &str) -> Result<Vec<String>, ListError<ConfigError>> {
-    Ok(parse_list(list, |expression| {
-        Ok(constant_number(expression)?.map_or(RangeNumber::Null, RangeNumber::Number))
+pub fn values(list: &str, compat_1_0_5: bool) -> Result<Vec<String>, ListError<ConfigError>> {
+    Ok(parse_list(list, compat_1_0_5, |expression| {
+        Ok(constant_number(expression, compat_1_0_5)?.map_or(RangeNumber::Null, RangeNumber::Number))
     })?
     .into_iter()
     .map(|item| match item {

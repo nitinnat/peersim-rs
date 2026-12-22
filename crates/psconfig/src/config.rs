@@ -114,8 +114,11 @@ fn number_from_value(value: Value) -> Result<Number, ConfigError> {
 }
 
 /// Evaluates a standalone JEP expression without property lookups or diagnostics.
-pub fn constant_number(expression: &str) -> Result<Option<Number>, ConfigError> {
-    match jep::evaluate(&jep::parse(expression), &HashMap::new()) {
+pub fn constant_number(
+    expression: &str,
+    compat_1_0_5: bool,
+) -> Result<Option<Number>, ConfigError> {
+    match jep::evaluate(&jep::parse(expression), &HashMap::new(), compat_1_0_5) {
         Ok(value) => number_from_value(value).map(Some),
         Err(_) => Ok(None),
     }
@@ -481,7 +484,7 @@ impl Config {
             };
             variables.insert(symbol.clone(), value);
         }
-        match jep::evaluate(&expression, &variables) {
+        match jep::evaluate(&expression, &variables, self.properties.compat_1_0_5) {
             Ok(value) => match number_from_value(value) {
                 Err(_) if !self.properties.compat_1_0_5 => Err(ConfigError::illegal(
                     initial,

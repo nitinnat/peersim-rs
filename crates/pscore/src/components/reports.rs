@@ -71,8 +71,8 @@ pub struct GraphObserver {
     pub name: String,
     pub pid: Pid,
     pub undir: bool,
-    /// Java's `g` when that is the shared undirected graph. It is not rebuilt while the
-    /// shared one is reused, so it can describe the network as it was earlier in the cycle.
+    /// Java's `g` when that is the undirected graph. In 1.0.5 observers share it, so it can
+    /// describe the network as it was earlier in the cycle.
     undirg: Option<Rc<UndirSnapshot>>,
 }
 
@@ -95,6 +95,14 @@ impl GraphObserver {
 
     pub fn update_graph<R: SimRng>(&mut self, sim: &mut Sim<R>) -> SimResult<()> {
         let (time, phase, pid) = (sim.time(), sim.state.phase, self.pid);
+        if !sim.compat_1_0_5 {
+            if self.undir {
+                let fast = sim.statics::<Shared>().fast;
+                let snapshot = catch(|| UndirSnapshot::new(&Overlay::new(sim, pid), fast))?;
+                self.undirg = Some(Rc::new(snapshot));
+            }
+            return Ok(());
+        }
         let ctime = if sim.state.is_cd() {
             Some(sim.state.cycle_t()?)
         } else {
@@ -629,9 +637,12 @@ impl<R: SimRng> Control<R> for RandRemoval {
                     clust_num[i].add(clusters.len() as f64);
                 }
             })?;
-            // the graph `g` refers to is not updated after this
             if j + 1 < self.n {
                 sim.network.shuffle(&mut sim.rng);
+                // the original goes on with the undirected graph of the old node order
+                if !sim.compat_1_0_5 {
+                    self.base.update_graph(sim)?;
+                }
             }
         }
         for (max, num) in max_clust.iter().zip(&clust_num) {

@@ -15,3 +15,8 @@ pskernel = { path = "../pskernel" }
 [[bin]]
 name = "rangesim"
 path = "src/main.rs"
+
+# A binary with its own components, which `sweep` and `check` start again.
+[[test]]
+name = "user_components"
+harness = false

@@ -174,6 +174,20 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Fixed by default: `UniformDistribution` node initializer minimum, observers stopping on unsupported nodes, cycle events lost while a node is down (opt-in, as upstream), `IdleProtocol` growth from capacity 0 or 1, and `SingleValueComparator` on close values.
 - The full suite passed in compatibility mode, and 3,000 fresh random configurations had no divergences. With fixes on, 4 of 165 corpus cases change, each because it hits a fixed defect. The suite caught `checkconfig` ignoring the setting, which was fixed before merging.
 
+## 2026-12-22 — Sweeps and checks with user components
+
+- Moved `rangesim` and `checkconfig` into `psrange::sweep::run` and `psrange::check::run`, generic over `pscore::cli::Components`. The stock binaries only call them.
+- Both restart the calling program with its original arguments, so a binary that picks the command from its arguments works too. An environment variable tells the child which of them belong to the simulator.
+- By default a sweep with failed runs finishes the others, prints how many failed and exits 1. Compatibility mode still exits 0.
+
+## 2026-12-22 — Second batch of defect fixes
+
+- Fixed by default: logical and comparison operators, line continuations, `AvgBalance` peers and averages, stale undirected graphs, the shared `E2ETransport` delay, negative fractional range ends, and the `getIntTime` shift. `docs/ROADMAP.md` has the list and what was left alone.
+- Moved the setting into `Properties`, because it now affects parsing. `Sim` copies it from there.
+- Decided against clearing `Sim::statics` between experiments. User components may use it to collect results over a run, and only the `AvgBalance` average and the cached graph leaked. Both are now per instance.
+- The full suite passed in compatibility mode, and 3,000 fresh random configurations had no divergences. With fixes on, 11 of 165 corpus cases change. Four come from the first batch. The new ones are `cfg_blocks` (relies on the lost character), `err_expr_boolean` and `err_fuzz_seed_boolean` (comparisons), `ex_loadbalance_avg` and `ex_loadbalance_avg_experiments` (underloaded peers), `err_fuzz_degreestats_nullgraph` (missing graph) and `ed_newscast_bigtime` (diverges once time passes 2^39, where the old value turns negative).
+- Review found that `||` in a range end was split as a step separator, that `Sim::compat_1_0_5` could be set apart from the configuration, and that the `getIntTime` description was too broad. Fixed all three; the field is no longer public.
+
 ## 2026-12-22 — Protocol API
 
 - Made `Protocol::cd` a required method. A `CdProtocol` that forgot it was skipped without a message, and now does not compile. A run-time warning was rejected: it cannot tell the mistake from a protocol that is meant to have no cycle. Protocols without a cycle return `None`.

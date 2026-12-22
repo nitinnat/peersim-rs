@@ -69,7 +69,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     if sim.state.clock.end_time() < 0 {
         sim.state
             .clock
-            .set_end_time(endtime)
+            .set_end_time(endtime, sim.compat_1_0_5)
             .map_err(|e| SimError::runtime(e.to_string()))?;
     }
     if heap.max_time() < endtime {

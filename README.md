@@ -87,7 +87,7 @@ Without one, use the Docker command above. It leaves Linux binaries in `target/r
 | Command | What it does |
 | --- | --- |
 | `peersim <config> [key=value ...]` | Runs a simulation, with optional property overrides. |
-| `rangesim <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)). |
+| `rangesim <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)). Exits with 1 if any run failed. |
 | `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads and the defaults it uses. |
 
 `peersim` warns when nothing reads a property that you set only on the command line, which usually means a typo in its name.
@@ -142,6 +142,25 @@ registry.protocol("user.MaxGossip", |_, _| Ok(Box::new(MaxGossip { value: vec![0
 ```
 
 The [complete example](crates/pscore/tests/user_protocol.rs) adds a control that stops the run once every node agrees.
+
+To use your protocol from the command line, register it in a `Components` type and build your own binary. The three commands are library functions that take it: `pscore::cli::run`, `psrange::sweep::run` and `psrange::check::run`.
+
+```rust
+struct Mine;
+
+impl Components for Mine {
+    fn register<R: SimRng>(registry: &mut Registry<R>) {
+        registry.protocol("user.MaxGossip", |_, _| Ok(Box::new(MaxGossip { value: vec![0] })));
+    }
+}
+
+fn main() {
+    let args = std::env::args().skip(1).collect();
+    std::process::exit(psrange::sweep::run::<Mine>(args));
+}
+```
+
+A sweep starts your binary again for each run. [One binary with all three commands](crates/psrange/tests/user_components.rs) also works.
 
 ## Compatibility
 

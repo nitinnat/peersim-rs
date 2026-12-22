@@ -1,6 +1,7 @@
 //! `peersim.cdsim.CDSimulator`.
 
 use super::{ed, run_initializers, Engine};
+use crate::cli::Components;
 use crate::components::cdsim::FullNextCycle;
 use crate::error::{SimError, SimResult};
 use crate::protocol::Control;
@@ -16,7 +17,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     if sim.state.clock.end_time() < 0 {
         sim.state
             .clock
-            .set_end_time(cycles.into())
+            .set_end_time(cycles.into(), sim.compat_1_0_5)
             .map_err(|e| SimError::runtime(e.to_string()))?;
     }
     sim.state.set_cycle(0);
@@ -63,14 +64,16 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     Ok(())
 }
 
-pub fn check_config(mut config: Config, engine: Engine) -> SimResult<()> {
+pub fn check_config<C: Components>(mut config: Config, engine: Engine) -> SimResult<()> {
     let duration = match engine {
         Engine::CycleDriven => "simulation.cycles",
         Engine::EventDriven => "simulation.endtime",
     };
     config.set_property(duration, "0");
     let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
-    let mut sim = Sim::new(config, Registry::new(), rng, Box::new(std::io::stdout()), 0);
+    let mut registry = Registry::new();
+    C::register(&mut registry);
+    let mut sim = Sim::new(config, registry, rng, Box::new(std::io::stdout()), 0);
     let result = crate::catch(|| match engine {
         Engine::CycleDriven => next_experiment(&mut sim),
         Engine::EventDriven => ed::next_experiment(&mut sim),

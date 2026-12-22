@@ -40,7 +40,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - Event engine: at most 127 protocols; a control count above `max_priority + 1` is an error.
 - An undefined name in `include.protocol` throws outside the simulator's try block. A missing `step` on a protocol used by `CDScheduler` surfaces as `ExceptionInInitializerError`.
 - `Network.remove(i)` swaps node `i` with the last node. A dead `GeneralNode` has index -1 and keeps its protocol array, but `Cleanable` protocols have been cleared by `onKill` (a killed `SimpleNewscast` has a null cache), so the trace dumps no `P` lines for dead nodes.
-- `getIntTime` uses a shift that is off by one, so for end times in [2^31, 2^32) it wraps negative. (done)
+- `getIntTime` uses a shift that is off by one, so with an end time above 2^31 it wraps negative once the time reaches the largest power of two below the end time. An end time that is itself a power of two is never affected, because no event runs at the end time. (done)
 - Scheduler: a negative `from` means the control is never scheduled; `at = Long.MAX` overflows to an empty schedule. Java reads `at`, then `step` (validated at once), then `from`, `until`, `FINAL`. (done, except read order, which is the caller's)
 
 ## Components
@@ -49,13 +49,13 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `UniformDistribution` as a node initializer ignores `min` for floating setters.
 - `ConnectivityObserver` prints a `java.util.Hashtable`, so the order follows Java's bucket order, including negative keys.
 - `IncrementalStats` prints variance `0.0` where it is NaN. (done)
-- `MomentStats` kurtosis uses `item * cubicsum`, not item⁴. (done)
+- `MomentStats` kurtosis uses `item * cubicsum`, not item⁴, and both it and the skewness subtract a power of the mean from a raw moment instead of using central moments. (done)
 - `Clustering` and `GraphStats.nc` without `undir` throw an uncaught `IllegalArgumentException`.
 - `DegreeStats` with `trace` crashes if a traced node is later removed.
 - `RandRemoval` with `n` above 1 shuffles the network as a side effect.
-- `AvgBalance` keeps its average in static fields, so only the first experiment computes it.
+- `AvgBalance` keeps its average in static fields, so only the first instance to run in the first experiment computes it.
 - `RandPermutation.reset(k)` with the same `k` does not restore the identity order. (done)
-- `StringListParser`: `1:4.5` truncates the stop to 4; the real step syntax is `min:max|*step`. (done)
+- `StringListParser`: a fractional stop is truncated toward zero, so `1:4.5` ends at 4 but `-3:-1.5` runs to -1; a `||` in the stop is taken for a step separator; the real step syntax is `min:max|*step`. (done)
 - `OracleIdleProtocol` reports a degree equal to the network size.
 
 ## Found while porting the engines and components
@@ -84,6 +84,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `InitVectFromFile` uses `Long.parseLong` for integer setters, so `1.5` fails, and reads only the first token of a line.
 - `PeakDistribution` with an integer setter and zero peak nodes throws "/ by zero"; `UniformDistribution` with an integer setter and `max <= min` throws only if the network is non-empty.
 - `SingleValueComparator` compares by `(int)(v1 - v2)`, so values less than 1 apart compare equal.
+- `RangeSimulator` exits 0 even when runs of the sweep fail.
 
 ## Not reproduced
 
