@@ -3,9 +3,9 @@
 use super::cd::reset_network;
 use super::run_initializers;
 use crate::error::{SimError, SimResult};
-use crate::network::NodeId;
+use crate::network::{FailState, NodeId};
 use crate::protocol::Control;
-use crate::sim::{Payload, Sim, SimRng, PHASE_UNKNOWN, POST_SIMULATION};
+use crate::sim::{Payload, Sim, SimRng, WhileDown, PHASE_UNKNOWN, POST_SIMULATION};
 use pskernel::{Heap, Scheduler};
 
 const PAR_PQ: &str = "simulation.eventqueue";
@@ -159,18 +159,29 @@ fn execute_next<R: SimRng>(
         }
         return Ok(stop);
     };
-    if node == NodeId::PROTOTYPE || !sim.network.is_up(node) {
+    if node == NodeId::PROTOTYPE {
+        return Ok(false);
+    }
+    let up = sim.network.is_up(node);
+    let handled_while_down = matches!(
+        event.payload,
+        Payload::NextCycle(_, WhileDown { reschedule, execute }) if reschedule || execute
+    );
+    if !up && (!handled_while_down || sim.network.fail_state(node) == FailState::Dead) {
         return Ok(false);
     }
     sim.state.pid = pid;
     sim.state.node = node;
     match event.payload {
-        Payload::NextCycle(mut event) => {
-            if !sim.next_cycle(pid, node)? {
+        Payload::NextCycle(mut event, while_down) => {
+            if (up || while_down.execute) && !sim.next_cycle(pid, node)? {
                 return Err(SimError::class_cast(
                     sim.protocols.get(pid)?.java_class(),
                     "peersim.cdsim.CDProtocol",
                 ));
+            }
+            if !up && !while_down.reschedule {
+                return Ok(false);
             }
             let schedule = sim
                 .cd_schedules
@@ -185,7 +196,7 @@ fn execute_next<R: SimRng>(
             };
             let delay = event.next_delay(step, sim);
             if sim.time().wrapping_add(delay) < until {
-                sim.schedule(delay, Payload::NextCycle(event), node, pid)?;
+                sim.schedule(delay, Payload::NextCycle(event, while_down), node, pid)?;
             }
         }
         Payload::Message(event) => sim.with_protocol(pid, |column, sim| {

@@ -73,8 +73,10 @@ impl<R: SimRng> VectCopy<R> {
 
 impl<R: SimRng> NodeInitializer<R> for VectCopy<R> {
     fn initialize(&mut self, node: NodeId, sim: &mut Sim<R>) -> SimResult<()> {
-        let value = self.source.get(sim, node)?;
-        self.setter.set_number(sim, node, value)
+        match self.source.get_if_supported(sim, node)? {
+            Some(value) => self.setter.set_number(sim, node, value),
+            None => Ok(()),
+        }
     }
 }
 

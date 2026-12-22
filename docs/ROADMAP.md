@@ -10,44 +10,49 @@ Tag `parity-1.0.5` marks the version that behaves like PeerSim 1.0.5, bugs inclu
 - [10,000 fresh random configurations](../conformance/results/parity-baseline.txt) with no differences
 - [Benchmarks from 10,000 to 1,000,000 nodes](../bench/results/arm64-scaling)
 
-## 2. Bug fixes
+## 2. Bug fixes (in progress)
 
-Fixes become the default behavior. `--compat 1.0.5` will turn them all off, and the
-parity suite will run in that mode so the baseline stays checked. Each fix gets its
-own test. Benchmarks are repeated afterwards as a second set of numbers.
+Fixes are the default behavior. Set `PEERSIM_COMPAT=1.0.5` to turn them all off:
 
-### Fixed upstream after 1.0.5 but never released
+```sh
+PEERSIM_COMPAT=1.0.5 peersim config.txt
+```
 
-These are in the PeerSim Subversion trunk, revisions 535 to 570.
+The parity suite, fuzzer and benchmarks run in that mode, so the baseline stays
+checked. Each fix has a test showing both behaviors. Benchmarks are repeated once
+the fixes are finished, as a second set of numbers.
 
-| Class | Problem in 1.0.5 | Upstream |
+### Fixed
+
+| Class | Problem in 1.0.5 | Source |
 | --- | --- | --- |
-| `UniformDistribution` | Ignores `min` for floating values when used as a node initializer | r559 |
-| `GeneralNode` | `CommonState` reports the wrong node and protocol during `onKill` | r539 |
-| `SingleValueObserver`, `VectorObserver`, `VectCopy` | One node that does not support the getter stops the whole run | r543 |
-| `NextCycleEvent` | A node that is down when its cycle event fires is never scheduled again. Adds `persistschedule` and `persistexec` | r562 |
-| `EDSimulator` | A control cannot supply its own schedule | r560 |
+| `UniformDistribution` | Ignores `min` for floating values when used as a node initializer | Upstream r559 |
+| `SingleValueObserver`, `VectorObserver`, `VectCopy` | One node that does not support the getter stops the whole run | Upstream r543 |
+| `NextCycleEvent` | A node that is down when its cycle event fires is never scheduled again. `persistschedule` keeps it scheduled, and `persistexec` also runs it while down | Upstream r562 |
+| `IdleProtocol` | Crashes on the second neighbor when `capacity` is 0 or 1 | This port |
+| `SingleValueComparator` | Values less than 1 apart compare as equal | This port |
 
-### Reported on the forum, still in 1.0.5
+Upstream revisions are commits made to the PeerSim Subversion trunk after 1.0.5 and
+never released.
 
-| Class | Problem |
-| --- | --- |
-| `EDSimulator` | A message to a null node is accepted, then fails later with a misleading control event error |
+### Cannot happen here
 
-### Found by this port
+- `CommonState` names the wrong node during `onKill` (upstream r539). The Rust callback receives the node directly.
+- A message to a null node is accepted and fails later (reported on the forum). A destination is never null in Rust.
+
+### Next
 
 | Area | Problem |
 | --- | --- |
 | Expressions | `&&` means OR, `\|\|` never evaluates, comparisons throw |
 | Config files | A continuation `\` deletes the character before it |
-| `IdleProtocol` | Crashes on the second neighbor when `capacity` is 0 or 1 |
 | `AvgBalance` | Never finds an underloaded peer, and keeps its average between experiments |
 | `GraphObserver` | Reuses a stale graph when the network changes within a cycle |
 | `E2ETransport`, `CDScheduler` | State leaks from one experiment into the next |
-| `MomentStats` | Kurtosis uses the wrong power |
-| `SingleValueComparator` | Values less than 1 apart compare as equal |
 | `StringListParser` | A range such as `1:4.5` drops the fraction |
 | Event engine | End times from 2^31 to 2^32 become negative in `getIntTime` |
+| `MomentStats` | Kurtosis uses the wrong power |
+| Event engine | Let a control supply its own schedule, as upstream r560 does |
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 

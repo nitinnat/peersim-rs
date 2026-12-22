@@ -170,3 +170,6 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Froze the one-to-one baseline as tag `parity-1.0.5`. A fresh 10,000-case differential run on that revision had no divergences.
 - PeerSim has no bug tracker. Built the backlog in `docs/ROADMAP.md` from unreleased Subversion commits (r535 to r570), 61 defect-like forum threads, and the quirks found by this port.
 - Decided: fixes become the default, with `--compat 1.0.5` keeping exact behavior for the parity suite. Performance work follows and keeps separate numbers.
+- Added `PEERSIM_COMPAT=1.0.5` for exact behavior and made it the setting of every Java comparison. An environment variable reaches `rangesim` child processes without changing the configuration they print.
+- Fixed by default: `UniformDistribution` node initializer minimum, observers stopping on unsupported nodes, cycle events lost while a node is down (opt-in, as upstream), `IdleProtocol` growth from capacity 0 or 1, and `SingleValueComparator` on close values.
+- The full suite passed in compatibility mode, and 3,000 fresh random configurations had no divergences. With fixes on, 4 of 165 corpus cases change, each because it hits a fixed defect. The suite caught `checkconfig` ignoring the setting, which was fixed before merging.

@@ -1,5 +1,7 @@
 # Quirks of PeerSim 1.0.5 that the exact mode reproduces
 
+Exact mode is `PEERSIM_COMPAT=1.0.5`. Without it, the defects listed as fixed in the [roadmap](ROADMAP.md) are gone.
+
 Each item is behaviour of the original that looks wrong or surprising and that the port copies, because the port is tested for identical traces. Items marked (done) are already reproduced by a crate and covered by vectors. The rest are for the engine and component crates.
 
 ## Platform
