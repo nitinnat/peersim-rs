@@ -16,7 +16,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Read the pinned PeerSim checksum
+        id: pin
+        run: echo "sha256=$(sed -n 's/^archive_sha=//p' oracle/prepare.sh)" >> "$GITHUB_OUTPUT"
+      - name: Restore the PeerSim archive
+        id: archive
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/peersim-1.0.5.zip
+          key: peersim-1.0.5-${{ steps.pin.outputs.sha256 }}
+      - name: Download the PeerSim archive
+        if: steps.archive.outputs.cache-hit != 'true'
+        run: curl -fsSL --retry 3 --max-time 120 -o "$RUNNER_TEMP/peersim-1.0.5.zip" "https://downloads.sourceforge.net/project/peersim/peersim-1.0.5.zip"
       - name: Compare Rust with PeerSim 1.0.5
+        env:
+          PEERSIM_REFERENCE_ARCHIVE: ${{ runner.temp }}/peersim-1.0.5.zip
         run: conformance/verify.sh --jobs 2
       - name: Show diagnostic logs
         if: failure()
