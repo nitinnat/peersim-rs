@@ -146,6 +146,8 @@ impl<R: SimRng> crate::protocol::Protocol<R> for DaemonProtocol<R> {
 
     fn clone_node(&mut self, _from: crate::network::NodeId) {}
 
+    fn clone_into(&mut self, _from: crate::network::NodeId, _to: crate::network::NodeId) {}
+
     fn cd(&mut self) -> Option<&mut dyn crate::protocol::CdProtocol<R>> {
         Some(self)
     }

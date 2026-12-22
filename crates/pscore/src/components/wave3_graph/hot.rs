@@ -41,6 +41,10 @@ impl<R: SimRng> Protocol<R> for InetCoordinates {
         self.points.push(self.points[from.slot()]);
     }
 
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.points[to.slot()] = self.points[from.slot()];
+    }
+
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
         None
     }

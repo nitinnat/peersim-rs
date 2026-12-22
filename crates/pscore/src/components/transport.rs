@@ -47,6 +47,8 @@ impl<R: SimRng> Protocol<R> for UniformRandomTransport {
 
     fn clone_node(&mut self, _from: NodeId) {}
 
+    fn clone_into(&mut self, _from: NodeId, _to: NodeId) {}
+
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
         None
     }
@@ -96,6 +98,8 @@ impl<R: SimRng> Protocol<R> for UnreliableTransport {
     }
 
     fn clone_node(&mut self, _from: NodeId) {}
+
+    fn clone_into(&mut self, _from: NodeId, _to: NodeId) {}
 
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
         None
@@ -254,6 +258,10 @@ impl<R: SimRng> Protocol<R> for E2ETransport {
 
     fn clone_node(&mut self, from: NodeId) {
         self.router.push(self.router[from.slot()]);
+    }
+
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.router[to.slot()] = self.router[from.slot()];
     }
 
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {

@@ -238,7 +238,9 @@ impl DegreeStats {
                 return Err(SimError::index_out_of_bounds(capacity as i64, capacity));
             }
             let nodes = sim.network.nodes();
-            self.traced = Some((0..count).map(|j| nodes.get(j).copied()).collect());
+            let traced: Vec<_> = (0..count).map(|j| nodes.get(j).copied()).collect();
+            traced.iter().flatten().for_each(|&node| sim.network.pin(node));
+            self.traced = Some(traced);
         }
         let traced = self.traced.as_deref().unwrap_or_default();
         let node = *traced

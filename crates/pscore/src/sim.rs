@@ -162,7 +162,7 @@ impl<R: SimRng> Protocols<R> {
         SimError::java(
             "java.lang.IllegalStateException",
             format!(
-                "{} is running and can only be reached through self",
+                "{} is running and can only be reached through self (to create a node, use Sim::clone_node_with)",
                 self.names[pid]
             ),
         )
@@ -387,6 +387,14 @@ pub struct Sim<R: SimRng> {
     pub config: Config,
     /// `Properties::compat_1_0_5` of the configuration.
     pub(crate) compat_1_0_5: bool,
+    /// Gives the slots of nodes that nothing refers to any more to new nodes, so that memory
+    /// follows the nodes in use. References are looked for between cycles and events. On if
+    /// every component is one of this crate's. A program with its own components can turn it
+    /// on before the run, here or in the [`Registry`], if its protocols implement [`Protocol::clone_into`] and
+    /// [`Protocol::node_refs`], its events [`Event::node_refs`], it passes any other
+    /// [`NodeId`] it keeps between calls to [`Network::pin`], and it orders nodes by
+    /// [`Network::id`] rather than by `NodeId`.
+    pub reuse_slots: bool,
     /// `CommonState.r`.
     pub rng: R,
     pub network: Network,
@@ -450,6 +458,7 @@ impl<R: SimRng> Sim<R> {
         Sim {
             compat_1_0_5: config.properties().compat_1_0_5,
             config,
+            reuse_slots: registry.reuse_slots,
             rng,
             network: Network::default(),
             protocols: Protocols {
@@ -968,15 +977,86 @@ impl<R: SimRng> Sim<R> {
         failure.map_or(Ok(()), Err)
     }
 
-    /// `(Node) from.clone()`. The new node is not in the network until it is added.
+    /// `(Node) from.clone()`. The new node is not in the network until it is added. Inside a
+    /// protocol's own method use [`Sim::clone_node_with`].
     pub fn clone_node(&mut self, from: NodeId) -> SimResult<NodeId> {
+        self.clone_columns(from, None)
+    }
+
+    /// [`Sim::clone_node`] for a running protocol, which passes its own `pid` and `self`. As
+    /// in Java the new node's state is there when this returns, copied from what `from` holds
+    /// now. It fails if another protocol is running as well, such as the sender of a message
+    /// that `pid` is transporting.
+    pub fn clone_node_with(
+        &mut self,
+        from: NodeId,
+        pid: Pid,
+        running: &mut dyn Protocol<R>,
+    ) -> SimResult<NodeId> {
+        if !matches!(self.protocols.columns.get(pid), Some(None)) {
+            return Err(SimError::illegal_argument(format!("protocol {pid} is not running")));
+        }
+        // Java has run `onKill` by now
+        for (_, node) in self.protocols.pending_kills.extract_if(.., |(p, _)| *p == pid) {
+            running.on_kill(node);
+        }
+        self.clone_columns(from, Some((pid, running)))
+    }
+
+    fn clone_columns(
+        &mut self,
+        from: NodeId,
+        mut running: Option<(Pid, &mut dyn Protocol<R>)>,
+    ) -> SimResult<NodeId> {
+        // a failure after the first column has grown would leave the others behind
+        for pid in 0..self.protocols.len() {
+            if running.as_ref().is_none_or(|(own, _)| *own != pid) {
+                self.protocols.get(pid)?;
+            }
+        }
+        let slots = self.network.slots();
         let node = self.network.new_slot();
+        self.network.copy_fields(from, node);
         self.state.node = node;
         for pid in 0..self.protocols.len() {
             self.state.pid = pid;
-            self.protocols.get_mut(pid)?.clone_node(from);
+            let column = match &mut running {
+                Some((own, column)) if *own == pid => &mut **column,
+                _ => self.protocols.get_mut(pid)?,
+            };
+            if node.slot() < slots {
+                column.clone_into(from, node);
+            } else {
+                column.clone_node(from);
+            }
         }
         Ok(node)
+    }
+
+    /// Collects the slots to reuse. The engines call it where no component is running, so
+    /// that every reference is in a column, in the queue or in `state`.
+    #[inline]
+    pub(crate) fn free_slots(&mut self) {
+        if self.network.collection_due() && self.reuse_slots {
+            self.collect_slots();
+        }
+    }
+
+    #[cold]
+    fn collect_slots(&mut self) {
+        let mut roots = vec![NodeId::PROTOTYPE, self.state.node];
+        for queued in self.queue.iter().flat_map(|q| q.heap.payloads()) {
+            roots.extend(queued.node);
+            if let Payload::Message(event) = &queued.payload {
+                event.node_refs(&mut |node| roots.push(node));
+            }
+        }
+        let columns = &self.protocols.columns;
+        self.network.collect(roots, |node, visit| {
+            for column in columns.iter().flatten() {
+                column.node_refs(node, visit);
+            }
+        });
     }
 
     /// `node.setFailState(Fallible.DEAD)`.
