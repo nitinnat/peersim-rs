@@ -225,3 +225,4 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Added `Control::schedule`, an optional iterator over the times a control runs at, for schedules that `step` and `at` cannot express. Without it an event-driven control has to run at every time unit to follow a trace. Upstream r560 does this with an interface of four methods, for the event-driven engine only.
 - Both engines take the next time after each run and reject times that do not increase, which in the event queue would move the clock back. `FINAL` still comes from the configuration.
 - No stock component overrides it, so it needs no compatibility switch.
+- Review found that a time was taken after a control had stopped the run, and that a bad first time ended `checkconfig` early. Fixed both.

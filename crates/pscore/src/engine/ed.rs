@@ -1,7 +1,7 @@
 //! `peersim.edsim.EDSimulator` with its `ControlEvent`.
 
 use super::cd::reset_network;
-use super::{run_initializers, Schedule};
+use super::{run_initializers, Schedule, Times};
 use crate::error::{SimError, SimResult};
 use crate::network::{FailState, NodeId};
 use crate::protocol::Control;
@@ -107,10 +107,9 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     if controls.len() as i64 > max_priority + 1 {
         return Err(SimError::illegal_argument("Too many control objects"));
     }
-    for (order, (_, schedule)) in controls.iter_mut().enumerate() {
-        let next = schedule.advance()?;
-        if next >= 0 {
-            sim.schedule_control(next, order)?;
+    for (order, (_, schedule)) in controls.iter().enumerate() {
+        if schedule.next >= 0 {
+            sim.schedule_control(schedule.next, order)?;
         }
     }
 
@@ -156,9 +155,13 @@ fn execute_next<R: SimRng>(
         };
         let (control, schedule) = &mut controls[order];
         let stop = control.execute(sim)?;
-        let next = schedule.advance()?;
-        if next >= 0 {
-            sim.schedule_control(next, order)?;
+        // a configured schedule goes on, because Java reports a time overflow here
+        if stop && matches!(schedule.times, Times::Own { .. }) {
+            return Ok(true);
+        }
+        schedule.advance()?;
+        if schedule.next >= 0 {
+            sim.schedule_control(schedule.next, order)?;
         }
         return Ok(stop);
     };

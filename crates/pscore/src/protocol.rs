@@ -225,8 +225,9 @@ pub trait Control<R: SimRng> {
     /// express, such as churn replayed from a trace. `None` uses those parameters.
     ///
     /// Both engines call this once per experiment, after building the control, and take the
-    /// next time after each run. In the cycle-driven engine a time is a cycle number. Times
-    /// must not be negative and each must be later than the one before, or the run fails.
+    /// next time after each run that does not stop the simulation. In the cycle-driven engine
+    /// a time is a cycle number. Times must not be negative and each must be later than the
+    /// one before, or the run fails.
     /// The four parameters are not read, but `FINAL` still adds a run after the simulation.
     /// Initializers run once and never call this.
     ///

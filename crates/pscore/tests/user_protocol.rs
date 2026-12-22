@@ -312,6 +312,8 @@ fn control_supplies_its_own_schedule() {
     assert_eq!(run_scheduled("3", "control.r.step 1\n"), (Ok(()), vec![3]));
     // it stops the run at 7
     assert_eq!(run_scheduled("2,7,8", ""), (Ok(()), vec![2, 7]));
+    // the time after that is not taken
+    assert_eq!(run_scheduled("7,1", ""), (Ok(()), vec![7]));
     let experiments = run_scheduled("2,5", "simulation.experiments 2\n");
     assert_eq!(experiments, (Ok(()), vec![2, 5, 2, 5]));
 }

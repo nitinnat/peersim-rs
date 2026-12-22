@@ -37,9 +37,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     };
     let mut controls = Vec::with_capacity(names.len() + 1);
     for name in &names {
-        let (control, mut schedule) = sim.scheduled_control(name, true)?;
-        schedule.advance()?;
-        controls.push((control, schedule));
+        controls.push(sim.scheduled_control(name, true)?);
     }
     controls.extend(default_cycle);
     eprintln!("CDSimulator: loaded controls [{}]", names.join(", "));
@@ -52,11 +50,10 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
             if !schedule.active(i64::from(cycle)) {
                 continue;
             }
-            let stop = control.execute(sim)?;
-            schedule.advance()?;
-            if stop {
+            if control.execute(sim)? {
                 break 'cycles;
             }
+            schedule.advance()?;
         }
         eprintln!("CDSimulator: cycle {cycle} done");
     }

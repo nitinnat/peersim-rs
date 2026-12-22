@@ -85,12 +85,13 @@ enum Times {
     Own {
         name: String,
         times: Box<dyn Iterator<Item = i64>>,
-        next: i64,
     },
 }
 
 pub(crate) struct Schedule {
     times: Times,
+    /// Negative if there is none.
+    next: i64,
     fin: bool,
 }
 
@@ -101,52 +102,52 @@ impl Schedule {
         use_default: bool,
         sim: &Sim<R>,
     ) -> SimResult<Self> {
-        Ok(match control.schedule() {
+        let mut schedule = match control.schedule() {
             Some(times) => Schedule {
                 times: Times::Own {
                     name: name.to_string(),
                     times,
-                    next: -1,
                 },
+                next: -1,
                 fin: sim.config.contains(&format!("{name}.FINAL")),
             },
             None => Self::configured(sim.scheduler(name, use_default)?),
-        })
+        };
+        schedule.advance()?;
+        Ok(schedule)
     }
 
     pub(crate) fn configured(scheduler: Scheduler) -> Self {
         Schedule {
             fin: scheduler.fin,
             times: Times::Configured(scheduler),
+            next: -1,
         }
     }
 
     fn active(&self, time: i64) -> bool {
         match &self.times {
             Times::Configured(scheduler) => scheduler.active(time),
-            Times::Own { next, .. } => *next == time,
+            Times::Own { .. } => self.next == time,
         }
     }
 
-    /// Moves to the next time and returns it, negative if there is none.
-    fn advance(&mut self) -> SimResult<i64> {
-        match &mut self.times {
-            Times::Configured(scheduler) => Ok(scheduler.get_next()),
-            Times::Own { name, times, next } => {
-                let previous = *next;
-                *next = match times.next() {
-                    Some(time) if time <= previous => {
-                        return Err(SimError::illegal_argument(if time < 0 {
-                            format!("{name}: schedule has negative time {time}")
-                        } else {
-                            format!("{name}: schedule has time {time} after {previous}")
-                        }));
-                    }
-                    time => time.unwrap_or(-1),
-                };
-                Ok(*next)
-            }
-        }
+    fn advance(&mut self) -> SimResult<()> {
+        let previous = self.next;
+        self.next = match &mut self.times {
+            Times::Configured(scheduler) => scheduler.get_next(),
+            Times::Own { name, times } => match times.next() {
+                Some(time) if time <= previous => {
+                    return Err(SimError::illegal_argument(if time < 0 {
+                        format!("{name}: schedule has negative time {time}")
+                    } else {
+                        format!("{name}: schedule has time {time} after {previous}")
+                    }));
+                }
+                time => time.unwrap_or(-1),
+            },
+        };
+        Ok(())
     }
 }
 
