@@ -3,7 +3,7 @@
 use super::{stats_string, OutputFiles};
 use crate::error::{catch, SimError, SimResult};
 use crate::network::NodeId;
-use crate::protocol::{Control, NodeInitializer, Num, Pid, Protocol, SingleValue};
+use crate::protocol::{CdProtocol, Control, NodeInitializer, Num, Pid, Protocol, SingleValue};
 use crate::reflect::{self, GetFn, JavaType, SetFn};
 use crate::sim::{Sim, SimRng};
 use pskernel::IncrementalStats;
@@ -48,6 +48,10 @@ impl<R: SimRng> Protocol<R> for SingleValueHolder {
 
     fn clone_node(&mut self, from: NodeId) {
         SingleValueHolder::clone_node(self, from);
+    }
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
     }
 
     fn single_value(&self) -> Option<&dyn SingleValue> {

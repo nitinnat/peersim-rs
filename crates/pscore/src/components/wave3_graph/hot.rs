@@ -5,7 +5,7 @@ use crate::components::dynamics::Wiring;
 use crate::components::{reports::GraphObserver, OutputFiles};
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
-use crate::protocol::{Control, Pid, Protocol};
+use crate::protocol::{CdProtocol, Control, Pid, Protocol};
 use crate::reflect::Method;
 use crate::sim::{Sim, SimRng};
 use javafmt::double_to_string;
@@ -39,6 +39,10 @@ impl<R: SimRng> Protocol<R> for InetCoordinates {
 
     fn clone_node(&mut self, from: NodeId) {
         self.points.push(self.points[from.slot()]);
+    }
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
     }
 
     fn methods(&self) -> Vec<Method<R>> {

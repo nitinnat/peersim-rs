@@ -181,3 +181,8 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Decided against clearing `Sim::statics` between experiments. User components may use it to collect results over a run, and only the `AvgBalance` average and the cached graph leaked. Both are now per instance.
 - The full suite passed in compatibility mode, and 3,000 fresh random configurations had no divergences. With fixes on, 11 of 165 corpus cases change. Four come from the first batch. The new ones are `cfg_blocks` (relies on the lost character), `err_expr_boolean` and `err_fuzz_seed_boolean` (comparisons), `ex_loadbalance_avg` and `ex_loadbalance_avg_experiments` (underloaded peers), `err_fuzz_degreestats_nullgraph` (missing graph) and `ed_newscast_bigtime` (diverges once time passes 2^39, where the old value turns negative).
 - Review found that `||` in a range end was split as a step separator, that `Sim::compat_1_0_5` could be set apart from the configuration, and that the `getIntTime` description was too broad. Fixed all three; the field is no longer public.
+
+## 2026-12-22 — Protocol API
+
+- Made `Protocol::cd` a required method. A `CdProtocol` that forgot it was skipped without a message, and now does not compile. A run-time warning was rejected: it cannot tell the mistake from a protocol that is meant to have no cycle. Protocols without a cycle return `None`.
+- Added `Event::is` and `downcast_ref`, `Sim::with_column` for typed calls that need the simulation, `Sim::untraced`, and `pscore` re-exports of the types needed to create a `Sim`.
