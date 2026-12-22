@@ -203,7 +203,9 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
     if code == 0
         && !sim.compat_1_0_5
         && Engine::of(|name| properties.contains_key(name)).is_some()
-        && !properties.contains_key("simulation.stdout.ranges")
+        && !properties
+            .get("simulation.stdout")
+            .is_some_and(|class| class.ends_with("TaggedOutputStream"))
     {
         for name in properties.unread_overrides() {
             eprintln!("peersim: warning: nothing read the property {name}, so it had no effect");

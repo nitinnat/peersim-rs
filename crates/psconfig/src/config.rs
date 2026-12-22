@@ -397,6 +397,9 @@ impl Config {
             {
                 match self.properties.peek(name) {
                     None => ConfigError::missing(name),
+                    Some(value) if !jep::parse(value).is_valid() => {
+                        ConfigError::illegal(name, format!("syntax error in \"{value}\""))
+                    }
                     Some(value) if java_trim(value) == missing => ConfigError::illegal(
                         name,
                         format!("\"{missing}\" is neither a number nor the name of a property"),

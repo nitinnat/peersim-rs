@@ -258,8 +258,8 @@ impl Properties {
     /// as one, and otherwise as a line of a `java.util.Properties` file.
     ///
     /// Unless `compat_1_0_5` is set, an argument that must have been meant as a file is an
-    /// error instead: a path without a value, or a first argument that is not `key=value`
-    /// when the other arguments define no protocol.
+    /// error instead: a path without a value, or a first argument that is neither `key=value`
+    /// nor a global setting when the other arguments define no protocol.
     pub fn from_args<S: AsRef<str>>(
         args: &[S],
         compat_1_0_5: bool,
@@ -279,7 +279,16 @@ impl Properties {
             if let Err(LoadError::Io(error)) = &result {
                 let key = arg.split(['=', ':', ' ', '\t']).next().unwrap_or("");
                 let bare_path = key == arg && arg.contains('/');
-                if bare_path || index == 0 && (!arg.contains('=') || key.contains('/')) {
+                let is_setting = key == "simulation.nodefaultcycle"
+                    || key != arg
+                        && ["simulation.", "network.", "random."]
+                            .iter()
+                            .any(|section| key.starts_with(section));
+                if bare_path
+                    || index == 0
+                        && !is_setting
+                        && (!arg.contains('=') || key.contains('/'))
+                {
                     is_path |= bare_path;
                     unreadable.get_or_insert_with(|| {
                         format!("cannot read configuration file: {arg}: {error}")

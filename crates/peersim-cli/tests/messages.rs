@@ -65,6 +65,10 @@ fn a_run_needs_no_configuration_file() {
         "init.w.data=corpus/data",
     ];
     assert_eq!(both(&args).map(|run| run.0), [Some(0), Some(0)]);
+    for first in ["simulation.nodefaultcycle", "random.seed 1"] {
+        let args = [first, "simulation.cycles=0", "network.size=1"];
+        assert_eq!(both(&args).map(|run| run.0), [Some(0), Some(0)]);
+    }
 }
 
 #[test]
@@ -72,6 +76,8 @@ fn unread_overrides_are_reported() {
     let overrides = [
         CONFIG,
         "network.sise=50",
+        "missing.txt",
+        "simulation.stdout.ranges=unused",
         "network.size=N",
         "N=20",
         "control.avgo.until=3",
@@ -81,7 +87,9 @@ fn unread_overrides_are_reported() {
     let warnings: Vec<_> = fixed.1.lines().filter(|l| l.contains("warning")).collect();
     assert_eq!(
         warnings,
-        ["peersim: warning: nothing read the property network.sise, so it had no effect"]
+        ["missing.txt", "network.sise", "simulation.stdout.ranges"].map(|name| format!(
+            "peersim: warning: nothing read the property {name}, so it had no effect"
+        ))
     );
     assert!(!compat.1.contains("warning"));
     assert_eq!(peersim(&overrides, "").stdout, peersim(&overrides, "1.0.5").stdout);
@@ -97,8 +105,13 @@ fn bad_values_name_the_property() {
         ),
         (
             &["network.size=10ms"],
-            r#"Parameter "network.size": cannot evaluate "10ms": no property is named "ms""#,
+            r#"Parameter "network.size": syntax error in "10ms""#,
             r#"Parameter "ms" not found  when evaluating property network.size"#,
+        ),
+        (
+            &["network.size=2*N"],
+            r#"Parameter "network.size": cannot evaluate "2*N": no property is named "N""#,
+            r#"Parameter "N" not found  when evaluating property network.size"#,
         ),
         (
             &["network.size=\"text\""],
