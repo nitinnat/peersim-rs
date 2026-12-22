@@ -120,47 +120,74 @@ The [corpus](oracle/corpus/configs) has examples of every stock component. File 
 
 ## Writing a protocol
 
-Implement `Protocol` and `CdProtocol`, then register the type under the class name used in the configuration. In this protocol, each node and a random neighbour both take the larger of their two values:
+Your protocols and controls go into a program of your own, which can also use every stock component. With a [Rust toolchain](https://rustup.rs), create one and add the simulator:
 
-```rust
-impl<R: SimRng> CdProtocol<R> for MaxGossip {
-    fn next_cycle(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
-        let linkable = sim.protocols.linkable(sim.linkable_pid(pid)?)?;
-        let degree = linkable.degree(node, &sim.network);
-        if degree > 0 {
-            let r = sim.rng.next_int_bound(degree as i32) as usize;
-            let peer = linkable.neighbor(node, r, &sim.network);
-            let max = self.value[node.slot()].max(self.value[peer.slot()]);
-            self.value[node.slot()] = max;
-            self.value[peer.slot()] = max;
-        }
+```sh
+cargo new mysim && cd mysim
+cargo add --git https://github.com/nitinnat/peersim-rs pscore
+```
+
+You can also write the dependency into `Cargo.toml` yourself:
+
+```toml
+[dependencies]
+pscore = { git = "https://github.com/nitinnat/peersim-rs" }
+psrange = { git = "https://github.com/nitinnat/peersim-rs" } # only for sweeps and checks
+```
+
+Replace `src/main.rs` with:
+
+```rust,no_run
+use pscore::cli::{self, Components};
+use pscore::*;
+
+struct Hello;
+
+impl<R: SimRng> Protocol<R> for Hello {
+    fn java_class(&self) -> &'static str {
+        "user.Hello"
+    }
+
+    fn clone_node(&mut self, _: NodeId) {}
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        Some(self)
+    }
+}
+
+impl<R: SimRng> CdProtocol<R> for Hello {
+    fn next_cycle(&mut self, node: NodeId, _: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        sim.println(format_args!("cycle {}: hello from node {}", sim.time(), sim.network.id(node)));
         Ok(())
     }
 }
 
-registry.protocol("user.MaxGossip", |_, _| Ok(Box::new(MaxGossip { value: vec![0] })));
-```
-
-The [complete example](crates/pscore/tests/user_protocol.rs) adds a control that stops the run once every node agrees.
-
-To use your protocol from the command line, register it in a `Components` type and build your own binary. The three commands are library functions that take it: `pscore::cli::run`, `psrange::sweep::run` and `psrange::check::run`.
-
-```rust
 struct Mine;
 
 impl Components for Mine {
     fn register<R: SimRng>(registry: &mut Registry<R>) {
-        registry.protocol("user.MaxGossip", |_, _| Ok(Box::new(MaxGossip { value: vec![0] })));
+        registry.protocol("user.Hello", |_, _| Ok(Box::new(Hello)));
     }
 }
 
 fn main() {
-    let args = std::env::args().skip(1).collect();
-    std::process::exit(psrange::sweep::run::<Mine>(args));
+    std::process::exit(cli::run::<Mine>(std::env::args().skip(1).collect()));
 }
 ```
 
-A sweep starts your binary again for each run. [One binary with all three commands](crates/psrange/tests/user_components.rs) also works.
+Save this as `config.txt`, then start it with `cargo run -- config.txt`:
+
+```properties
+random.seed 1
+simulation.cycles 2
+network.size 3
+protocol.hello user.Hello
+```
+
+Where to go next:
+
+- The [example crate](examples/own-components) has a cycle-driven protocol, an event-driven one with a timer and messages, controls, configuration files, and the sweep and check commands.
+- The [`pscore` documentation](crates/pscore/src/lib.rs) has a table of Java concepts and their Rust equivalents. `cargo doc --open -p pscore` shows it in a browser.
 
 ## Compatibility
 
@@ -233,6 +260,7 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results:ro -w /work peers
 | [`crates/pskernel`](crates/pskernel), [`crates/psgraph`](crates/psgraph) | Event queue, scheduling, statistics and graph algorithms |
 | [`crates/pstrace`](crates/pstrace) | Trace writer, reader and `tracediff` ([format](docs/TRACE_FORMAT.md)) |
 | `crates/java*` | Java's random numbers, math, number formatting and collection order |
+| [`examples/own-components`](examples/own-components) | A simulator with its own protocols and controls |
 | [`conformance`](conformance), [`oracle`](oracle), [`bench`](bench) | Java comparisons, fuzzer, test corpus and benchmarks |
 
 ## Documentation

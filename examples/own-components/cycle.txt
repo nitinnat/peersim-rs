@@ -1,0 +1,19 @@
+random.seed 42
+simulation.cycles 30
+network.size 1000
+
+protocol.lnk IdleProtocol
+protocol.max user.MaxGossip
+protocol.max.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+
+init.val LinearDistribution
+init.val.protocol max
+init.val.min 1
+init.val.max 1000
+
+control.agree user.Agreement
+control.agree.protocol max

@@ -157,6 +157,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "own-components"
+version = "0.1.0"
+dependencies = [
+ "pscore",
+ "psrange",
+]
+
+[[package]]
 name = "peersim-cli"
 version = "0.1.0"
 dependencies = [
