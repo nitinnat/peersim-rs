@@ -25,9 +25,16 @@ jobs:
         with:
           path: ${{ runner.temp }}/peersim-1.0.5.zip
           key: peersim-1.0.5-${{ steps.pin.outputs.sha256 }}
+          save-always: true
       - name: Download the PeerSim archive
         if: steps.archive.outputs.cache-hit != 'true'
-        run: curl -fsSL --retry 3 --max-time 120 -o "$RUNNER_TEMP/peersim-1.0.5.zip" "https://downloads.sourceforge.net/project/peersim/peersim-1.0.5.zip"
+        env:
+          SHA256: ${{ steps.pin.outputs.sha256 }}
+        run: |
+          archive="$RUNNER_TEMP/peersim-1.0.5.zip"
+          curl -fsSL --retry 3 --max-time 120 -o "$archive.part" "https://downloads.sourceforge.net/project/peersim/peersim-1.0.5.zip"
+          printf '%s  %s\n' "$SHA256" "$archive.part" | shasum -a 256 -c -
+          mv "$archive.part" "$archive"
       - name: Compare Rust with PeerSim 1.0.5
         env:
           PEERSIM_REFERENCE_ARCHIVE: ${{ runner.temp }}/peersim-1.0.5.zip
