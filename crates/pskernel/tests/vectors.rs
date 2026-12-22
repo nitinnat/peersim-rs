@@ -450,14 +450,14 @@ impl Stats {
 
 #[test]
 fn stats() {
-    let mut s = Stats::Plain(IncrementalStats::new());
+    let mut s = Stats::Plain(IncrementalStats::with_compat(true));
     let mut checked = 0;
     for line in data("stats.txt").lines() {
         let t: Vec<&str> = line.split(' ').collect();
         match t[0] {
-            "IS" => s = Stats::Plain(IncrementalStats::new()),
-            "MS" => s = Stats::Moment(MomentStats::new()),
-            "DS" => s = Stats::Median(MedianStats::new()),
+            "IS" => s = Stats::Plain(IncrementalStats::with_compat(true)),
+            "MS" => s = Stats::Moment(MomentStats::with_compat(true)),
+            "DS" => s = Stats::Median(MedianStats::with_compat(true)),
             "z" => match &mut s {
                 Stats::Plain(s) => s.reset(),
                 Stats::Moment(s) => s.reset(),
@@ -478,7 +478,7 @@ fn stats() {
                 let b = s.base();
                 assert_bits(b.min(), t[1], "min");
                 assert_bits(b.max(), t[2], "max");
-                assert_eq!(b.n(), num::<i32>(t[3]));
+                assert_eq!(b.n(), num::<i64>(t[3]));
                 assert_bits(b.sum(), t[4], "sum");
                 assert_bits(b.sqr_sum(), t[5], "sqrsum");
                 assert_bits(b.average(), t[6], "average");
@@ -518,6 +518,43 @@ fn stats() {
         checked += 1;
     }
     println!("stats: {checked} lines");
+}
+
+#[test]
+fn stats_outside_compatibility_mode() {
+    let stats = |compat, items: &[(f64, i32)]| {
+        let mut stats = IncrementalStats::with_compat(compat);
+        for &(item, k) in items {
+            stats.add_n(item, k);
+        }
+        stats
+    };
+
+    let many = [(1.0, i32::MAX), (2.0, i32::MAX), (2.0, 3)];
+    let fixed = stats(false, &many);
+    assert_eq!((fixed.n(), fixed.min_count(), fixed.max_count()), (4294967297, 2147483647, 2147483650));
+    assert!((fixed.average() - 1.5).abs() < 1e-9 && (fixed.var() - 0.25).abs() < 1e-9);
+    let compat = stats(true, &many);
+    assert_eq!((compat.n(), compat.min_count(), compat.max_count()), (1, 2147483647, -2147483646));
+
+    let close = [(1.7e9, 1), (1.7e9 + 1.0, 2), (1.7e9 + 2.0, 1)];
+    assert!((stats(false, &close).var() - 2.0 / 3.0).abs() < 1e-6);
+    assert!((stats(true, &close).var() - 2.0 / 3.0).abs() > 0.1);
+
+    for accurate in [
+        &[][..],
+        &[(3.5, 1)],
+        &[(0.1, 3), (7.3, 1), (-2.9, 2)],
+        &[(1.0, 1), (f64::INFINITY, 1), (2.0, 1)],
+        &[(1.0, 0), (2.0, 1), (5.0, 1)],
+    ] {
+        let (fixed, compat) = (stats(false, accurate), stats(true, accurate));
+        assert_eq!(format!("{:?}", fixed.to_fields()), format!("{:?}", compat.to_fields()));
+    }
+
+    let mut reset = fixed;
+    reset.reset();
+    assert_eq!(reset, IncrementalStats::new());
 }
 
 fn pow2(e: i64) -> f64 {

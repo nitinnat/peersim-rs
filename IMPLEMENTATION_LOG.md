@@ -198,3 +198,10 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Outside compatibility mode, missing configuration files, non-numeric values and invalid expressions are reported by name, `peersim` has `--help`, and unread command-line properties give a warning on stderr. Java's text and exit codes are unchanged with `PEERSIM_COMPAT=1.0.5`.
 - `Properties` records which keys were read and carries the compatibility setting. The warning covers only keys absent from the configuration files, and only successful runs outside `rangesim`, because failed runs and single sweep experiments read fewer keys.
 - Passed every property of 141 corpus configurations as an override. All reported keys were ones the 95 successful runs really did not use, such as components left out by `include`.
+## 2026-12-22 — Statistics and graph measurements
+
+- Fixed by default (#38, #41): `IncrementalStats` counts in 64 bits and keeps a running variance. The original variance is still printed while the two agree to one part in a million, so its last digits do not change where it was right. Five of 165 corpus cases change: the converged end of `example1`, `example3` and `edexample`, where the old variance was noise, and the two clustering cases below.
+- Fixed by default (#40): the clustering coefficient of a node with fewer than two neighbors is 0 and the node still counts in the average, as in NetworkX. Leaving such nodes out was rejected because the average would then cover a different set of nodes after each failure.
+- `weakly_connected_clusters` (#45) merges cluster indices instead of recoloring all nodes after each search, in both modes. The numbering and printed order are unchanged. One million sparse nodes, half of them failed, take 0.7 s in total.
+- `IncrementalStats::new` is the fixed version. Stock components use `with_compat`.
+- The full suite passed in compatibility mode, and 1,000 fresh random configurations had no divergences.

@@ -643,7 +643,7 @@ fn algorithms() {
                 }
                 b'c' => {
                     for i in 0..g.size() {
-                        res += &try_s(|| format!("{:x}", clustering(g, i).to_bits()));
+                        res += &try_s(|| format!("{:x}", clustering(g, i, true).to_bits()));
                         res.push(',');
                         if g.directed() {
                             break;
@@ -675,6 +675,25 @@ fn algorithms() {
             *op as char
         );
     }
+}
+
+/// Every search but the one from the hub finds a single node; the later half then joins the
+/// hub's cluster one by one. Takes minutes if each search looks at all nodes.
+#[test]
+fn many_clusters() {
+    const N: i32 = 200_000;
+    let mut g = NeighbourListGraph::with_size(3 * N, true);
+    for i in 0..N {
+        g.set_edge(N, i);
+        g.set_edge(N + 1 + i, N);
+    }
+    let mut ga = GraphAlgorithms::new();
+    let clusters = ga.weakly_connected_clusters(&g);
+    assert_eq!(clusters.len(), N as usize);
+    let joined = -(2 * N + 1);
+    assert_eq!(clusters.get(joined), Some(2 * N + 1));
+    assert!(ga.color[..=2 * N as usize].iter().all(|&c| c == joined));
+    assert!((2 * N + 1..3 * N).all(|i| ga.color[i as usize] == -(i + 1)));
 }
 
 // ----------------------------------------------------------------------- io

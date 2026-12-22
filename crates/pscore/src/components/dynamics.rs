@@ -403,7 +403,7 @@ impl Wiring for ByMethod {
                 if g.directed() {
                     throw(SimError::illegal_argument("graph is directed"));
                 }
-                psgraph::clustering(g, i);
+                psgraph::clustering(g, i, true);
             }
             ByMethod::HoldsLock => {}
             ByMethod::RingLattice(k) => psgraph::wire_ring_lattice(g, k),

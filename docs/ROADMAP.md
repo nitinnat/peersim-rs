@@ -39,6 +39,9 @@ the fixes are finished, as a second set of numbers.
 | `E2ETransport` | The last instance sets the `local` delay of all | This port |
 | `StringListParser` | A negative fractional end is rounded up, so `-3:-1.5` runs to -1, and `\|\|` in the end is read as a step separator | This port |
 | `CommonState` | `getIntTime` can become negative late in runs with an end time above 2^31 | This port |
+| `IncrementalStats` (all observers that print statistics) | The variance is noise, often 0 or far too large, when the values are close together compared with their mean, so `accuracy` can stop a run too early | This port |
+| `IncrementalStats` | The counts wrap above 2^31 items, which makes the mean of `BallExpansion` and `GraphStats` path lengths wrong or negative | This port |
+| `Clustering`, `GraphStats` | A node with one neighbor has coefficient 1 and one with none has NaN, so a tree looks clustered and one isolated node makes the average NaN. Both now count as 0, as in NetworkX | This port |
 
 These command-line errors are also clearer by default, with the same results for valid runs:
 
