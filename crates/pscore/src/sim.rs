@@ -385,8 +385,8 @@ impl Out {
 
 pub struct Sim<R: SimRng> {
     pub config: Config,
-    /// Keeps the defects of PeerSim 1.0.5 that docs/ROADMAP.md lists as fixed.
-    pub compat_1_0_5: bool,
+    /// `Properties::compat_1_0_5` of the configuration.
+    pub(crate) compat_1_0_5: bool,
     /// `CommonState.r`.
     pub rng: R,
     pub network: Network,
@@ -448,8 +448,8 @@ impl<R: SimRng> Sim<R> {
         trace_step: i64,
     ) -> Self {
         Sim {
+            compat_1_0_5: config.properties().compat_1_0_5,
             config,
-            compat_1_0_5: false,
             rng,
             network: Network::default(),
             protocols: Protocols {
@@ -734,6 +734,7 @@ impl<R: SimRng> Sim<R> {
             }
             "peersim.config.ConfigProperties" | "peersim.config.ParsedProperties" => {
                 let mut properties = Properties::new();
+                properties.compat_1_0_5 = self.compat_1_0_5;
                 let result = if class == "peersim.config.ParsedProperties" {
                     properties.load_file(name)
                 } else {

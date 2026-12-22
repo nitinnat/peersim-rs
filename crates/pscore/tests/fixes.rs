@@ -28,6 +28,7 @@ impl Write for Captured {
 
 fn run(config: &str, registry: Registry<Rng>, compat: bool) -> (SimResult<()>, Vec<String>) {
     let mut properties = Properties::new();
+    properties.compat_1_0_5 = compat;
     properties.load_parsed(config).unwrap();
     let stdout = Captured::default();
     let mut sim = Sim::new(
@@ -37,7 +38,6 @@ fn run(config: &str, registry: Registry<Rng>, compat: bool) -> (SimResult<()>, V
         Box::new(stdout.clone()),
         0,
     );
-    sim.compat_1_0_5 = compat;
     let result = pscore::catch(|| engine::run(&mut sim)).and_then(|r| r).map(|_| ());
     sim.finish().unwrap();
     let text = String::from_utf8(stdout.0.borrow().clone()).unwrap();
@@ -180,4 +180,150 @@ fn cycle_events_can_outlive_an_outage() {
     assert_eq!(ticks(schedule, false), [0, 10, 40, 50]);
     assert_eq!(ticks(both, false), [0, 10, 20, 30, 40, 50]);
     assert_eq!(ticks(both, true), [0, 10]);
+}
+
+#[test]
+fn logical_operators_and_comparisons_give_integers() {
+    let value = |expression: &str, compat| {
+        let mut properties = Properties::new();
+        properties.compat_1_0_5 = compat;
+        properties.set("x", expression);
+        Config::new(properties).unwrap().get_int("x")
+    };
+    for (expression, expected) in [
+        ("1 && 0", 0),
+        ("1 && 2.5", 1),
+        ("0 || 0", 0),
+        ("0 || 3", 1),
+        ("1 < 2", 1),
+        ("2 <= 1.5", 0),
+        ("2 > 2", 0),
+        ("2 >= 2.0", 1),
+        ("3 == 3.0", 1),
+        ("3 != 3", 0),
+        ("5 * (1 < 2 && !(2 < 1))", 5),
+    ] {
+        assert_eq!(value(expression, false).ok(), Some(expected), "{expression}");
+        assert!(value(expression, true).is_err(), "{expression}");
+    }
+}
+
+#[test]
+fn continuation_removes_only_the_backslash() {
+    let value = |text: &str, compat| {
+        let mut properties = Properties::new();
+        properties.compat_1_0_5 = compat;
+        properties.load_parsed(text).ok()?;
+        properties.get("x").map(String::from)
+    };
+    assert_eq!(value("x one\\\ntwo\n", false).as_deref(), Some("one two"));
+    assert_eq!(value("x one\\\ntwo\n", true).as_deref(), Some("on two"));
+    for compat in [false, true] {
+        assert_eq!(value("x one \\\ntwo\n", compat).as_deref(), Some("one two"));
+    }
+    assert_eq!(value("\\\nx one\n", false).as_deref(), Some("one"));
+    assert_eq!(value("\\\nx one\n", true), None);
+}
+
+#[test]
+fn overloaded_nodes_find_underloaded_peers() {
+    // only node 1 has a neighbor, and it is the overloaded one
+    let config = "random.seed 1\nsimulation.cycles 1\nnetwork.size 2\n\
+        protocol.l IdleProtocol\n\
+        protocol.b example.loadbalance.AvgBalance\nprotocol.b.linkable l\n\
+        init.w WireStar\ninit.w.protocol l\n\
+        init.v LinearDistribution\ninit.v.protocol b\ninit.v.min 0\ninit.v.max 10\n\
+        control.o SingleValueObserver\ncontrol.o.protocol b\ncontrol.o.at -1\ncontrol.o.FINAL\n";
+    let last = |compat| {
+        let (result, lines) = run(config, Registry::new(), compat);
+        assert_eq!(result, Ok(()));
+        lines.last().unwrap().clone()
+    };
+    assert!(last(false).starts_with("control.o: 1.0 9.0 "), "{}", last(false));
+    assert!(last(true).starts_with("control.o: 0.0 10.0 "), "{}", last(true));
+}
+
+#[test]
+fn every_balancer_computes_its_average_in_every_experiment() {
+    let config = "random.seed 1\nsimulation.cycles 1\nsimulation.experiments 2\nnetwork.size 5\n\
+        protocol.l IdleProtocol\n\
+        protocol.a example.loadbalance.AvgBalance\nprotocol.a.linkable l\n\
+        protocol.b example.loadbalance.AvgBalance\nprotocol.b.linkable l\n\
+        init.w WireStar\ninit.w.protocol l\n\
+        init.a UniformDistribution\ninit.a.protocol a\ninit.a.max 100\n\
+        init.b UniformDistribution\ninit.b.protocol b\ninit.b.max 1000\n";
+    let averages = |compat| {
+        let (result, mut lines) = run(config, Registry::new(), compat);
+        assert_eq!(result, Ok(()));
+        lines.retain(|line| line.starts_with("AVG only once"));
+        lines.sort();
+        lines.dedup();
+        lines.len()
+    };
+    assert_eq!((averages(false), averages(true)), (4, 1));
+}
+
+const STAR: &str = "random.seed 1\nsimulation.cycles 1\nnetwork.size 100\n\
+    protocol.l IdleProtocol\ninit.w WireStar\ninit.w.protocol l\n";
+
+#[test]
+fn undirected_observers_see_changes_within_a_cycle() {
+    let config = format!(
+        "{STAR}control.a DegreeStats\ncontrol.a.protocol l\ncontrol.a.undir\n\
+         control.b Shuffle\n\
+         control.c DegreeStats\ncontrol.c.protocol l\ncontrol.c.undir\n"
+    );
+    let unchanged = |compat| {
+        let (result, lines) = run(&config, Registry::new(), compat);
+        assert_eq!(result, Ok(()));
+        lines[0].strip_prefix("control.a") == lines[1].strip_prefix("control.c")
+    };
+    assert!(unchanged(false));
+    assert!(!unchanged(true));
+}
+
+#[test]
+fn random_removal_follows_its_own_shuffles() {
+    let config = format!(
+        "{STAR}control.r RandRemoval\ncontrol.r.protocol l\ncontrol.r.undir\ncontrol.r.n 5\n"
+    );
+    // node 0 is the hub at first, so a stale graph keeps every prefix connected
+    let always_connected = |compat| {
+        let (result, lines) = run(&config, Registry::new(), compat);
+        assert_eq!(result, Ok(()));
+        lines[1..].iter().all(|line| line.ends_with(" 1.0"))
+    };
+    assert!(!always_connected(false));
+    assert!(always_connected(true));
+}
+
+/// Prints the latency of protocols 0 and 1.
+struct Latencies;
+
+impl<R: SimRng> Control<R> for Latencies {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        let node = sim.network.get(0);
+        for pid in 0..2 {
+            let latency = sim.latency(pid, node, node)?;
+            sim.println(latency);
+        }
+        Ok(false)
+    }
+}
+
+#[test]
+fn each_transport_keeps_its_local_delay() {
+    let config = "random.seed 1\nsimulation.endtime 1\nnetwork.size 1\n\
+        protocol.a E2ETransport\nprotocol.a.local 5\n\
+        protocol.b E2ETransport\nprotocol.b.local 50\n\
+        control.l user.Latencies\ncontrol.l.at 0\n";
+    let latencies = |compat| {
+        let mut registry = Registry::new();
+        registry.control("user.Latencies", |_, _| Ok(Box::new(Latencies)));
+        let (result, lines) = run(config, registry, compat);
+        assert_eq!(result, Ok(()));
+        lines
+    };
+    assert_eq!(latencies(false), ["10", "100"]);
+    assert_eq!(latencies(true), ["100", "100"]);
 }

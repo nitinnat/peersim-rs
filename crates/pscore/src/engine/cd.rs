@@ -16,7 +16,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     if sim.state.clock.end_time() < 0 {
         sim.state
             .clock
-            .set_end_time(cycles.into())
+            .set_end_time(cycles.into(), sim.compat_1_0_5)
             .map_err(|e| SimError::runtime(e.to_string()))?;
     }
     sim.state.set_cycle(0);
@@ -71,7 +71,6 @@ pub fn check_config(mut config: Config, engine: Engine) -> SimResult<()> {
     config.set_property(duration, "0");
     let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
     let mut sim = Sim::new(config, Registry::new(), rng, Box::new(std::io::stdout()), 0);
-    sim.compat_1_0_5 = crate::cli::compat_from_env().map_err(SimError::runtime)?;
     let result = crate::catch(|| match engine {
         Engine::CycleDriven => next_experiment(&mut sim),
         Engine::EventDriven => ed::next_experiment(&mut sim),

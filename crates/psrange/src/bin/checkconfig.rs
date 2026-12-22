@@ -1,20 +1,23 @@
 use psconfig::{Config, ConfigError, Properties};
 use pscore::engine::{cd, Engine};
-use pscore::SimError;
+use pscore::{cli, SimError};
 use pskernel::SchedulerError;
 use psrange::{range_parts, values};
 use std::process::{Command, ExitCode, Stdio};
 
 fn run(args: &[String]) -> Result<(), ()> {
-    let mut config = Config::checking(Properties::from_args(args).map_err(|_| ())?.properties)
-        .map_err(|_| ())?;
+    let compat = cli::compat_from_env().map_err(|error| eprintln!("checkconfig: {error}"))?;
+    let properties = Properties::from_args(args, compat)
+        .map_err(|_| ())?
+        .properties;
+    let mut config = Config::checking(properties).map_err(|_| ())?;
     if config.properties().get("debug.config") == Some("context") {
         return Err(());
     }
     for name in config.get_names("range").map_err(|_| ())? {
         let definition = config.get_string(&name).map_err(|_| ())?;
         let (parameter, list) = range_parts(&definition).ok_or(())?;
-        let values = values(list).map_err(|_| ())?;
+        let values = values(list, compat).map_err(|_| ())?;
         config.set_property(parameter, values.first().ok_or(())?);
     }
     if let Some(engine) = Engine::of(|name| config.contains(name)) {

@@ -16,7 +16,11 @@ const SEED: &str = "random.seed";
 
 fn load(args: &[String]) -> Result<Properties, u8> {
     eprintln!("Simulator: loading configuration");
-    match Properties::from_args(args) {
+    let compat = cli::compat_from_env().map_err(|error| {
+        eprintln!("rangesim: {error}");
+        2
+    })?;
+    match Properties::from_args(args, compat) {
         Ok(loaded) => {
             loaded.stderr.iter().for_each(|line| eprintln!("{line}"));
             Ok(loaded.properties)
@@ -35,8 +39,8 @@ fn uncaught(error: ConfigError) -> SimError {
     }
 }
 
-fn range_values(list: &str) -> SimResult<Vec<String>> {
-    values(list).map_err(|error| match error {
+fn range_values(list: &str, compat_1_0_5: bool) -> SimResult<Vec<String>> {
+    values(list, compat_1_0_5).map_err(|error| match error {
         ListError::Format(_) | ListError::TooLong => SimError::illegal_argument(error.to_string()),
         ListError::Eval(error) => uncaught(error),
         ListError::NullExpression => SimError::Java {
@@ -48,14 +52,15 @@ fn range_values(list: &str) -> SimResult<Vec<String>> {
 
 fn axes(config: &Config) -> SimResult<Vec<(String, Vec<String>)>> {
     let names = config.get_names("range").map_err(uncaught)?;
+    let compat = config.properties().compat_1_0_5;
     let mut axes = Vec::new();
     if names.is_empty() || config.contains(EXPERIMENTS) {
         axes.push((
             "EXP".into(),
-            range_values(&format!(
-                "1:{}",
-                config.get_int_or(EXPERIMENTS, 1).map_err(uncaught)?
-            ))?,
+            range_values(
+                &format!("1:{}", config.get_int_or(EXPERIMENTS, 1).map_err(uncaught)?),
+                compat,
+            )?,
         ));
     }
     for name in &names {
@@ -71,7 +76,7 @@ fn axes(config: &Config) -> SimResult<Vec<(String, Vec<String>)>> {
                 None => SimError::index_out_of_bounds(index as i64, names.len()),
             });
         };
-        axes.push((parameter.into(), range_values(list)?));
+        axes.push((parameter.into(), range_values(list, compat)?));
     }
     Ok(axes)
 }

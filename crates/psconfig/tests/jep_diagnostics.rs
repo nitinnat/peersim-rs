@@ -96,6 +96,7 @@ fn matches_java_jep_diagnostics() {
 
 fn rust_jep_diagnostics() {
     let mut props = Properties::new();
+    props.compat_1_0_5 = true;
     props.set("bad", "1/0");
     props.set("x", "2");
     for expression in EXPRESSIONS {

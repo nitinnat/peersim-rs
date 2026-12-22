@@ -3,6 +3,7 @@
 //! discovers symbols, and the operator set including its wiring mistakes.
 
 use num_bigint::{BigInt, Sign};
+use std::cmp::Ordering;
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write;
 
@@ -857,9 +858,40 @@ impl std::fmt::Display for EvaluationError<'_> {
     }
 }
 
-fn apply(op: Op, stack: &mut Vec<Value>) -> Result<Value, EvaluationError<'static>> {
+/// The operators `Operators` gets wrong, as JEP defines them: 1 for true and 0 for false.
+fn logical(op: Op, a: &Number, b: &Number) -> bool {
+    let (x, y) = (a.double_value(), b.double_value());
+    let order = match (a, b) {
+        (Number::Int(a), Number::Int(b)) => Some(a.cmp(b)),
+        _ => x.partial_cmp(&y),
+    };
+    match op {
+        Op::And => x != 0.0 && y != 0.0,
+        Op::Or => x != 0.0 || y != 0.0,
+        Op::Cmp(Kind::Lt) => order.is_some_and(Ordering::is_lt),
+        Op::Cmp(Kind::Gt) => order.is_some_and(Ordering::is_gt),
+        Op::Cmp(Kind::Le) => order.is_some_and(Ordering::is_le),
+        Op::Cmp(Kind::Ge) => order.is_some_and(Ordering::is_ge),
+        Op::Cmp(Kind::Ne) => order != Some(Ordering::Equal),
+        _ => order == Some(Ordering::Equal),
+    }
+}
+
+fn apply(
+    op: Op,
+    stack: &mut Vec<Value>,
+    compat_1_0_5: bool,
+) -> Result<Value, EvaluationError<'static>> {
     use EvaluationError::{Command, Failed};
     const INVALID_TYPE: EvaluationError<'static> = Command("Invalid parameter type");
+    if !compat_1_0_5 && matches!(op, Op::And | Op::Or | Op::Cmp(_)) {
+        let right = stack.pop().ok_or(Failed)?;
+        let left = stack.pop().ok_or(Failed)?;
+        let (Value::Num(a), Value::Num(b)) = (left, right) else {
+            return Err(INVALID_TYPE);
+        };
+        return Ok(Value::Num(Number::Int(logical(op, &a, &b).into())));
+    }
     let right = stack.pop().ok_or(Failed)?;
     Ok(match (op, right) {
         (Op::UMinus, Value::Num(Number::Int(b))) => Value::Num(Number::Int(-b)),
@@ -914,6 +946,7 @@ fn apply(op: Op, stack: &mut Vec<Value>) -> Result<Value, EvaluationError<'stati
 pub(crate) fn evaluate<'a>(
     expression: &'a Expression,
     variables: &HashMap<String, Option<Number>>,
+    compat_1_0_5: bool,
 ) -> Result<Value, EvaluationError<'a>> {
     let code = expression
         .code
@@ -930,7 +963,7 @@ pub(crate) fn evaluate<'a>(
                     .flatten()
                     .ok_or_else(|| EvaluationError::UnboundVariable(name.clone()))?,
             ),
-            Instr::Op(op) => apply(*op, &mut stack)?,
+            Instr::Op(op) => apply(*op, &mut stack, compat_1_0_5)?,
         };
         stack.push(value);
     }
