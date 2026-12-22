@@ -228,6 +228,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `checkconfig` rejected `WireByMethod` without `class`, although the simulator uses `GraphFactory` for it. Fixed by default.
 - `rangesim` and `checkconfig` have `--help` and `-h` and print their usage without arguments. An invalid `PEERSIM_COMPAT` is an error with a message in both.
 - `rangesim` collects the unread-property warnings of its runs and prints those that every run gave, if all runs succeeded.
+
 ## 2026-12-22 — Node creation and memory under churn
 
 - Added `Sim::clone_node_with`, which lets a running protocol create a node with Java's timing by passing its own column (#22). Deferring the clone until the column is back was rejected: the handler could not touch the new node's state, and would copy whatever `from` held later.
