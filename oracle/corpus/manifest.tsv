@@ -57,6 +57,7 @@ rep_clustering	corpus/configs/rep_clustering.txt	-	-
 rep_clustering_fast	corpus/configs/rep_clustering.txt	-	graphobserver.fast=1
 rep_connectivity	corpus/configs/rep_connectivity.txt	-	-
 rep_connectivity_big	corpus/configs/rep_connectivity_big.txt	-	-
+rep_connectivity_stale_undir	corpus/configs/rep_connectivity_stale_undir.txt	-	-
 rep_degreestats	corpus/configs/rep_degreestats.txt	-	-
 rep_degreestats_dead	corpus/configs/rep_degreestats_dead.txt	-	-
 rep_graphprinter	corpus/configs/rep_graphprinter.txt	-	-

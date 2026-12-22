@@ -588,7 +588,10 @@ impl<K: JavaHash, V> JavaHashMap<K, V> {
 
     /// `clear`: the table keeps its size.
     pub fn clear(&mut self) {
-        self.table.fill(NIL);
+        for node in self.nodes.0.iter().flatten() {
+            let index = self.index(node.hash);
+            self.table[index] = NIL;
+        }
         self.nodes.0.clear();
         self.free.clear();
         self.len = 0;
