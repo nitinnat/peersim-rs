@@ -252,3 +252,90 @@ fn control_starts_a_protocol_that_tells_its_events_apart() {
     let join = sim.protocols.column::<Join>(0).unwrap();
     assert_eq!((join.pings, join.pongs), (3, 3));
 }
+
+/// Runs a control with these times in both engines and both modes, checks that they agree,
+/// and returns the times it ran at.
+fn run_scheduled(times: &str, options: &str) -> (SimResult<()>, Vec<i64>) {
+    struct Replay {
+        times: Vec<i64>,
+    }
+
+    impl<R: SimRng> Control<R> for Replay {
+        fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+            sim.println(sim.time());
+            Ok(sim.time() == 7)
+        }
+
+        fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+            Some(Box::new(std::mem::take(&mut self.times).into_iter()))
+        }
+    }
+
+    let run = |duration: &str, compat| {
+        let mut properties = Properties::new();
+        properties.compat_1_0_5 = compat;
+        properties
+            .load_parsed(&format!(
+                "random.seed 1\n{duration} 10\nnetwork.size 1\n\
+                 control.r user.Replay\ncontrol.r.times {times}\n{options}"
+            ))
+            .unwrap();
+        let mut registry = Registry::new();
+        registry.control("user.Replay", |prefix, sim| {
+            let times = sim.config.get_string(&format!("{prefix}.times"))?;
+            let times = times.split_terminator(',').map(|time| time.parse().unwrap()).collect();
+            Ok(Box::new(Replay { times }))
+        });
+        let stdout = Captured::default();
+        let mut sim = Sim::untraced(
+            Config::new(properties).unwrap(),
+            registry,
+            Box::new(stdout.clone()),
+        );
+        let result = engine::run(&mut sim).map(|_| ());
+        let text = String::from_utf8(stdout.0.borrow().clone()).unwrap();
+        let ran = text.lines().filter(|l| !l.is_empty()).map(|l| l.parse().unwrap()).collect();
+        (result, ran)
+    };
+    let expected = run("simulation.cycles", false);
+    assert_eq!(run("simulation.cycles", true), expected);
+    assert_eq!(run("simulation.endtime", false), expected);
+    assert_eq!(run("simulation.endtime", true), expected);
+    expected
+}
+
+#[test]
+fn control_supplies_its_own_schedule() {
+    assert_eq!(run_scheduled("0,1,4,12", ""), (Ok(()), vec![0, 1, 4]));
+    assert_eq!(run_scheduled("", ""), (Ok(()), vec![]));
+    // the configured times are not used
+    assert_eq!(run_scheduled("3", "control.r.step 1\n"), (Ok(()), vec![3]));
+    // it stops the run at 7
+    assert_eq!(run_scheduled("2,7,8", ""), (Ok(()), vec![2, 7]));
+    let experiments = run_scheduled("2,5", "simulation.experiments 2\n");
+    assert_eq!(experiments, (Ok(()), vec![2, 5, 2, 5]));
+}
+
+#[test]
+fn control_with_its_own_schedule_still_runs_after_the_simulation() {
+    let (result, ran) = run_scheduled("3,7", "control.r.FINAL\n");
+    assert_eq!(result, Ok(()));
+    assert_eq!(ran, [3, 7, 7]);
+}
+
+#[test]
+fn own_schedule_must_increase() {
+    let error = |message: &str| Err(SimError::illegal_argument(message));
+    assert_eq!(
+        run_scheduled("4,2", ""),
+        (error("control.r: schedule has time 2 after 4"), vec![4])
+    );
+    assert_eq!(
+        run_scheduled("4,4", ""),
+        (error("control.r: schedule has time 4 after 4"), vec![4])
+    );
+    assert_eq!(
+        run_scheduled("-3", ""),
+        (error("control.r: schedule has negative time -3"), vec![])
+    );
+}

@@ -65,11 +65,9 @@ never released.
 - `E2ETransport` instances share the routers of the last one. The router network is global, so a node has one place in it.
 - `MomentStats` differs from the usual definitions of both skewness and kurtosis. No component uses it.
 
-### Next
+### Added
 
-| Area | Problem |
-| --- | --- |
-| Event engine | Let a control supply its own schedule, as upstream r560 does |
+- A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes. No stock component uses it.
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 

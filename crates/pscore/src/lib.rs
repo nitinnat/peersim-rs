@@ -138,6 +138,7 @@
 //! | `CommonState.r.nextInt(n)` | `sim.rng.next_int_bound(n)` |
 //! | `CommonState.getTime()` | `sim.time()` |
 //! | `EDSimulator.add(delay, event, node, pid)` | `sim.add_event(delay, Box::new(event), node, pid)?` |
+//! | A control that implements `SchedulerI` (PeerSim trunk, after 1.0.5) | [`Control::schedule`] |
 //! | `transport.send(src, dest, msg, pid)` | `sim.send(transport_pid, src, dest, Box::new(msg), pid)?` |
 //! | Any object as an event | A type that implements [`Event`] |
 //! | `event instanceof Ping`, `(Ping) event` | `event.is::<Ping>()`, `event.downcast_ref::<Ping>()` |

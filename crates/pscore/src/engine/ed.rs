@@ -1,12 +1,12 @@
 //! `peersim.edsim.EDSimulator` with its `ControlEvent`.
 
 use super::cd::reset_network;
-use super::run_initializers;
+use super::{run_initializers, Schedule};
 use crate::error::{SimError, SimResult};
 use crate::network::{FailState, NodeId};
 use crate::protocol::Control;
 use crate::sim::{Payload, Sim, SimRng, WhileDown, PHASE_UNKNOWN, POST_SIMULATION};
-use pskernel::{Heap, Scheduler};
+use pskernel::Heap;
 
 const PAR_PQ: &str = "simulation.eventqueue";
 
@@ -108,7 +108,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
         return Err(SimError::illegal_argument("Too many control objects"));
     }
     for (order, (_, schedule)) in controls.iter_mut().enumerate() {
-        let next = schedule.get_next();
+        let next = schedule.advance()?;
         if next >= 0 {
             sim.schedule_control(next, order)?;
         }
@@ -128,7 +128,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
 /// True when the run is over.
 fn execute_next<R: SimRng>(
     sim: &mut Sim<R>,
-    controls: &mut [(Box<dyn Control<R>>, Scheduler)],
+    controls: &mut [(Box<dyn Control<R>>, Schedule)],
     log: &mut Log,
 ) -> SimResult<bool> {
     let Some((time, event)) = sim.next_event() else {
@@ -156,7 +156,7 @@ fn execute_next<R: SimRng>(
         };
         let (control, schedule) = &mut controls[order];
         let stop = control.execute(sim)?;
-        let next = schedule.get_next();
+        let next = schedule.advance()?;
         if next >= 0 {
             sim.schedule_control(next, order)?;
         }

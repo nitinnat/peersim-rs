@@ -219,3 +219,9 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `checkconfig` rejected `WireByMethod` without `class`, although the simulator uses `GraphFactory` for it. Fixed by default.
 - `rangesim` and `checkconfig` have `--help` and `-h` and print their usage without arguments. An invalid `PEERSIM_COMPAT` is an error with a message in both.
 - `rangesim` collects the unread-property warnings of its runs and prints those that every run gave, if all runs succeeded.
+
+## 2026-12-22 — Schedules supplied by controls
+
+- Added `Control::schedule`, an optional iterator over the times a control runs at, for schedules that `step` and `at` cannot express. Without it an event-driven control has to run at every time unit to follow a trace. Upstream r560 does this with an interface of four methods, for the event-driven engine only.
+- Both engines take the next time after each run and reject times that do not increase, which in the event queue would move the clock back. `FINAL` still comes from the configuration.
+- No stock component overrides it, so it needs no compatibility switch.

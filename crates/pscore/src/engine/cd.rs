@@ -1,6 +1,6 @@
 //! `peersim.cdsim.CDSimulator`.
 
-use super::{ed, run_initializers, Engine};
+use super::{ed, run_initializers, Engine, Schedule};
 use crate::cli::Components;
 use crate::components::cdsim::FullNextCycle;
 use crate::error::{SimError, SimResult};
@@ -33,11 +33,13 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
         None
     } else {
         let control: Box<dyn Control<R>> = Box::new(FullNextCycle::new(" ", sim)?);
-        Some((control, sim.scheduler(" ", true)?))
+        Some((control, Schedule::configured(sim.scheduler(" ", true)?)))
     };
     let mut controls = Vec::with_capacity(names.len() + 1);
     for name in &names {
-        controls.push(sim.scheduled_control(name, true)?);
+        let (control, mut schedule) = sim.scheduled_control(name, true)?;
+        schedule.advance()?;
+        controls.push((control, schedule));
     }
     controls.extend(default_cycle);
     eprintln!("CDSimulator: loaded controls [{}]", names.join(", "));
@@ -46,11 +48,13 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let cycles = if sim.is_recovering() { 0 } else { cycles };
     'cycles: for cycle in 0..cycles {
         sim.state.set_cycle(cycle);
-        let scheduled = controls
-            .iter_mut()
-            .filter(|(_, schedule)| schedule.active(i64::from(cycle)));
-        for (control, _) in scheduled {
-            if control.execute(sim)? {
+        for (control, schedule) in &mut controls {
+            if !schedule.active(i64::from(cycle)) {
+                continue;
+            }
+            let stop = control.execute(sim)?;
+            schedule.advance()?;
+            if stop {
                 break 'cycles;
             }
         }

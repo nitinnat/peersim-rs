@@ -5,7 +5,9 @@ pub mod ed;
 
 use crate::components::wave3_graph::overlay::Overlay;
 use crate::error::{catch, SimError, SimResult};
+use crate::protocol::Control;
 use crate::sim::{Sim, SimRng};
+use pskernel::Scheduler;
 use pstrace::Tracer;
 use std::time::Instant;
 
@@ -76,6 +78,76 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
         network_test(sim)?;
     }
     Ok(Some(engine))
+}
+
+enum Times {
+    Configured(Scheduler),
+    Own {
+        name: String,
+        times: Box<dyn Iterator<Item = i64>>,
+        next: i64,
+    },
+}
+
+pub(crate) struct Schedule {
+    times: Times,
+    fin: bool,
+}
+
+impl Schedule {
+    pub(crate) fn new<R: SimRng>(
+        name: &str,
+        control: &mut dyn Control<R>,
+        use_default: bool,
+        sim: &Sim<R>,
+    ) -> SimResult<Self> {
+        Ok(match control.schedule() {
+            Some(times) => Schedule {
+                times: Times::Own {
+                    name: name.to_string(),
+                    times,
+                    next: -1,
+                },
+                fin: sim.config.contains(&format!("{name}.FINAL")),
+            },
+            None => Self::configured(sim.scheduler(name, use_default)?),
+        })
+    }
+
+    pub(crate) fn configured(scheduler: Scheduler) -> Self {
+        Schedule {
+            fin: scheduler.fin,
+            times: Times::Configured(scheduler),
+        }
+    }
+
+    fn active(&self, time: i64) -> bool {
+        match &self.times {
+            Times::Configured(scheduler) => scheduler.active(time),
+            Times::Own { next, .. } => *next == time,
+        }
+    }
+
+    /// Moves to the next time and returns it, negative if there is none.
+    fn advance(&mut self) -> SimResult<i64> {
+        match &mut self.times {
+            Times::Configured(scheduler) => Ok(scheduler.get_next()),
+            Times::Own { name, times, next } => {
+                let previous = *next;
+                *next = match times.next() {
+                    Some(time) if time <= previous => {
+                        return Err(SimError::illegal_argument(if time < 0 {
+                            format!("{name}: schedule has negative time {time}")
+                        } else {
+                            format!("{name}: schedule has time {time} after {previous}")
+                        }));
+                    }
+                    time => time.unwrap_or(-1),
+                };
+                Ok(*next)
+            }
+        }
+    }
 }
 
 /// `Network.test`: everything it prints goes to stderr, which leaves what it throws.
