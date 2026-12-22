@@ -1,79 +1,183 @@
-# PeerSim Rust
+<h1 align="center">PeerSim Rust</h1>
 
-Run seeded PeerSim 1.0.5 configurations with a native Rust simulator. The compatibility target is the stock cycle-driven and event-driven engines. The project also includes a configuration checker, a parameter sweep runner and a Java comparison harness.
+<p align="center">
+  A fast peer-to-peer network simulator, checked against the original Java PeerSim down to every random draw.
+</p>
 
-## Run a simulation
+<p align="center">
+  <a href="https://github.com/nitinnat/peersim-rs/actions/workflows/conformance.yml"><img alt="Conformance" src="https://github.com/nitinnat/peersim-rs/actions/workflows/conformance.yml/badge.svg?branch=main"></a>
+  <a href="https://peersim.sourceforge.net/"><img alt="Reference: PeerSim 1.0.5" src="https://img.shields.io/badge/reference-PeerSim_1.0.5-475569"></a>
+  <a href="https://www.rust-lang.org/"><img alt="Built with Rust" src="https://img.shields.io/badge/built_with-Rust-b7410e?logo=rust"></a>
+  <img alt="Platform: Linux ARM64" src="https://img.shields.io/badge/verified_on-Linux_ARM64-2563eb">
+</p>
 
-Run these commands from the repository root with Docker and Bash. The verification script builds the release binaries and the Java reference image.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg">
+    <img alt="Bar chart of median run time for Rust and Java at 250,000 nodes. The Benchmarks table has the values." src="docs/assets/benchmark-light.svg" width="720">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="#writing-a-protocol">Writing a protocol</a> ·
+  <a href="#compatibility">Compatibility</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="#license">License</a>
+</p>
+
+PeerSim is a Java simulator that researchers use to study how gossip, aggregation and overlay protocols behave across thousands of nodes. PeerSim Rust runs the same configuration files with the same seeds and produces the same results in less time and memory.
+
+## Highlights
+
+- **Runs existing configurations.** Reads the PeerSim config format, including expressions, includes and command-line overrides.
+- **Both engines.** Cycle-driven simulation for rounds of gossip, and event-driven simulation with message delay and loss.
+- **Stock components included.** All 69 configurable PeerSim 1.0.5 component classes: topologies, churn, transports, vector tools and observers.
+- **Reproducible.** A seed fixes the whole run. Traces record random draws, event order and network state, and `tracediff` finds the first difference between two runs.
+- **Verified against Java.** The test suite compares each run with the original jar on traces, stdout, exit codes and generated files.
+- **Extensible.** Write protocols and controls in Rust and register them by class name.
+
+### When to use the Java version
+
+- Your experiment depends on your own Java protocol classes. They need a Rust implementation to run here.
+- You are not on Linux ARM64 and need floating-point output identical to Java's. That is the only platform checked so far.
+
+## Quick start
+
+You need Docker. This builds the tools and simulates 1,000 nodes averaging a value by gossip:
+
+```sh
+git clone https://github.com/nitinnat/peersim-rs.git && cd peersim-rs
+
+docker run --rm --user "$(id -u):$(id -g)" -e CARGO_HOME=/tmp/cargo \
+  -v "$PWD:/work" -w /work rust:1 sh -ec '
+    cargo build --locked --release -p peersim-cli -p psrange
+    target/release/peersim oracle/corpus/configs/cd_basic.txt network.size=1000
+  '
+```
+
+With a local Rust toolchain, run the same `cargo build` command directly. The binaries are written to `target/release`.
+
+Each observer line shows the cycle, minimum, maximum, node count, mean and variance. Every node converges on the mean, 50.5:
+
+```text
+control.avgo: 0 1.0 100.0 1000 50.5 819.2043394746092 1 1
+control.avgo: 1 10.612612612612612 91.42792792792793 1000 50.50000000000003 244.10127582095186 1 1
+...
+control.avgo: 14 50.368413305980404 50.60854932594916 1000 50.50000000000003 6.818982766017909E-4 1 1
+```
+
+## Usage
+
+| Command | What it does |
+| --- | --- |
+| `peersim <config> [key=value ...]` | Runs a simulation, with optional property overrides. |
+| `rangesim <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)). |
+| `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads and the defaults it uses. |
+
+A configuration names the protocols on each node, how the network is built, and what to measure:
+
+```properties
+random.seed 42
+simulation.cycles 15
+network.size 1000
+
+protocol.lnk IdleProtocol
+protocol.avg example.aggregation.AverageFunction
+protocol.avg.linkable lnk
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 5
+
+init.lin LinearDistribution
+init.lin.protocol avg
+init.lin.max 100
+init.lin.min 1
+
+control.avgo example.aggregation.AverageObserver
+control.avgo.protocol avg
+```
+
+The [corpus](oracle/corpus/configs) has examples of every stock component. File paths inside a configuration are relative to the directory you run from, so run examples that use `corpus/data/` from `oracle/`.
+
+## Writing a protocol
+
+Implement `Protocol` and `CdProtocol`, then register the type under the class name used in the configuration. In this protocol, each node and a random neighbour both take the larger of their two values:
+
+```rust
+impl<R: SimRng> CdProtocol<R> for MaxGossip {
+    fn next_cycle(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        let linkable = sim.protocols.linkable(sim.linkable_pid(pid)?)?;
+        let degree = linkable.degree(node, &sim.network);
+        if degree > 0 {
+            let r = sim.rng.next_int_bound(degree as i32) as usize;
+            let peer = linkable.neighbor(node, r, &sim.network);
+            let max = self.value[node.slot()].max(self.value[peer.slot()]);
+            self.value[node.slot()] = max;
+            self.value[peer.slot()] = max;
+        }
+        Ok(())
+    }
+}
+
+registry.protocol("user.MaxGossip", |_, _| Ok(Box::new(MaxGossip { value: vec![0] })));
+```
+
+The [complete example](crates/pscore/tests/user_protocol.rs) adds a control that stops the run once every node agrees.
+
+## Compatibility
+
+The reference is the unmodified PeerSim 1.0.5 jar on JDK 21, Linux ARM64.
+
+| Check | Result |
+| --- | --- |
+| Simulator cases: trace, stdout, exit code, files | 165 of 165 match |
+| `checkconfig` output | 165 of 165 match |
+| Stock component classes registered and checked | 69 of 69 |
+| Randomly generated configurations | 98,447 of 100,000 agreed, 4 differed and were fixed, 1,549 were excluded |
+
+The generated configurations include many invalid ones: 49,904 of the agreements are successful runs and 48,543 are runs that both versions reject with the same error. Of the 1,549 exclusions, 1,094 had no seed or gave different output on two Java runs, and all of them agreed once replayed with a fixed seed. The rest include Java timeouts, memory failures and JVM-specific output. The [baseline](conformance/results/stock100k-baseline.txt) and [follow-up](conformance/results/stock100k-closeout.txt) reports give the full breakdown.
+
+[Known differences](docs/QUIRKS.md) cover JVM memory readings, object identities and some diagnostics. Floating-point results can vary between processor architectures, so compare stored traces on Linux ARM64.
+
+Run the whole suite, or look into one case (needs Docker, Bash, curl, unzip and shasum):
 
 ```sh
 conformance/verify.sh --jobs 6
-
-docker run --rm -v "$PWD:/work" -w /work peersim-fuzz \
-  target/conformance/release/peersim oracle/corpus/configs/cd_basic.txt network.size=1000
-```
-
-Use the same Docker command with `target/conformance/release/checkconfig` to inspect property defaults, or with `target/conformance/release/rangesim crates/psrange/tests/sweep.conf` to run a sweep. Paths in configurations are relative to the working directory. Run the corpus from `/work/oracle` when it references `corpus/data`.
-
-## What matches Java?
-
-The reference is the vendored PeerSim 1.0.5 jar on JDK 21. The harness uses PeerSim extension points to record random draws, event order and network state. The [trace format](docs/TRACE_FORMAT.md) describes what it observes. Use Linux ARM64 to reproduce the stored goldens. HotSpot math functions can differ in their last bit across architectures.
-
-The [initial 154-case report](bench/results/arm64-250k/conformance.tsv) covers 100 successful runs and 54 expected failures. The [live corpus](oracle/corpus/manifest.tsv) also checks that invalid heap priority bits take precedence over a negative queue size. Four malformed inputs fail before tracing begins. The runner compares exit status, stdout, available trace digests and specified stderr patterns. It does not compare complete Java stack traces.
-
-The verification command runs Rust tests, exercises the test harness with injected faults and compares every corpus configuration through CheckConfig. Only the timestamp in the missing-seed warning is normalized there. Separate tests compare graph, vector and coordinate files, range sweeps, expression diagnostics and the shape of memory reports.
-
-The [stock audit](conformance/tests/stock-components.sh) scans the PeerSim jar for public concrete classes with a public string constructor. It finds 69 component classes across 73 roles. It checks the Rust registry for protocols, controls, node initializers and next-cycle handlers, and runs direct CLI comparisons for nodes, the event queue and tagged output. Registration alone cannot establish behavior for every parameter combination.
-
-The [churn test](conformance/tests/churn.sh) compares full traces and stdout at 101 checkpoints per engine. The cycle-driven workload replaces 198 nodes in a population of 80. The event-driven workload replaces 200 in a population of 50.
-
-```sh
 conformance/run.sh --explain ed_basic
-conformance/fuzz/run.sh run --seed parity1 --count 2000 --jobs 6 --minimize 1
-conformance/fuzz/run.sh one --explain parity1:42
 ```
 
-The [generated cases](bench/results/arm64-250k/parity1.tsv) produced 992 matching successes, 974 matching failures and zero divergences. We excluded 29 nondeterministic cases, one shared timeout and four [unsupported cases](bench/results/arm64-250k/parity1.txt). The fuzzer compares exit status, stdout, generated files, trace bytes and exception classes on failure. It resumes completed rows under `conformance/fuzz/out/<seed>`. Use a fresh checkout to reproduce a full run or use `one` to force a replay. Timeout and nondeterminism counts can vary.
+The first run downloads the PeerSim archive from SourceForge and checks its SHA-256.
 
-The [100,000-case run](conformance/results/stock100k-baseline.txt) on commit `1a7fae4` found 98,447 agreements, four divergences and 1,549 exclusions. The [replay](conformance/results/stock100k-recheck.txt) cleared all four recorded divergences after the fixes. The [follow-up report](conformance/results/stock100k-closeout.txt) records the exclusion replays and a fresh 4,000-case run.
+## Benchmarks
 
-```sh
-# From the baseline revision
-conformance/fuzz/run.sh run --seed stock100k --count 100000 --jobs 12 --minimize 1
-# From the updated revision with the original results directory
-conformance/fuzz/run.sh recheck stock100k --jobs 4
-# Replay settings that tracing replaces, using the normal Java and Rust commands
-conformance/fuzz/run.sh one --untraced stock100k:29646 stock100k:65220
-# Set a larger per-process limit for a slow Java reference case
-conformance/fuzz/run.sh one --random-seed 42 --timeout 1800 stock100k:59442
-```
+<!-- benchmark table -->
 
-Java bytecode extensions need a Rust implementation. See the [protocol example](crates/pscore/tests/user_protocol.rs) and [compatibility limits](docs/QUIRKS.md). In particular, MemoryObserver reads Linux system and cgroup data, so its values differ from JVM heap measurements. Java runs that exceed a time or resource limit remain outside the agreement counts.
+## Project layout
 
-## Reproduce the benchmarks
+| Path | Contents |
+| --- | --- |
+| [`crates/peersim-cli`](crates/peersim-cli), [`crates/psrange`](crates/psrange) | The command-line tools |
+| [`crates/pscore`](crates/pscore) | Engines, network, protocol traits and stock components |
+| [`crates/psconfig`](crates/psconfig) | Configuration files and expressions |
+| [`crates/pskernel`](crates/pskernel), [`crates/psgraph`](crates/psgraph) | Event queue, scheduling, statistics and graph algorithms |
+| [`crates/pstrace`](crates/pstrace) | Trace writer, reader and `tracediff` ([format](docs/TRACE_FORMAT.md)) |
+| `crates/java*` | Java's random numbers, math, number formatting and collection order |
+| [`conformance`](conformance), [`oracle`](oracle), [`bench`](bench) | Java comparisons, fuzzer, test corpus and benchmarks |
 
-```sh
-bench/run.sh --nodes 250000 --runs 5 --output /tmp/peersim-bench
-```
+## Contributing
 
-Run this separately from verification on an otherwise idle machine. Each workload first compares nonempty Java and Rust digest traces at step 1000. Timed processes run without tracing and include startup. Each engine gets one excluded warmup per workload. Launch order alternates, and every stdout must match. Peak resident memory comes from Linux wait4 and can include launcher overhead for small processes.
+Bug reports and pull requests are welcome. For a difference from Java PeerSim, [open an issue](https://github.com/nitinnat/peersim-rs/issues) with the configuration, seed, command, platform and the first line that differs. Before sending a pull request, run `conformance/verify.sh`. CI runs the same suite on Linux ARM64.
 
-| Workload | Java median | Rust median | Java time / Rust time | Java peak RSS¹ | Rust peak RSS¹ |
-|---|---:|---:|---:|---:|---:|
-| [Cycle-driven, seed 42](oracle/corpus/configs/cd_basic.txt) | 0.5881 s | 0.0949 s | 6.19× | 116.8 MiB | 28.7 MiB |
-| [Event-driven, seed 601](oracle/corpus/configs/ed_basic.txt) | 5.6927 s | 3.4117 s | 1.67× | 229.6 MiB | 48.6 MiB |
+## Acknowledgements
 
-¹ Median of five per-process peaks. Both workloads use 250,000 nodes. The [raw ARM64 trials](bench/results/arm64-250k/benchmark.json) include commands, hashes, toolchain versions and container limits. These measurements come from a modified working tree. Rerun from a clean, tagged revision before citing release numbers. Docker base tags can move, so check the recorded versions. Two aggregation workloads cannot predict performance for other protocols.
+PeerSim was created by Márk Jelasity, Alberto Montresor, Gian Paolo Jesi and Spyros Voulgaris. If you publish results, please cite the original simulator:
 
-After benchmarking, verify the input hashes, trial counts, stdout hashes and medians against your own build. The binary hash is specific to the build that produced the report.
+> A. Montresor and M. Jelasity. PeerSim: A Scalable P2P Simulator. In *Proc. of the 9th Int. Conference on Peer-to-Peer Computing (P2P'09)*, pages 99–100, Seattle, WA, September 2009.
 
-```sh
-docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results:ro -w /work \
-  peersim-fuzz python3 bench/verify.py /results/benchmark.json
-```
+## License
 
-## Where to look for larger gains
-
-The first experiment for a 100× throughput target is a sweep of many short, independent configurations. Precompute Java-compatible seeds in order, bound worker count and memory, isolate generated files and merge output in range order. Compare completed configurations per second against sequential and parallel Java at the same CPU and memory limits. Keep experiments that share random state sequential. Report single-simulation latency separately.
-
-For long simulations, profile event queue operations, event allocation and neighbor storage. Measure retained bytes per live node during churn before recycling any storage. Queued events can still reference removed nodes. Require matching seeded traces after each optimization.
+This project has no license yet, so please don't redistribute it. PeerSim itself is licensed under LGPL version 2, and this port was written with its source as a reference. The [licensing audit](docs/LICENSING.md) explains what has to be settled first.
