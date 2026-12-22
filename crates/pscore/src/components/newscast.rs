@@ -286,7 +286,7 @@ mod tests {
         let mut sim = Sim::new(config, Registry::new(), rng, Box::new(std::io::sink()), 0);
         let [node, a, b, c, d] = std::array::from_fn(|_| sim.network.new_slot());
         let mut protocol = SimpleNewscast::new("nc", &sim).unwrap();
-        sim.state.clock.set_end_time(100).unwrap();
+        sim.state.clock.set_end_time(100, false).unwrap();
 
         for (now, neighbor) in [(4, a), (4, b), (5, c)] {
             sim.state.clock.set_time(now);

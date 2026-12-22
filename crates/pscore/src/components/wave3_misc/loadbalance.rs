@@ -21,15 +21,13 @@ pub struct BasicBalance {
     quota_value: f64,
     quota: Vec<f64>,
     avg: bool,
+    average: Option<f64>,
 }
 
-/// The static fields of `AvgBalance`. Nothing resets them, so only the first experiment of a
-/// run computes the average.
+/// The static fields of `AvgBalance`. Nothing resets them, so in 1.0.5 only the first
+/// instance to run in the first experiment computes the average.
 #[derive(Default)]
-struct Average {
-    value: f64,
-    done: bool,
-}
+struct Average(Option<f64>);
 
 impl BasicBalance {
     fn with_class<R: SimRng>(prefix: &str, sim: &Sim<R>, avg: bool) -> SimResult<Self> {
@@ -39,6 +37,7 @@ impl BasicBalance {
             quota_value,
             quota: vec![quota_value],
             avg,
+            average: None,
         })
     }
 
@@ -121,9 +120,14 @@ impl BasicBalance {
                 continue;
             }
             let d = (value - other).abs();
-            // the underloaded search tests `d < maxdiff` with maxdiff starting at 0, so it
-            // never finds anyone
-            if if overloaded { d > maxdiff } else { d < maxdiff } {
+            // the original's underloaded search tests `d < maxdiff` with maxdiff starting at
+            // 0, so it never finds anyone
+            let farther = if overloaded || !sim.compat_1_0_5 {
+                d > maxdiff
+            } else {
+                d < maxdiff
+            };
+            if farther {
                 found = Some(peer);
                 maxdiff = d;
             }
@@ -132,16 +136,26 @@ impl BasicBalance {
     }
 
     fn avg_cycle<R: SimRng>(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
-        if !sim.statics::<Average>().done {
+        let compat = sim.compat_1_0_5;
+        let known = if compat {
+            sim.statics::<Average>().0
+        } else {
+            self.average
+        };
+        let average = known.unwrap_or_else(|| {
             let mut sum = 0.0;
             for n in sim.network.nodes() {
                 sum += self.holder.value[n.slot()];
             }
             let value = sum / sim.network.size() as f64;
-            *sim.statics() = Average { value, done: true };
+            if compat {
+                sim.statics::<Average>().0 = Some(value);
+            } else {
+                self.average = Some(value);
+            }
             sim.println(format_args!("AVG only once {}", JavaDouble(value)));
-        }
-        let average = sim.statics::<Average>().value;
+            value
+        });
         let near = |balance: &Self, n: NodeId| (balance.holder.value[n.slot()] - average).abs() < 1.0;
         if near(self, node) {
             return sim.network.set_up(node, false);

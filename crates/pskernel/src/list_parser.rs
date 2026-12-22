@@ -97,13 +97,14 @@ fn java_split(s: &str, sep: char) -> Vec<&str> {
 
 pub fn parse_list<N: JepNumber, E>(
     s: &str,
+    compat_1_0_5: bool,
     mut eval: impl FnMut(&str) -> Result<N, E>,
 ) -> Result<Vec<ListItem>, ListError<E>> {
     let mut list = Vec::new();
     for item in java_split(s, ',') {
         match java_split(item, ':')[..] {
             [_] => list.push(ListItem::Literal(item.to_owned())),
-            [start, stop] => parse_range(&mut list, start, stop, &mut eval)?,
+            [start, stop] => parse_range(&mut list, start, stop, compat_1_0_5, &mut eval)?,
             _ => return Err(ListError::Format(item.to_owned())),
         }
     }
@@ -114,6 +115,7 @@ fn parse_range<N: JepNumber, E>(
     list: &mut Vec<ListItem>,
     start: &str,
     stop: &str,
+    compat_1_0_5: bool,
     eval: &mut impl FnMut(&str) -> Result<N, E>,
 ) -> Result<(), ListError<E>> {
     let mut eval = |s| eval(s).map_err(ListError::Eval);
@@ -136,9 +138,14 @@ fn parse_range<N: JepNumber, E>(
             Ok(())
         }
     };
-    // The original tests vstart twice and never vstop, so a fractional stop is truncated.
     if vstart.is_integer() && vinc.as_ref().is_none_or(N::is_integer) {
-        let (stop, inc) = (vstop.long_value(), vinc.map_or(1, |v| v.long_value()));
+        // The original truncates a fractional stop, so -3:-1.5 runs past it to -1.
+        let stop = if compat_1_0_5 || vstop.is_integer() {
+            vstop.long_value()
+        } else {
+            vstop.double_value().floor() as i64
+        };
+        let inc = vinc.map_or(1, |v| v.long_value());
         let mut i = vstart.long_value();
         while i <= stop {
             push(ListItem::Long(i))?;

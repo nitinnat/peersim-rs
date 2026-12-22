@@ -88,8 +88,15 @@ pub fn run<C: Components>(args: Vec<String>) -> i32 {
             return 2;
         }
     };
+    let compat_1_0_5 = match compat_from_env() {
+        Ok(compat) => compat,
+        Err(message) => {
+            eprintln!("peersim: {message}");
+            return 2;
+        }
+    };
     eprintln!("Simulator: loading configuration");
-    let mut properties = match Properties::from_args(&options.simulator_args) {
+    let mut properties = match Properties::from_args(&options.simulator_args, compat_1_0_5) {
         Ok(loaded) => {
             loaded.stderr.iter().for_each(|line| eprintln!("{line}"));
             loaded.properties
@@ -143,13 +150,6 @@ pub fn compat_from_env() -> Result<bool, String> {
 }
 
 fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_step: i64) -> i32 {
-    let compat_1_0_5 = match compat_from_env() {
-        Ok(compat) => compat,
-        Err(message) => {
-            eprintln!("peersim: {message}");
-            return 2;
-        }
-    };
     let config = match Config::new(properties) {
         Ok(config) => config,
         Err(e) => {
@@ -166,7 +166,6 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
         Box::new(io::stdout())
     };
     let mut sim = Sim::new(config, registry, rng, stdout, trace_step);
-    sim.compat_1_0_5 = compat_1_0_5;
     let run = |sim: &mut Sim<R>| match engine::run(sim)? {
         Some(_) => sim.final_checkpoint(),
         None => Ok(()),

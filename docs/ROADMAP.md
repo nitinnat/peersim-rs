@@ -31,6 +31,13 @@ the fixes are finished, as a second set of numbers.
 | `NextCycleEvent` | A node that is down when its cycle event fires is never scheduled again. `persistschedule` keeps it scheduled, and `persistexec` also runs it while down | Upstream r562 |
 | `IdleProtocol` | Crashes on the second neighbor when `capacity` is 0 or 1 | This port |
 | `SingleValueComparator` | Values less than 1 apart compare as equal | This port |
+| Expressions | `&&` means OR, `\|\|` never evaluates, comparisons throw. They now give 1 or 0 | This port |
+| Config files | A continuation `\` deletes the character before it, and a line with only `\` stops the loading | This port |
+| `AvgBalance` | Never finds an underloaded peer, and all instances and experiments share the first average | This port |
+| Graph observers with `undir` | Reuse a stale graph when the network changes within a cycle, as `RandRemoval` does itself, or fail when no graph was built | This port |
+| `E2ETransport` | The last instance sets the `local` delay of all | This port |
+| `StringListParser` | A negative fractional end is rounded up, so `-3:-1.5` runs to -1 | This port |
+| `CommonState` | `getIntTime` becomes negative late in runs with an end time of 2^31 or more | This port |
 
 Upstream revisions are commits made to the PeerSim Subversion trunk after 1.0.5 and
 never released.
@@ -40,18 +47,16 @@ never released.
 - `CommonState` names the wrong node during `onKill` (upstream r539). The Rust callback receives the node directly.
 - A message to a null node is accepted and fails later (reported on the forum). A destination is never null in Rust.
 
+### Left alone
+
+- `CDScheduler` computes its schedule once per run. The schedule depends only on the configuration, so every experiment would get the same one.
+- `E2ETransport` instances share the routers of the last one. The router network is global, so a node has one place in it.
+- `MomentStats` differs from the usual definitions of both skewness and kurtosis. No component uses it.
+
 ### Next
 
 | Area | Problem |
 | --- | --- |
-| Expressions | `&&` means OR, `\|\|` never evaluates, comparisons throw |
-| Config files | A continuation `\` deletes the character before it |
-| `AvgBalance` | Never finds an underloaded peer, and keeps its average between experiments |
-| `GraphObserver` | Reuses a stale graph when the network changes within a cycle |
-| `E2ETransport`, `CDScheduler` | State leaks from one experiment into the next |
-| `StringListParser` | A range such as `1:4.5` drops the fraction |
-| Event engine | End times from 2^31 to 2^32 become negative in `getIntTime` |
-| `MomentStats` | Kurtosis uses the wrong power |
 | Event engine | Let a control supply its own schedule, as upstream r560 does |
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.

@@ -431,8 +431,8 @@ impl<R: SimRng> Sim<R> {
         trace_step: i64,
     ) -> Self {
         Sim {
+            compat_1_0_5: config.properties().compat_1_0_5,
             config,
-            compat_1_0_5: false,
             rng,
             network: Network::default(),
             protocols: Protocols {
@@ -717,6 +717,7 @@ impl<R: SimRng> Sim<R> {
             }
             "peersim.config.ConfigProperties" | "peersim.config.ParsedProperties" => {
                 let mut properties = Properties::new();
+                properties.compat_1_0_5 = self.compat_1_0_5;
                 let result = if class == "peersim.config.ParsedProperties" {
                     properties.load_file(name)
                 } else {
