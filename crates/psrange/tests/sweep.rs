@@ -1,7 +1,12 @@
 use std::process::{Command, Output};
 
 fn sweep(overrides: &[&str]) -> Output {
+    sweep_in_mode("", overrides)
+}
+
+fn sweep_in_mode(compat: &str, overrides: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_rangesim"))
+        .env("PEERSIM_COMPAT", compat)
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sweep.conf"))
         .args(overrides)
         .output()
@@ -52,18 +57,23 @@ fn sweeps_in_java_order_with_java_seeds_and_timed_output() {
 
 #[test]
 fn continues_after_a_failed_child_and_honors_command_line_overrides() {
-    let result = sweep(&[
+    let overrides = [
         "simulation.experiments=1",
         "include.range=a",
         "range.a=simulation.endtime;-1,2",
         "N=2",
-    ]);
-    assert!(result.status.success());
-    let stderr = String::from_utf8(result.stderr).unwrap();
-    assert!(stderr.contains("No negative values are allowed"));
-    assert_eq!(stderr.matches("Experiment: ").count(), 2);
-    let stdout = String::from_utf8(result.stdout).unwrap();
-    assert!(stdout.contains("control.o: EXP 1 simulation.endtime 2 TIME 1"));
+    ];
+    let summary = "rangesim: 1 of 2 runs failed, the first at EXP 1 simulation.endtime -1";
+    for (compat, code) in [("", 1), ("1.0.5", 0)] {
+        let result = sweep_in_mode(compat, &overrides);
+        assert_eq!(result.status.code(), Some(code));
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(stderr.contains("No negative values are allowed"));
+        assert_eq!(stderr.matches("Experiment: ").count(), 2);
+        assert_eq!(stderr.lines().last() == Some(summary), compat.is_empty());
+        let stdout = String::from_utf8(result.stdout).unwrap();
+        assert!(stdout.contains("control.o: EXP 1 simulation.endtime 2 TIME 1"));
+    }
 }
 
 #[test]
