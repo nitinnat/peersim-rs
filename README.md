@@ -14,7 +14,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg">
-    <img alt="Bar chart of median run time for Rust and Java at 250,000 nodes. The Benchmarks table has the values." src="docs/assets/benchmark-light.svg" width="720">
+    <img alt="Bar chart of median run time for Rust and Java at 1,000,000 nodes. The Benchmarks table has the values." src="docs/assets/benchmark-light.svg" width="720">
   </picture>
 </p>
 
@@ -28,7 +28,7 @@
   <a href="#license">License</a>
 </p>
 
-PeerSim is a Java simulator that researchers use to study how gossip, aggregation and overlay protocols behave across thousands of nodes. PeerSim Rust runs the same configuration files with the same seeds and produces the same results in less time and memory.
+PeerSim is a Java simulator that researchers use to study how gossip, aggregation and overlay protocols behave across thousands of nodes. PeerSim Rust runs the same configuration files with the same seeds and produces the same results. In the [benchmarks](#benchmarks) it is 1.7 to 12.8 times faster and uses less memory.
 
 ## Highlights
 
@@ -154,7 +154,34 @@ The first run downloads the PeerSim archive from SourceForge and checks its SHA-
 
 ## Benchmarks
 
-<!-- benchmark table -->
+Both workloads average a value by gossip: the [cycle-driven](oracle/corpus/configs/cd_basic.txt) one in rounds, the [event-driven](oracle/corpus/configs/ed_basic.txt) one through delayed messages.
+
+| Engine | Nodes | Java time | Rust time | Speedup | Java peak memory | Rust peak memory |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cycle-driven | 10,000 | 0.059 s | 0.005 s | **12.8×** | 53 MiB | 19 MiB |
+| Cycle-driven | 50,000 | 0.091 s | 0.018 s | **5.0×** | 63 MiB | 20 MiB |
+| Cycle-driven | 250,000 | 0.377 s | 0.090 s | **4.2×** | 115 MiB | 29 MiB |
+| Cycle-driven | 1,000,000 | 2.114 s | 0.393 s | **5.4×** | 290 MiB | 107 MiB |
+| Event-driven | 10,000 | 0.141 s | 0.045 s | **3.1×** | 74 MiB | 19 MiB |
+| Event-driven | 50,000 | 0.569 s | 0.254 s | **2.2×** | 101 MiB | 20 MiB |
+| Event-driven | 250,000 | 4.419 s | 2.250 s | **2.0×** | 233 MiB | 47 MiB |
+| Event-driven | 1,000,000 | 21.841 s | 12.729 s | **1.7×** | 862 MiB | 180 MiB |
+
+- Each value is the median of five runs after one warmup, in a Linux ARM64 container on JDK 21. Times include process startup, which accounts for much of Java's time on small networks.
+- The benchmark first checks that both versions produce the same trace, then alternates which one runs first.
+- Rust figures near 19 MiB are the floor of the measurement, not the simulator's own use.
+- These are two workloads on one machine that was also running a few light containers. Your protocols may see different ratios.
+
+The [raw results](bench/results/arm64-scaling) include every run, hashes and toolchain versions. To measure on your machine and redraw the chart:
+
+```sh
+bench/run.sh --nodes 1000000 --runs 5 --output /tmp/peersim-bench
+
+docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results:ro -w /work peersim-fuzz sh -c '
+  python3 bench/verify.py /results/benchmark.json
+  python3 bench/plot.py /results/benchmark.json docs/assets
+'
+```
 
 ## Project layout
 
