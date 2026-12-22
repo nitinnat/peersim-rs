@@ -238,6 +238,38 @@ impl dyn Event {
 pub trait Control<R: SimRng> {
     /// True asks the engine to stop.
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool>;
+
+    /// The times to run at, for a schedule that `at`, `step`, `from` and `until` cannot
+    /// express, such as churn replayed from a trace. `None` uses those parameters.
+    ///
+    /// Both engines call this once per experiment, after building the control, and take the
+    /// next time after each run that does not stop the simulation. In the cycle-driven engine
+    /// a time is a cycle number. Times must not be negative and each must be later than the
+    /// one before, or the run fails.
+    /// The four parameters are not read, but `FINAL` still adds a run after the simulation.
+    /// Initializers run once and never call this.
+    ///
+    /// ```
+    /// use pscore::*;
+    ///
+    /// struct Leave {
+    ///     times: Vec<i64>,
+    /// }
+    ///
+    /// impl<R: SimRng> Control<R> for Leave {
+    ///     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+    ///         sim.remove_last_node()?;
+    ///         Ok(false)
+    ///     }
+    ///
+    ///     fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    ///         Some(Box::new(std::mem::take(&mut self.times).into_iter()))
+    ///     }
+    /// }
+    /// ```
+    fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+        None
+    }
 }
 
 /// `peersim.dynamics.NodeInitializer`.

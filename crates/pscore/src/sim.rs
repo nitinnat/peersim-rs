@@ -2,6 +2,7 @@
 //! `CommonState`, `CDState`, `Network`, `FastConfig` and `EDSimulator`.
 
 use crate::components::OutputFiles;
+use crate::engine::Schedule;
 use crate::error::{SimError, SimResult};
 use crate::network::{FailState, Network, NodeId};
 use crate::protocol::{
@@ -846,9 +847,12 @@ impl<R: SimRng> Sim<R> {
         &mut self,
         name: &str,
         use_default: bool,
-    ) -> SimResult<(Box<dyn Control<R>>, Scheduler)> {
+    ) -> SimResult<(Box<dyn Control<R>>, Schedule)> {
         let control = self.new_control(name);
-        match control.and_then(|control| Ok((control, self.scheduler(name, use_default)?))) {
+        match control.and_then(|mut control| {
+            let schedule = Schedule::new(name, control.as_mut(), use_default, self)?;
+            Ok((control, schedule))
+        }) {
             Err(error) => {
                 self.recover(error)?;
                 let never = SchedulerParams {
@@ -857,7 +861,7 @@ impl<R: SimRng> Sim<R> {
                 };
                 let schedule = Scheduler::new(never, use_default)
                     .map_err(|e| SimError::illegal_parameter(name, e.to_string()))?;
-                Ok((Box::new(NullControl), schedule))
+                Ok((Box::new(NullControl), Schedule::configured(schedule)))
             }
             loaded => loaded,
         }
