@@ -345,7 +345,9 @@ impl Wiring for ByMethod {
             e => e,
         };
         let class_key = format!("{prefix}.class");
-        let class = if sim.config.is_checking() {
+        let class = if sim.config.is_checking()
+            && (sim.compat_1_0_5 || sim.config.contains(&class_key))
+        {
             match sim.class_name(&class_key) {
                 Err(SimError::Config(e)) => sim.config.check_result(Err(e), String::new())?,
                 result => result?,

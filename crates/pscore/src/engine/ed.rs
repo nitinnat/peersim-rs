@@ -58,7 +58,9 @@ impl Log {
 
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let heap = match new_heap(sim) {
-        Err(SimError::Config(error)) if sim.config.is_checking() && sim.config.contains(PAR_PQ) => {
+        Err(SimError::Config(error))
+            if sim.config.is_checking() && sim.compat_1_0_5 && sim.config.contains(PAR_PQ) =>
+        {
             sim.config.check_result(Err(error), ())?;
             return Err(SimError::null_pointer("Event queue is null"));
         }
@@ -81,6 +83,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
             ),
         ));
     }
+    let endtime = if sim.is_recovering() { 0 } else { endtime };
     let max_priority = heap.max_priority();
     sim.open_queue(heap, endtime);
     let mut log = Log {
@@ -98,7 +101,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let names = sim.config.get_names("control")?;
     let mut controls = Vec::with_capacity(names.len());
     for name in &names {
-        controls.push((sim.new_control(name)?, sim.scheduler(name, false)?));
+        controls.push(sim.scheduled_control(name, false)?);
     }
     eprintln!("EDSimulator: loaded controls [{}]", names.join(", "));
     if controls.len() as i64 > max_priority + 1 {

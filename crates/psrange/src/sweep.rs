@@ -1,11 +1,12 @@
-use crate::{child_args, range_parts, restart, values};
+use crate::{child_args, range_parts, restart, usage, values};
 use javarand::{JavaRandom, RandomSource};
 use psconfig::{Config, ConfigError, Properties};
 use pscore::{
-    cli::{self, Components},
+    cli::{self, Components, UNREAD_WARNING},
     SimError, SimResult,
 };
 use pskernel::list_parser::ListError;
+use std::collections::HashSet;
 use std::error::Error;
 use std::io::{self, BufRead, BufReader, Write};
 use std::process::Stdio;
@@ -82,13 +83,23 @@ fn axes(config: &Config) -> SimResult<Vec<Axis>> {
     Ok(axes)
 }
 
-fn route_output(mut child: impl BufRead) -> io::Result<()> {
+/// Passes on what a run prints, except its warnings about unread properties, which it returns.
+fn route_output(mut child: impl BufRead, compat_1_0_5: bool) -> io::Result<HashSet<String>> {
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
     let mut line = String::new();
+    let mut warnings = HashSet::new();
     while child.read_line(&mut line)? != 0 {
         let contents = line.strip_suffix('\n').unwrap_or(&line);
         let contents = contents.strip_suffix('\r').unwrap_or(contents);
+        if let Some(warning) = contents
+            .strip_prefix("peersim: ")
+            .filter(|text| !compat_1_0_5 && text.starts_with(UNREAD_WARNING))
+        {
+            warnings.insert(warning.to_string());
+            line.clear();
+            continue;
+        }
         for contents in contents.split('\r') {
             match contents.strip_suffix('\x01') {
                 Some(text) => writeln!(stdout, "{text}")?,
@@ -98,7 +109,7 @@ fn route_output(mut child: impl BufRead) -> io::Result<()> {
         }
         line.clear();
     }
-    Ok(())
+    Ok(warnings)
 }
 
 /// The values of sweep point `index`. The last axis varies fastest.
@@ -116,8 +127,15 @@ fn point(axes: &[Axis], mut index: usize) -> Vec<(&str, &str)> {
     point
 }
 
-/// Runs the simulator in a new process and returns whether it succeeded.
-fn run_point(args: &[String], point: &[(&str, &str)], log: &str, seed: i64) -> io::Result<bool> {
+/// Runs the simulator in a new process and returns its warnings about unread properties,
+/// or `None` if it failed.
+fn run_point(
+    args: &[String],
+    point: &[(&str, &str)],
+    log: &str,
+    seed: i64,
+    compat_1_0_5: bool,
+) -> io::Result<Option<HashSet<String>>> {
     let (reader, writer) = io::pipe()?;
     let mut child = restart(args)?
         .args([
@@ -131,8 +149,8 @@ fn run_point(args: &[String], point: &[(&str, &str)], log: &str, seed: i64) -> i
         .stdout(writer.try_clone()?)
         .stderr(writer)
         .spawn()?;
-    route_output(BufReader::new(reader))?;
-    Ok(child.wait()?.success())
+    let warnings = route_output(BufReader::new(reader), compat_1_0_5)?;
+    Ok(child.wait()?.success().then_some(warnings))
 }
 
 fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
@@ -161,7 +179,14 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
     let runs = axes
         .iter()
         .fold(1usize, |runs, (_, values)| runs.saturating_mul(values.len()));
+    let compat = config.properties().compat_1_0_5;
     let mut failed = Vec::new();
+    let mut unread: Vec<_> = config
+        .properties()
+        .unread_overrides()
+        .into_iter()
+        .map(cli::unread_warning)
+        .collect();
     for index in 0..runs {
         let point = point(&axes, index);
         let log: String = point
@@ -169,12 +194,13 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
             .map(|(name, value)| format!("{name} {value} "))
             .collect();
         eprintln!("Experiment: {log}");
-        if !run_point(args, &point, &log, rng.next_long())? {
-            failed.push(index);
+        match run_point(args, &point, &log, rng.next_long(), compat)? {
+            Some(warnings) => unread.retain(|warning| warnings.contains(warning)),
+            None => failed.push(index),
         }
     }
     match failed.first() {
-        Some(&first) if !config.properties().compat_1_0_5 => {
+        Some(&first) if !compat => {
             let first: Vec<_> = point(&axes, first)
                 .iter()
                 .map(|(name, value)| format!("{name} {value}"))
@@ -186,19 +212,28 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
             )
             .into())
         }
-        _ => Ok(()),
+        Some(_) => Ok(()),
+        None => {
+            for warning in unread {
+                eprintln!("rangesim: {warning}");
+            }
+            Ok(())
+        }
     }
 }
 
 fn try_run(args: &[String]) -> Result<(), i32> {
-    if matches!(args.first().map(String::as_str), None | Some("--help")) {
-        eprintln!("Usage:\n  peersim.RangeSimulator <configfile> [property]*");
-        return Err(101);
-    }
     let compat_1_0_5 = cli::compat_from_env().map_err(|message| {
         eprintln!("rangesim: {message}");
         2
     })?;
+    if compat_1_0_5 && matches!(args.first().map(String::as_str), None | Some("--help")) {
+        eprintln!("Usage:\n  peersim.RangeSimulator <configfile> [property]*");
+        return Err(101);
+    }
+    if let Some(code) = usage("rangesim", args, compat_1_0_5) {
+        return Err(code);
+    }
     let config = Config::new(load(args, compat_1_0_5)?).map_err(|error| {
         eprintln!("{}", SimError::Config(error));
         1

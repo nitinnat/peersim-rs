@@ -35,6 +35,26 @@ fn child_args() -> Option<Vec<String>> {
     Some(std::env::args().skip(1 + skipped).collect())
 }
 
+/// The exit status for `--help`, `-h` or no arguments, after printing the usage of `program`.
+/// `None` in compatibility mode, where Java's own behaviour applies.
+fn usage(program: &str, args: &[String], compat_1_0_5: bool) -> Option<i32> {
+    if compat_1_0_5 {
+        return None;
+    }
+    let usage = format!("usage: {program} <config> [key=value ...]");
+    match args.first().map(String::as_str) {
+        Some("--help" | "-h") => {
+            println!("{usage}");
+            Some(0)
+        }
+        None => {
+            eprintln!("{usage}");
+            Some(2)
+        }
+        _ => None,
+    }
+}
+
 enum RangeNumber {
     Null,
     Number(Number),

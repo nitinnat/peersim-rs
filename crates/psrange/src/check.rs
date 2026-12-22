@@ -1,38 +1,52 @@
-use crate::{child_args, range_parts, restart, values};
+use crate::{child_args, range_parts, restart, usage, values};
 use psconfig::{Config, ConfigError, Properties};
 use pscore::cli::{compat_from_env, Components};
 use pscore::engine::{cd, Engine};
 use pscore::SimError;
-use pskernel::SchedulerError;
+use pskernel::{list_parser::ListError, SchedulerError};
 use std::process::Stdio;
 
-fn check<C: Components>(args: &[String]) -> Result<(), ()> {
-    let compat = compat_from_env().map_err(|_| ())?;
+/// Whether the configuration has no errors, or the error that stopped the check.
+fn check<C: Components>(args: &[String], compat: bool) -> Result<bool, String> {
     let properties = Properties::from_args(args, compat)
-        .map_err(|exit| {
-            if !compat {
-                println!("{exit}");
-            }
-        })?
+        .map_err(|exit| exit.to_string())?
         .properties;
-    let mut config = Config::checking(properties).map_err(|_| ())?;
+    let mut config = Config::checking(properties).map_err(|error| error.to_string())?;
     if config.properties().get("debug.config") == Some("context") {
-        return Err(());
+        return Err(SimError::index_out_of_bounds(-1, 5).message());
     }
-    for name in config.get_names("range").map_err(|_| ())? {
-        let definition = config.get_string(&name).map_err(|_| ())?;
-        let (parameter, list) = range_parts(&definition).ok_or(())?;
-        let values = values(list, compat).map_err(|_| ())?;
-        config.set_property(parameter, values.first().ok_or(())?);
+    for name in config.get_names("range").map_err(|error| error.to_string())? {
+        if let Err(message) = use_first_value(&mut config, &name) {
+            let error = ConfigError::Illegal { name, message };
+            if compat {
+                return Err(error.to_string());
+            }
+            config.report_error(error);
+        }
     }
-    if let Some(engine) = Engine::of(|name| config.contains(name)) {
-        cd::check_config::<C>(config, engine).map_err(report_error)?;
+    match Engine::of(|name| config.contains(name)) {
+        Some(engine) => cd::check_config::<C>(config, engine).map_err(|error| {
+            report_java_error(&error);
+            error.message()
+        }),
+        None => Ok(compat || !config.has_reported_error()),
     }
+}
+
+fn use_first_value(config: &mut Config, range: &str) -> Result<(), String> {
+    let definition = config.get_string(range).map_err(|error| error.to_string())?;
+    let (parameter, list) =
+        range_parts(&definition).ok_or("should be formatted as <parameter>;<value list>")?;
+    let values = values(list, config.properties().compat_1_0_5).map_err(|error| match error {
+        ListError::NullExpression => format!("cannot evaluate \"{list}\""),
+        error => error.to_string(),
+    })?;
+    config.set_property(parameter, values.first().ok_or("has no values")?);
     Ok(())
 }
 
-fn report_error(error: SimError) {
-    match &error {
+fn report_java_error(error: &SimError) {
+    match error {
         SimError::Config(error @ ConfigError::Illegal { name, message }) => {
             println!("{error}");
             // The Java exception appends the source location where it was constructed.
@@ -54,12 +68,39 @@ fn report_error(error: SimError) {
 /// `peersim.config.CheckConfig` on command-line arguments (without the program name). Returns
 /// the exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
+    let compat = match compat_from_env() {
+        Ok(compat) => compat,
+        Err(message) => {
+            eprintln!("checkconfig: {message}");
+            return 2;
+        }
+    };
     if let Some(args) = child_args() {
-        return check::<C>(&args).is_err().into();
+        return match check::<C>(&args, compat) {
+            Ok(valid) => (!valid).into(),
+            Err(message) => {
+                if !compat {
+                    println!("Error: {message}");
+                }
+                1
+            }
+        };
+    }
+    if let Some(code) = usage("checkconfig", &args, compat) {
+        return code;
     }
     // Engine and component diagnostics also use stderr, which CheckConfig discards.
     match restart(&args).and_then(|mut command| command.stderr(Stdio::null()).status()) {
         Ok(status) if status.success() => 0,
-        _ => 1,
+        Ok(status) => {
+            if !compat && status.code() != Some(1) {
+                eprintln!("checkconfig: the check ended with {status}");
+            }
+            1
+        }
+        Err(error) => {
+            eprintln!("checkconfig: {error}");
+            1
+        }
     }
 }

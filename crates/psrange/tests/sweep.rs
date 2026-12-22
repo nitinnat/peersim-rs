@@ -114,16 +114,27 @@ fn unreadable_configuration_file_stops_the_sweep() {
 }
 
 #[test]
-fn sweeps_do_not_report_unread_properties() {
-    let result = Command::new(env!("CARGO_BIN_EXE_rangesim"))
-        .args([
-            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sweep.conf"),
-            "simulation.experiments=1",
-            "range.c=LABEL;1,2",
-        ])
-        .env("PEERSIM_COMPAT", "")
-        .output()
-        .unwrap();
-    assert!(result.status.success());
-    assert!(!String::from_utf8(result.stderr).unwrap().contains("warning"));
+fn reports_overrides_that_no_run_reads() {
+    let overrides = [
+        "simulation.experiments=1",
+        "include.range=c d",
+        "range.c=LABEL;1,2",
+        "range.d=include.control;o,o e",
+        "control.e=SingleValueObserver",
+        "control.e.protocol=avg",
+        "control.e.step=1",
+        "N=2",
+        "network.sise=5",
+    ];
+    let warnings = |compat, extra: &[&str]| {
+        let result = sweep_in_mode(compat, &[&overrides, extra].concat());
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        let warnings: Vec<_> = stderr.lines().filter(|l| l.contains("warning")).collect();
+        (result.status.code(), warnings.join("\n"))
+    };
+    let expected = "rangesim: warning: nothing read the property network.sise, so it had no effect";
+    assert_eq!(warnings("", &[]), (Some(0), expected.into()));
+    assert_eq!(warnings("1.0.5", &[]), (Some(0), String::new()));
+    let failing = ["include.range=c e", "range.e=simulation.endtime;-1,2"];
+    assert_eq!(warnings("", &failing), (Some(1), String::new()));
 }

@@ -47,8 +47,9 @@ These command-line errors are also clearer by default, with the same results for
 
 - A missing configuration file is an error that names the file, instead of being read as a property.
 - A value that is not a number and an invalid expression are reported with the property and its text.
-- `peersim` warns about command-line properties that nothing read. A sweep with `rangesim` does not.
-- `peersim --help` prints the usage, and `peersim` without arguments fails with it.
+- `peersim` warns about command-line properties that nothing read. `rangesim` does when no run of a successful sweep read them.
+- `--help` prints the usage of `peersim`, `rangesim` and `checkconfig`, and without arguments they fail with it.
+- `checkconfig` exits 1 whenever it reports an error. It names the errors that stopped it without a message before, continues after a bad `range`, and accepts `WireByMethod` without `class`.
 
 Upstream revisions are commits made to the PeerSim Subversion trunk after 1.0.5 and
 never released.
