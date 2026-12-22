@@ -125,7 +125,15 @@ cargo new mysim && cd mysim
 cargo add --git https://github.com/nitinnat/peersim-rs pscore
 ```
 
-This writes `pscore = { git = "https://github.com/nitinnat/peersim-rs" }` to `Cargo.toml`. Replace `src/main.rs` with:
+You can also write the dependency into `Cargo.toml` yourself:
+
+```toml
+[dependencies]
+pscore = { git = "https://github.com/nitinnat/peersim-rs" }
+psrange = { git = "https://github.com/nitinnat/peersim-rs" } # only for sweeps and checks
+```
+
+Replace `src/main.rs` with:
 
 ```rust,no_run
 use pscore::cli::{self, Components};
