@@ -2,7 +2,7 @@
 
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
-use crate::protocol::{Control, Event, Pid, Protocol, Transport};
+use crate::protocol::{CdProtocol, Control, Event, Pid, Protocol, Transport};
 use crate::reflect::{JavaType, Method};
 use crate::sim::{Sim, SimRng};
 use std::borrow::Cow;
@@ -46,6 +46,10 @@ impl<R: SimRng> Protocol<R> for UniformRandomTransport {
     }
 
     fn clone_node(&mut self, _from: NodeId) {}
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
+    }
 
     fn transport(&mut self) -> Option<&mut dyn Transport<R>> {
         Some(self)
@@ -92,6 +96,10 @@ impl<R: SimRng> Protocol<R> for UnreliableTransport {
     }
 
     fn clone_node(&mut self, _from: NodeId) {}
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
+    }
 
     fn transport(&mut self) -> Option<&mut dyn Transport<R>> {
         Some(self)
@@ -240,6 +248,10 @@ impl<R: SimRng> Protocol<R> for E2ETransport {
 
     fn clone_node(&mut self, from: NodeId) {
         self.router.push(self.router[from.slot()]);
+    }
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
     }
 
     fn transport(&mut self) -> Option<&mut dyn Transport<R>> {

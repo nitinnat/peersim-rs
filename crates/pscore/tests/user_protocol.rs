@@ -1,13 +1,7 @@
 //! A protocol and a control written outside the crate, registered under their own class
 //! names and run in-process.
 
-use javarand::JavaRandom;
-use psconfig::{Config, Properties};
-use pscore::{
-    engine, CdProtocol, Control, NodeId, Pid, Protocol, Registry, Sim, SimResult, SimRng,
-    TraceObserver,
-};
-use pstrace::NullTracer;
+use pscore::*;
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;
@@ -110,9 +104,8 @@ fn user_components_run_under_the_cycle_engine() {
         Ok(Box::new(Count { pid, seeded: false }))
     });
     let stdout = Captured::default();
-    let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
     let config = Config::new(properties).unwrap();
-    let mut sim = Sim::new(config, registry, rng, Box::new(stdout.clone()), 0);
+    let mut sim = Sim::untraced(config, registry, Box::new(stdout.clone()));
     assert_eq!(engine::run(&mut sim), Ok(Some(engine::Engine::CycleDriven)));
     sim.finish().unwrap();
 
@@ -135,6 +128,10 @@ fn cleanup_reaches_checked_out_protocols_and_runs_before_reset() {
 
         fn clone_node(&mut self, _: NodeId) {}
 
+        fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+            None
+        }
+
         fn on_kill(&mut self, node: NodeId) {
             self.0.borrow_mut().push(node);
         }
@@ -144,12 +141,10 @@ fn cleanup_reaches_checked_out_protocols_and_runs_before_reset() {
     properties.load_parsed("network.size 3\nprotocol.p user.Cleanup\n").unwrap();
     let mut registry = Registry::new();
     registry.protocol("user.Cleanup", |_, _| Ok(Box::new(Cleanup(Rc::default()))));
-    let mut sim = Sim::new(
+    let mut sim = Sim::untraced(
         Config::new(properties).unwrap(),
         registry,
-        JavaRandom::with_observer(0, TraceObserver(NullTracer)),
         Box::new(std::io::sink()),
-        0,
     );
     sim.reset_network().unwrap();
     let killed = Rc::clone(&sim.protocols.column::<Cleanup>(0).unwrap().0);
@@ -158,4 +153,102 @@ fn cleanup_reaches_checked_out_protocols_and_runs_before_reset() {
     assert_eq!(*killed.borrow(), [nodes[2]]);
     sim.reset_network().unwrap();
     assert_eq!(*killed.borrow(), [nodes[2], nodes[1], nodes[0]]);
+}
+
+#[test]
+fn control_starts_a_protocol_that_tells_its_events_apart() {
+    struct Ping(NodeId);
+    struct Pong;
+
+    impl Event for Ping {
+        fn java_class(&self) -> &'static str {
+            "user.Ping"
+        }
+    }
+
+    impl Event for Pong {
+        fn java_class(&self) -> &'static str {
+            "user.Pong"
+        }
+    }
+
+    #[derive(Default)]
+    struct Join {
+        pings: usize,
+        pongs: usize,
+    }
+
+    impl Join {
+        fn start<R: SimRng>(&self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+            let first = sim.network.get(0);
+            sim.add_event(1, Box::new(Ping(node)), first, pid)
+        }
+    }
+
+    impl<R: SimRng> Protocol<R> for Join {
+        fn java_class(&self) -> &'static str {
+            "user.Join"
+        }
+
+        fn clone_node(&mut self, _: NodeId) {}
+
+        fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+            None
+        }
+
+        fn ed(&mut self) -> Option<&mut dyn EdProtocol<R>> {
+            Some(self)
+        }
+    }
+
+    impl<R: SimRng> EdProtocol<R> for Join {
+        fn process_event(
+            &mut self,
+            _: NodeId,
+            pid: Pid,
+            event: Box<dyn Event>,
+            sim: &mut Sim<R>,
+        ) -> SimResult<()> {
+            if event.is::<Pong>() {
+                self.pongs += 1;
+            } else if let Some(ping) = event.downcast_ref::<Ping>() {
+                self.pings += 1;
+                sim.add_event(1, Box::new(Pong), ping.0, pid)?;
+            }
+            Ok(())
+        }
+    }
+
+    struct Start;
+
+    impl<R: SimRng> Control<R> for Start {
+        fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+            for node in sim.network.nodes().to_vec() {
+                sim.with_column::<Join, _>(0, |join, sim| join.start(node, 0, sim))?;
+            }
+            let cast = sim.with_column::<MaxGossip, _>(0, |_, _| Ok(()));
+            assert_eq!(cast, sim.protocols.column::<MaxGossip>(0).map(|_| ()));
+            assert!(cast.is_err());
+            Ok(false)
+        }
+    }
+
+    let mut properties = Properties::new();
+    properties
+        .load_parsed(
+            "random.seed 1\nsimulation.endtime 10\nnetwork.size 3\n\
+             protocol.join user.Join\ninit.start user.Start\n",
+        )
+        .unwrap();
+    let mut registry = Registry::new();
+    registry.protocol("user.Join", |_, _| Ok(Box::new(Join::default())));
+    registry.control("user.Start", |_, _| Ok(Box::new(Start)));
+    let mut sim = Sim::untraced(
+        Config::new(properties).unwrap(),
+        registry,
+        Box::new(std::io::sink()),
+    );
+    engine::run(&mut sim).unwrap();
+    let join = sim.protocols.column::<Join>(0).unwrap();
+    assert_eq!((join.pings, join.pongs), (3, 3));
 }

@@ -23,8 +23,11 @@ pub use protocol::{
 pub use reflect::{find_action, find_getter, find_setter, JavaNum, JavaType, JavaValue, Method};
 pub use registry::{ClassEntry, Ctor, Registry};
 pub use sim::{
-    KernelRng, Protocols, Sim, SimRng, State, TraceObserver, PHASE_UNKNOWN, POST_SIMULATION,
+    KernelRng, Protocols, Sim, SimRng, State, TraceObserver, UntracedRng, PHASE_UNKNOWN,
+    POST_SIMULATION,
 };
 
-pub use javarand::RandomSource;
-pub use psconfig::{Config, ConfigError};
+pub use javarand::{JavaRandom, RandomSource};
+pub use psconfig::{Config, ConfigError, LoadError, Properties};
+pub use pskernel::IncrementalStats;
+pub use pstrace::NullTracer;

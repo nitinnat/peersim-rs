@@ -83,6 +83,10 @@ impl<R: SimRng> Protocol<R> for Partial {
         self.0 += 1;
     }
 
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
+    }
+
     fn single_value(&self) -> Option<&dyn SingleValue> {
         Some(self)
     }
