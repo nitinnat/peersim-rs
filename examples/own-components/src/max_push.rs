@@ -26,8 +26,13 @@ impl Event for Push {
 
 impl MaxPush {
     pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        let name = format!("{prefix}.period");
+        let period = sim.config.get_long(&name)?;
+        if period < 1 {
+            return Err(SimError::illegal_parameter(name, "must be at least 1"));
+        }
         Ok(MaxPush {
-            period: sim.config.get_long(&format!("{prefix}.period"))?,
+            period,
             value: vec![0.0],
         })
     }
