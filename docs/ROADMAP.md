@@ -31,6 +31,7 @@ the fixes are finished, as a second set of numbers.
 | `NextCycleEvent` | A node that is down when its cycle event fires is never scheduled again. `persistschedule` keeps it scheduled, and `persistexec` also runs it while down | Upstream r562 |
 | `IdleProtocol` | Crashes on the second neighbor when `capacity` is 0 or 1 | This port |
 | `SingleValueComparator` | Values less than 1 apart compare as equal | This port |
+| `RangeSimulator` | A sweep with failed runs exits 0. It now finishes the other runs, prints how many failed and exits 1 | This port |
 
 Upstream revisions are commits made to the PeerSim Subversion trunk after 1.0.5 and
 never released.

@@ -1,3 +1,11 @@
+//! Parameter sweeps and configuration checks, for the stock components or a binary's own.
+//!
+//! [`sweep::run`] and [`check::run`] start the calling program again with its own arguments,
+//! so its `main` has to reach the same call whenever it is given the same arguments.
+
+pub mod check;
+pub mod sweep;
+
 use psconfig::{constant_number, ConfigError, Number};
 use pskernel::list_parser::{parse_list, JepNumber, ListError, ListItem};
 
