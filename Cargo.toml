@@ -1,3 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+
+[workspace.package]
+license = "GPL-2.0-only"
+repository = "https://github.com/nitinnat/peersim-rs"

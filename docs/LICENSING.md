@@ -1,7 +1,12 @@
-# Apache 2.0 release audit
+# Licensing
 
-Apache 2.0 is the intended license. The Rust workspace still needs a source
-provenance review before the repository can make that grant.
+PeerSim Rust is licensed under GPL version 2 only. It ports PeerSim, whose
+LGPL version 2 terms allow conversion to GPL version 2, and parts of it follow
+OpenJDK (GPL version 2) and JEP (GPL). Every Cargo dependency offers a
+compatible license.
+
+Apache 2.0 remains a possible later license. The rest of this document records
+where the code comes from and what that change would need.
 
 ## Java reference
 

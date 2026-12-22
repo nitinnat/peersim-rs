@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/logo.svg" alt="" width="110"></p>
+
 <h1 align="center">PeerSim Rust</h1>
 
 <p align="center">
@@ -6,6 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/nitinnat/peersim-rs/actions/workflows/conformance.yml"><img alt="Conformance" src="https://github.com/nitinnat/peersim-rs/actions/workflows/conformance.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: GPL v2" src="https://img.shields.io/badge/license-GPL_v2-blue"></a>
   <a href="https://peersim.sourceforge.net/"><img alt="Reference: PeerSim 1.0.5" src="https://img.shields.io/badge/reference-PeerSim_1.0.5-475569"></a>
   <a href="https://www.rust-lang.org/"><img alt="Built with Rust" src="https://img.shields.io/badge/built_with-Rust-b7410e?logo=rust"></a>
   <img alt="Platform: Linux ARM64" src="https://img.shields.io/badge/verified_on-Linux_ARM64-2563eb">
@@ -20,6 +23,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#installation">Installation</a> ·
   <a href="#usage">Usage</a> ·
   <a href="#writing-a-protocol">Writing a protocol</a> ·
   <a href="#compatibility">Compatibility</a> ·
@@ -58,8 +62,6 @@ docker run --rm --user "$(id -u):$(id -g)" -e CARGO_HOME=/tmp/cargo \
   '
 ```
 
-With a local Rust toolchain, run the same `cargo build` command directly. The binaries are written to `target/release`.
-
 Each observer line shows the cycle, minimum, maximum, node count, mean and variance. Every node converges on the mean, 50.5:
 
 ```text
@@ -68,6 +70,17 @@ control.avgo: 1 10.612612612612612 91.42792792792793 1000 50.50000000000003 244.
 ...
 control.avgo: 14 50.368413305980404 50.60854932594916 1000 50.50000000000003 6.818982766017909E-4 1 1
 ```
+
+## Installation
+
+With a [Rust toolchain](https://rustup.rs), install the three commands from a clone:
+
+```sh
+cargo install --locked --path crates/peersim-cli   # peersim
+cargo install --locked --path crates/psrange       # rangesim, checkconfig
+```
+
+Without one, use the Docker command above. It leaves Linux binaries in `target/release`.
 
 ## Usage
 
@@ -195,9 +208,16 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results:ro -w /work peers
 | `crates/java*` | Java's random numbers, math, number formatting and collection order |
 | [`conformance`](conformance), [`oracle`](oracle), [`bench`](bench) | Java comparisons, fuzzer, test corpus and benchmarks |
 
+## Documentation
+
+- [Quirks](docs/QUIRKS.md): PeerSim behavior that is reproduced on purpose, and what is not reproduced
+- [Trace format](docs/TRACE_FORMAT.md): what traces contain and how they are compared
+- [Licensing](docs/LICENSING.md): where each part of the code comes from
+- [Implementation log](IMPLEMENTATION_LOG.md): how the port was built and tested
+
 ## Contributing
 
-Bug reports and pull requests are welcome. For a difference from Java PeerSim, [open an issue](https://github.com/nitinnat/peersim-rs/issues) with the configuration, seed, command, platform and the first line that differs. Before sending a pull request, run `conformance/verify.sh`. CI runs the same suite on Linux ARM64.
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers reporting a difference from Java PeerSim, adding a test case and running the suite.
 
 ## Acknowledgements
 
@@ -207,4 +227,4 @@ PeerSim was created by Márk Jelasity, Alberto Montresor, Gian Paolo Jesi and Sp
 
 ## License
 
-This project has no license yet, so please don't redistribute it. PeerSim itself is licensed under LGPL version 2, and this port was written with its source as a reference. The [licensing audit](docs/LICENSING.md) explains what has to be settled first.
+PeerSim Rust is licensed under the [GNU General Public License, version 2](LICENSE). It is a port of PeerSim, which is licensed under the GNU LGPL, version 2. The math routines derived from fdlibm keep their [original notice](crates/javamath/NOTICE).

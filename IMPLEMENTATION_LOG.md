@@ -163,3 +163,4 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Recorded in `docs/LICENSING.md` that restructuring source-informed code does not clear it for Apache 2.0. The license choice is open.
 - Rewrote the README and benchmarked 10,000 to 1,000,000 nodes from a clean revision. Speedup ranged from 4.2 to 12.8 for the cycle-driven workload and 1.7 to 3.1 for the event-driven one. Raw results are in `bench/results/arm64-scaling`.
 - CI also runs on pushes to main so the README badge has a status.
+- Licensed the project under GPL-2.0-only. Added `LICENSE`, `CONTRIBUTING.md`, crate license metadata, a logo, and README sections for installation and documentation.
