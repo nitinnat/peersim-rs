@@ -18,8 +18,8 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - A continuation `\` also deletes the character before it and adds a space. A line that is only `\` throws and stops loading that file.
 - `#` starts a comment anywhere, including inside values.
 - `{` opens a block only when alone on its line, and attaches to the last property of the current block.
-- A command-line argument that is not a readable file is parsed as a `java.util.Properties` line, read as ISO-8859-1.
-- Expressions: no functions or constants; `&&` is OR; `||` never evaluates; comparisons throw `ClassCastException`; any parse or evaluation failure surfaces as `NullPointerException`; integer arithmetic is `BigInteger`; a floating result read as an integer is truncated.
+- A command-line argument that is not a readable file is parsed as a `java.util.Properties` line, read as ISO-8859-1. By default it is an error instead when it is a path without a value, or when it is the first argument, is neither `key=value` nor a global setting such as `simulation.nodefaultcycle`, and no other argument defines a protocol.
+- Expressions: no functions or constants; `&&` is OR; `||` never evaluates; comparisons throw `ClassCastException`; any parse or evaluation failure surfaces as `NullPointerException`, or by default as an error that names the property and the expression; integer arithmetic is `BigInteger`; a floating result read as an integer is truncated.
 - A getter with a default returns the default when any referenced key is missing, even a nested one. So `control.x.step UNDEFINED*2` runs with step 1.
 - Which missing reference an error names follows `java.util.Hashtable` order.
 - `get_boolean` does not trim; `get_string` does.

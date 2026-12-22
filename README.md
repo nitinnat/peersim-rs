@@ -90,6 +90,8 @@ Without one, use the Docker command above. It leaves Linux binaries in `target/r
 | `rangesim <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)). Exits with 1 if any run failed. |
 | `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads and the defaults it uses. |
 
+`peersim` warns when nothing reads a property that you set only on the command line, which usually means a typo in its name.
+
 A configuration names the protocols on each node, how the network is built, and what to measure:
 
 ```properties

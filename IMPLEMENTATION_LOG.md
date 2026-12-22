@@ -197,3 +197,8 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 
 - Added `examples/own-components`, a workspace crate with a cycle-driven protocol, an event-driven one with a timer, two controls, and `run`, `sweep` and `check` commands. Its tests run every command, so the existing CI job covers it.
 - The `pscore` front page has a tested timer example and a table of Java concepts. The README shows the path from an empty crate to a run, and its Rust code is compiled as a `pscore` doctest.
+## 2026-12-22 — Command-line and configuration errors
+
+- Outside compatibility mode, missing configuration files, non-numeric values and invalid expressions are reported by name, `peersim` has `--help`, and unread command-line properties give a warning on stderr. Java's text and exit codes are unchanged with `PEERSIM_COMPAT=1.0.5`.
+- `Properties` records which keys were read and carries the compatibility setting. The warning covers only keys absent from the configuration files, and only successful runs outside `rangesim`, because failed runs and single sweep experiments read fewer keys.
+- Passed every property of 141 corpus configurations as an override. All reported keys were ones the 95 successful runs really did not use, such as components left out by `include`.
