@@ -49,7 +49,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `UniformDistribution` as a node initializer ignores `min` for floating setters.
 - `ConnectivityObserver` prints a `java.util.Hashtable`, so the order follows Java's bucket order, including negative keys.
 - `IncrementalStats` prints variance `0.0` where it is NaN. (done)
-- `IncrementalStats` computes the variance as the mean square minus the squared mean, which cancels when the values are close together, and counts in `int`, which wraps above 2^31 items. Without exact mode the counts are 64 bits, and a running variance replaces the original one when the two differ by more than one part in a million. (done)
+- `IncrementalStats` computes the variance as the mean square minus the squared mean, which cancels when the values are close together, and counts in `int`, which wraps above 2^31 items. Without exact mode the counts are 64 bits, and a variance taken relative to the first item replaces the original one when the two differ by more than one part in a million. (done)
 - The clustering coefficient of a node is 1 with one neighbour and NaN with none, and both enter the averages of `Clustering` and `GraphStats`. Without exact mode it is 0 for fewer than two neighbours, and those nodes still count in the average. (done)
 - `MomentStats` kurtosis uses `item * cubicsum`, not item⁴, and both it and the skewness subtract a power of the mean from a raw moment instead of using central moments. (done)
 - `Clustering` and `GraphStats.nc` without `undir` throw an uncaught `IllegalArgumentException`.

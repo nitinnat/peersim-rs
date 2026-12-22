@@ -541,8 +541,13 @@ fn stats_outside_compatibility_mode() {
     assert!((stats(false, &close).var() - 2.0 / 3.0).abs() < 1e-6);
     assert!((stats(true, &close).var() - 2.0 / 3.0).abs() > 0.1);
 
+    let adjacent = [(1e9, 1), (1e9 + 1e-7, 1)];
+    assert_eq!(stats(false, &adjacent).var(), 2f64.powi(-47));
+    assert_eq!(stats(false, &[adjacent[1], adjacent[0]]).var(), 2f64.powi(-47));
+
     for accurate in [
         &[][..],
+        &[(10.0, 1), (0.0, -1), (2.0, 2)],
         &[(3.5, 1)],
         &[(0.1, 3), (7.3, 1), (-2.9, 2)],
         &[(1.0, 1), (f64::INFINITY, 1), (2.0, 1)],

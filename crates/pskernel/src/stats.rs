@@ -26,9 +26,11 @@ pub struct IncrementalStats {
     n: i64,
     countmin: i64,
     countmax: i64,
-    /// Running mean and sum of squared deviations (Welford), not kept in compatibility mode.
-    mean: f64,
-    deviations: f64,
+    /// The first item, and the sums of the differences from it and of their squares. Close to
+    /// the mean, it leaves little to cancel. Not kept in compatibility mode.
+    origin: Option<f64>,
+    shifted_sum: f64,
+    shifted_sqrsum: f64,
     compat_1_0_5: bool,
 }
 
@@ -52,8 +54,9 @@ impl IncrementalStats {
             n: 0,
             countmin: 0,
             countmax: 0,
-            mean: 0.0,
-            deviations: 0.0,
+            origin: None,
+            shifted_sum: 0.0,
+            shifted_sqrsum: 0.0,
             compat_1_0_5,
         }
     }
@@ -99,10 +102,10 @@ impl IncrementalStats {
             self.sum += item * f64::from(k);
             self.sqrsum += item * item * f64::from(k);
         }
-        if !self.compat_1_0_5 && self.n != 0 {
-            let deviation = item - self.mean;
-            self.mean += deviation * (f64::from(k) / self.n as f64);
-            self.deviations += f64::from(k) * deviation * (item - self.mean);
+        if !self.compat_1_0_5 {
+            let shifted = item - *self.origin.get_or_insert(item);
+            self.shifted_sum += shifted * f64::from(k);
+            self.shifted_sqrsum += shifted * shifted * f64::from(k);
         }
     }
 
@@ -151,9 +154,10 @@ impl IncrementalStats {
         let mut var =
             self.bessel() * (self.sqrsum / self.n as f64 - self.average() * self.average());
         if !self.compat_1_0_5 {
-            let running = self.bessel() * (self.deviations / self.n as f64);
-            if (var - running).abs() > 1e-6 * running || !var.is_finite() {
-                var = running;
+            let mean = self.shifted_sum / self.n as f64;
+            let shifted = self.bessel() * (self.shifted_sqrsum / self.n as f64 - mean * mean);
+            if (var - shifted).abs() > 1e-6 * shifted || !var.is_finite() {
+                var = shifted;
             }
         }
         if var >= 0.0 {

@@ -36,6 +36,7 @@ impl GraphAlgorithms {
     fn bfs<G: Graph + ?Sized>(&mut self, g: &G, from: i32, merged: &mut [i32]) -> Vec<i32> {
         let mut q = VecDeque::from([(from, 0)]);
         let mut reached = Vec::new();
+        let size = g.size();
         if let Some(d) = &mut self.d {
             d[from as usize] = 0;
         }
@@ -50,11 +51,16 @@ impl GraphAlgorithms {
                         d[j as usize] = du + 1;
                     }
                 } else if c < 0 {
-                    let c = current_cluster(merged, c);
-                    let last = *merged.last().unwrap();
-                    if c != last {
-                        merged[-c as usize] = last;
+                    // a cached undirected graph can lead to removed nodes, past the size, whose
+                    // colors are from an earlier call
+                    let stale = j >= size;
+                    let c = if stale { c } else { current_cluster(merged, c) };
+                    let last = merged.last().copied().unwrap_or_default();
+                    if stale || c != last {
                         self.cluster.as_mut().expect("NullPointerException").add(c);
+                    }
+                    if merged.get(-c as usize) == Some(&c) {
+                        merged[-c as usize] = last;
                     }
                 }
             }
@@ -92,7 +98,7 @@ impl GraphAlgorithms {
                 self.cluster.as_mut().unwrap().clear();
                 let act_cluster = -(merged.len() as i32);
                 merged.push(act_cluster);
-                for node in self.bfs(g, i, &mut merged) {
+                for node in self.bfs(g, i, &mut merged).into_iter().filter(|&node| node < size) {
                     self.color[node as usize] = act_cluster;
                 }
                 if can_fail {
