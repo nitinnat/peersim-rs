@@ -108,7 +108,9 @@ fn run_initializers<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
         if !sim.config.is_checking() {
             eprintln!("- Running initializer {name}: class {}", sim.class_name(name)?);
         }
-        init?.execute(sim)?;
+        if let Err(error) = init.and_then(|mut init| init.execute(sim)) {
+            sim.recover(error)?;
+        }
     }
     Ok(())
 }

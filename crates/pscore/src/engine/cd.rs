@@ -37,7 +37,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     };
     let mut controls = Vec::with_capacity(names.len() + 1);
     for name in &names {
-        controls.push((sim.new_control(name)?, sim.scheduler(name, true)?));
+        controls.push(sim.scheduled_control(name, true)?);
     }
     controls.extend(default_cycle);
     eprintln!("CDSimulator: loaded controls [{}]", names.join(", "));
@@ -64,7 +64,10 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     Ok(())
 }
 
-pub fn check_config<C: Components>(mut config: Config, engine: Engine) -> SimResult<()> {
+/// Builds one experiment without running it. By default every error is reported in `config`'s
+/// format and the result says whether there was none. In compatibility mode the error that
+/// stopped the check is returned instead, and those reported before it do not count.
+pub fn check_config<C: Components>(mut config: Config, engine: Engine) -> SimResult<bool> {
     let duration = match engine {
         Engine::CycleDriven => "simulation.cycles",
         Engine::EventDriven => "simulation.endtime",
@@ -82,12 +85,19 @@ pub fn check_config<C: Components>(mut config: Config, engine: Engine) -> SimRes
     let finished = sim
         .finish()
         .map_err(|error| SimError::runtime(error.to_string()));
-    result.and(finished)
+    let result = result.and(finished);
+    if sim.compat_1_0_5 {
+        return result.map(|()| true);
+    }
+    if let Err(error) = result {
+        sim.config.report_error(error.message());
+    }
+    Ok(!sim.config.has_reported_error())
 }
 
 pub(super) fn reset_network<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let result = sim.reset_network();
-    if sim.config.is_checking() {
+    if sim.config.is_checking() && sim.compat_1_0_5 {
         if let Err(SimError::Config(
             error @ (psconfig::ConfigError::Illegal { name, .. }
             | psconfig::ConfigError::Missing { name, .. }),

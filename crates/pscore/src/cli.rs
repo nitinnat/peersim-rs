@@ -33,6 +33,13 @@ impl Components for Stock {
 const USAGE: &str = "usage: peersim [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] \
                      <config> [key=value ...]";
 
+/// Starts the warnings that `rangesim` collects from its runs.
+pub const UNREAD_WARNING: &str = "warning: nothing read the property";
+
+pub fn unread_warning(name: &str) -> String {
+    format!("{UNREAD_WARNING} {name}, so it had no effect")
+}
+
 struct Options {
     trace_out: Option<String>,
     mode: Mode,
@@ -206,16 +213,13 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
         code = code.max(1);
     }
     let properties = sim.config.properties();
-    // the reads of a failed run are incomplete, and those of a sweep differ between its runs
+    // the reads of a failed run are incomplete
     if code == 0
         && !sim.compat_1_0_5
         && Engine::of(|name| properties.contains_key(name)).is_some()
-        && !properties
-            .get("simulation.stdout")
-            .is_some_and(|class| class.ends_with("TaggedOutputStream"))
     {
         for name in properties.unread_overrides() {
-            eprintln!("peersim: warning: nothing read the property {name}, so it had no effect");
+            eprintln!("peersim: {}", unread_warning(name));
         }
     }
     code

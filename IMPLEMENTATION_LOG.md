@@ -198,3 +198,10 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Outside compatibility mode, missing configuration files, non-numeric values and invalid expressions are reported by name, `peersim` has `--help`, and unread command-line properties give a warning on stderr. Java's text and exit codes are unchanged with `PEERSIM_COMPAT=1.0.5`.
 - `Properties` records which keys were read and carries the compatibility setting. The warning covers only keys absent from the configuration files, and only successful runs outside `rangesim`, because failed runs and single sweep experiments read fewer keys.
 - Passed every property of 141 corpus configurations as an override. All reported keys were ones the 95 successful runs really did not use, such as components left out by `include`.
+
+## 2026-12-22 — `checkconfig` exit codes and sweep warnings
+
+- Outside compatibility mode, `checkconfig` exits 1 whenever it reports an error. `Config` records that one was reported, because most errors do not stop the check. Errors that stop it are now printed too, and a bad `range` no longer hides the rest.
+- `checkconfig` rejected `WireByMethod` without `class`, although the simulator uses `GraphFactory` for it. Fixed by default.
+- `rangesim` and `checkconfig` have `--help` and `-h` and print their usage without arguments. An invalid `PEERSIM_COMPAT` is an error with a message in both.
+- `rangesim` collects the unread-property warnings of its runs and prints those that every run gave, if all runs succeeded.

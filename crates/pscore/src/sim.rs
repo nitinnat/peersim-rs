@@ -660,7 +660,7 @@ impl<R: SimRng> Sim<R> {
             Err(SimError::Java { class, message })
                 if self.config.is_checking() && !class.ends_with("Error") =>
             {
-                println!("Error: {}", message.as_deref().unwrap_or("null"));
+                self.config.report_error(message.as_deref().unwrap_or("null"));
                 Ok(Ok(Box::new(NullControl)))
             }
             result => result,
@@ -832,6 +832,41 @@ impl<R: SimRng> Sim<R> {
         self.new_control_uncast(name)?
     }
 
+    /// A control of the configuration with its schedule.
+    pub(crate) fn scheduled_control(
+        &mut self,
+        name: &str,
+        use_default: bool,
+    ) -> SimResult<(Box<dyn Control<R>>, Scheduler)> {
+        let control = self.new_control(name);
+        match control.and_then(|control| Ok((control, self.scheduler(name, use_default)?))) {
+            Err(error) => {
+                self.recover(error)?;
+                let never = SchedulerParams {
+                    at: Some(-1),
+                    ..SchedulerParams::default()
+                };
+                let schedule = Scheduler::new(never, use_default)
+                    .map_err(|e| SimError::illegal_parameter(name, e.to_string()))?;
+                Ok((Box::new(NullControl), schedule))
+            }
+            loaded => loaded,
+        }
+    }
+
+    /// Whether a configuration check goes on after an error that ends a run. Java's does not.
+    fn is_recovering(&self) -> bool {
+        self.config.is_checking() && !self.compat_1_0_5
+    }
+
+    pub(crate) fn recover(&self, error: SimError) -> SimResult<()> {
+        if !self.is_recovering() {
+            return Err(error);
+        }
+        self.config.report_error(error.message());
+        Ok(())
+    }
+
     /// `(NodeInitializer) Configuration.getInstance(name)`.
     pub fn new_node_initializer(&mut self, name: &str) -> SimResult<Box<dyn NodeInitializer<R>>> {
         self.instantiate(name, "peersim.dynamics.NodeInitializer", |e| {
@@ -915,12 +950,22 @@ impl<R: SimRng> Sim<R> {
     fn new_prototype(&mut self) -> SimResult<()> {
         let names = self.config.get_names("protocol")?;
         self.state.node = self.network.new_slot();
+        let mut failure = None;
         for (pid, name) in names.into_iter().enumerate() {
             self.state.pid = pid;
-            let column = self.new_protocol(&name)?;
-            self.protocols.push(name, column);
+            match self.new_protocol(&name) {
+                Ok(column) => self.protocols.push(name, column),
+                Err(error) => {
+                    if let Some(earlier) = failure.replace(error) {
+                        self.recover(earlier)?;
+                    }
+                    if !self.is_recovering() {
+                        break;
+                    }
+                }
+            }
         }
-        Ok(())
+        failure.map_or(Ok(()), Err)
     }
 
     /// `(Node) from.clone()`. The new node is not in the network until it is added.
@@ -1248,7 +1293,10 @@ impl<R: SimRng> Sim<R> {
 struct NullControl;
 
 impl<R: SimRng> Control<R> for NullControl {
-    fn execute(&mut self, _sim: &mut Sim<R>) -> SimResult<bool> {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        if sim.is_recovering() {
+            return Ok(false);
+        }
         Err(SimError::null_pointer("Control is null"))
     }
 }

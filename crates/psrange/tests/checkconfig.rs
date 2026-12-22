@@ -1,38 +1,162 @@
-use std::process::Command;
+use std::process::{Command, Output};
+
+const CONFIG: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../oracle/corpus/configs/cd_basic.txt"
+);
+
+fn check(compat: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_checkconfig"))
+        .args(args)
+        .env("PEERSIM_COMPAT", compat)
+        .output()
+        .unwrap()
+}
+
+fn errors(output: &Output) -> Vec<&str> {
+    std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.starts_with("Warning: "))
+        .collect()
+}
 
 #[test]
 fn checks_first_range_value_and_reports_multiple_control_errors() {
-    let output = Command::new(env!("CARGO_BIN_EXE_checkconfig"))
-        .args([
-            "random.seed=1",
-            "range.a=simulation.cycles;10,20",
-            "range.b=network.size;2,3",
-            "simulation.experiments=0",
-            "control.a=MissingA",
-            "control.b=MissingB",
-        ])
-        .output()
-        .unwrap();
-
-    assert!(output.status.success());
-    assert!(output.stderr.is_empty());
-    let stdout = String::from_utf8(output.stdout).unwrap();
-    assert!(stdout.contains("Warning: Property network.initialCapacity = 2 (DEFAULT)"));
-    assert!(stdout.contains("Error: Parameter \"control.a\": Class MissingA not found"));
-    assert!(stdout.contains("Error: Parameter \"control.b\": Class MissingB not found"));
+    let args = [
+        "random.seed=1",
+        "range.a=simulation.cycles;10,20",
+        "range.b=network.size;2,3",
+        "simulation.experiments=0",
+        "control.a=MissingA",
+        "control.b=MissingB",
+    ];
+    for (compat, code) in [("", 1), ("1.0.5", 0)] {
+        let output = check(compat, &args);
+        assert_eq!(output.status.code(), Some(code));
+        assert!(output.stderr.is_empty());
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(stdout.contains("Warning: Property network.initialCapacity = 2 (DEFAULT)"));
+        assert!(stdout.contains("Error: Parameter \"control.a\": Class MissingA not found"));
+        assert!(stdout.contains("Error: Parameter \"control.b\": Class MissingB not found"));
+    }
 }
 
 #[test]
 fn names_an_unreadable_configuration_file() {
-    let check = |compat| {
-        Command::new(env!("CARGO_BIN_EXE_checkconfig"))
-            .arg("missing.txt")
-            .env("PEERSIM_COMPAT", compat)
-            .output()
-            .unwrap()
-    };
-    let fixed = check("");
+    let fixed = check("", &["missing.txt"]);
     assert_eq!(fixed.status.code(), Some(1));
-    assert!(fixed.stdout.starts_with(b"cannot read configuration file: missing.txt: "));
-    assert!(check("1.0.5").status.success());
+    assert!(errors(&fixed)[0].starts_with("Error: cannot read configuration file: missing.txt: "));
+    assert!(check("1.0.5", &["missing.txt"]).status.success());
+}
+
+#[test]
+fn every_reported_error_fails_the_check() {
+    let valid = check("", &[CONFIG]);
+    assert!(valid.status.success());
+    assert!(errors(&valid).is_empty());
+
+    let cases = [
+        (
+            &["network.size=1 +", "control.avgo=Missing"][..],
+            &[
+                r#"Error: Parameter "network.size": syntax error in "1 +""#,
+                r#"Error: Parameter "control.avgo": Class Missing not found"#,
+            ][..],
+            0,
+        ),
+        (
+            &["protocol.lnk=Missing", "protocol.avg=Missing"],
+            &[
+                r#"Error: Parameter "protocol.avg": Class Missing not found"#,
+                r#"Error: Parameter "protocol.lnk": Class Missing not found"#,
+            ],
+            1,
+        ),
+        (
+            &["init.lin=Missing", "control.avgo.step=0", "control.b=Missing"],
+            &[
+                r#"Error: Parameter "init.lin": Class Missing not found"#,
+                r#"Error: Parameter "control.avgo": "step" must be >= 1"#,
+                r#"Error: Parameter "control.b": Class Missing not found"#,
+            ],
+            1,
+        ),
+        (
+            &["network.size=-5"],
+            &["Error: java.lang.NegativeArraySizeException: -5"],
+            1,
+        ),
+        (
+            &["include.protocol=x"],
+            &[r#"Error: Parameter "include.protocol": protocol.x is not defined."#],
+            1,
+        ),
+        (
+            &["range.a=N", "range.b=N;1:abc", "range.c=N;", "control.avgo=Missing"],
+            &[
+                r#"Error: Parameter "range.a": should be formatted as <parameter>;<value list>"#,
+                r#"Error: Parameter "range.b": cannot evaluate "1:abc""#,
+                r#"Error: Parameter "range.c": should be formatted as <parameter>;<value list>"#,
+                r#"Error: Parameter "control.avgo": Class Missing not found"#,
+            ],
+            1,
+        ),
+    ];
+    for (overrides, expected, compat) in cases {
+        let args = [&[CONFIG], overrides].concat();
+        let output = check("", &args);
+        assert_eq!(output.status.code(), Some(1), "{overrides:?}");
+        assert_eq!(errors(&output), expected);
+        assert_eq!(check("1.0.5", &args).status.code(), Some(compat));
+    }
+}
+
+#[test]
+fn a_wiring_method_needs_no_class() {
+    let config = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../oracle/corpus/configs/wire_bymethod.txt"
+    );
+    let fixed = check("", &[config]);
+    assert!(fixed.status.success(), "{fixed:?}");
+    assert!(errors(&fixed).is_empty());
+    assert_eq!(check("1.0.5", &[config]).status.code(), Some(1));
+}
+
+#[test]
+fn both_commands_print_their_usage() {
+    for (name, path) in [
+        ("checkconfig", env!("CARGO_BIN_EXE_checkconfig")),
+        ("rangesim", env!("CARGO_BIN_EXE_rangesim")),
+    ] {
+        let run = |compat, args: &[&str]| {
+            Command::new(path)
+                .args(args)
+                .env("PEERSIM_COMPAT", compat)
+                .output()
+                .unwrap()
+        };
+        let usage = format!("usage: {name} <config> [key=value ...]\n");
+        for flag in ["--help", "-h"] {
+            let output = run("", &[flag]);
+            assert_eq!(output.status.code(), Some(0));
+            assert_eq!(output.stdout, usage.as_bytes());
+            assert!(output.stderr.is_empty());
+        }
+        let output = run("", &[]);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        assert_eq!(output.stderr, usage.as_bytes());
+
+        let output = run("2", &[CONFIG]);
+        assert_eq!(output.status.code(), Some(2));
+        let message = format!("{name}: PEERSIM_COMPAT must be 1.0.5 or unset\n");
+        assert_eq!(output.stderr, message.as_bytes());
+
+        let java = if name == "rangesim" { 101 } else { 0 };
+        for args in [&["--help"][..], &[]] {
+            assert_eq!(run("1.0.5", args).status.code(), Some(java));
+        }
+    }
 }

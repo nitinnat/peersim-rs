@@ -4,6 +4,7 @@ use crate::class::{short_class_name, ClassRegistry};
 use crate::jep::{self, Number, Value};
 use crate::props::{java_trim, Properties};
 use javafmt::JavaDouble;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt;
 
@@ -194,6 +195,7 @@ pub struct Config {
     maxdepth: i32,
     debug: DebugConfig,
     check: bool,
+    reported_error: Cell<bool>,
 }
 
 impl Config {
@@ -214,6 +216,7 @@ impl Config {
             maxdepth: 0,
             debug: DebugConfig::Off,
             check,
+            reported_error: Cell::new(false),
         };
         // evaluated while the depth limit is still zero, so it cannot refer to other properties
         config.maxdepth = config.get_int_or(PAR_MAXDEPTH, DEFAULT_MAXDEPTH)?;
@@ -253,6 +256,16 @@ impl Config {
         self.properties.set(name, value);
     }
 
+    /// Prints an error that a configuration check found.
+    pub fn report_error(&self, message: impl fmt::Display) {
+        println!("Error: {message}");
+        self.reported_error.set(true);
+    }
+
+    pub fn has_reported_error(&self) -> bool {
+        self.reported_error.get()
+    }
+
     pub fn check_result<T>(
         &self,
         result: Result<T, ConfigError>,
@@ -260,10 +273,7 @@ impl Config {
     ) -> Result<T, ConfigError> {
         match result {
             Err(error) if self.check && error.java_class() != "java.lang.StackOverflowError" => {
-                println!(
-                    "Error: {}",
-                    error.short_message().as_deref().unwrap_or("null")
-                );
+                self.report_error(error.short_message().as_deref().unwrap_or("null"));
                 Ok(fallback)
             }
             result => result,
