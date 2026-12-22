@@ -173,3 +173,8 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Added `PEERSIM_COMPAT=1.0.5` for exact behavior and made it the setting of every Java comparison. An environment variable reaches `rangesim` child processes without changing the configuration they print.
 - Fixed by default: `UniformDistribution` node initializer minimum, observers stopping on unsupported nodes, cycle events lost while a node is down (opt-in, as upstream), `IdleProtocol` growth from capacity 0 or 1, and `SingleValueComparator` on close values.
 - The full suite passed in compatibility mode, and 3,000 fresh random configurations had no divergences. With fixes on, 4 of 165 corpus cases change, each because it hits a fixed defect. The suite caught `checkconfig` ignoring the setting, which was fixed before merging.
+
+## 2026-12-22 — Protocol API
+
+- Made `Protocol::cd` a required method. A `CdProtocol` that forgot it was skipped without a message, and now does not compile. A run-time warning was rejected: it cannot tell the mistake from a protocol that is meant to have no cycle. Protocols without a cycle return `None`.
+- Added `Event::is` and `downcast_ref`, `Sim::with_column` for typed calls that need the simulation, `Sim::untraced`, and `pscore` re-exports of the types needed to create a `Sim`.

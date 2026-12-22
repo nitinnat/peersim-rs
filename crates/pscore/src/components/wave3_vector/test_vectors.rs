@@ -1,6 +1,6 @@
 use crate::components::vector::SingleValueHolder;
 use crate::network::NodeId;
-use crate::protocol::{Protocol, SingleValue};
+use crate::protocol::{CdProtocol, Protocol, SingleValue};
 use crate::reflect::Method;
 use crate::sim::SimRng;
 
@@ -35,6 +35,10 @@ impl<R: SimRng> Protocol<R> for TestVectors {
         self.fvalue.push(self.fvalue[from.slot()]);
         self.ivalue.push(self.ivalue[from.slot()]);
         self.lvalue.push(self.lvalue[from.slot()]);
+    }
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
     }
 
     fn single_value(&self) -> Option<&dyn SingleValue> {

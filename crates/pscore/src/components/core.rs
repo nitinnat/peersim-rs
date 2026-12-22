@@ -2,7 +2,7 @@
 
 use crate::error::{throw, SimError, SimResult};
 use crate::network::{Network, NodeId};
-use crate::protocol::{Linkable, Pid, Protocol};
+use crate::protocol::{CdProtocol, Linkable, Pid, Protocol};
 use crate::sim::{Protocols, Sim, SimRng, State};
 
 /// A static list of neighbours per node.
@@ -42,6 +42,10 @@ impl<R: SimRng> Protocol<R> for IdleProtocol {
         let list = self.neighbors[from.slot()].clone();
         self.neighbors.push(list);
         self.capacity.push(self.capacity[from.slot()]);
+    }
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
     }
 
     fn on_kill(&mut self, node: NodeId) {
@@ -199,6 +203,10 @@ impl<R: SimRng> Protocol<R> for OracleIdleProtocol {
     }
 
     fn clone_node(&mut self, _from: NodeId) {}
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
+    }
 
     fn linkable(&self) -> Option<&dyn Linkable> {
         Some(self)

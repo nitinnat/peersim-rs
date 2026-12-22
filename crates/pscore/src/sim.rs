@@ -11,7 +11,7 @@ use crate::registry::{ClassEntry, Ctor, Registry};
 use javarand::{JavaRandom, Observer, RandomSource};
 use psconfig::{ClassRegistry, Config, ConfigError, FastConfig, LoadError, Properties};
 use pskernel::{Clock, Heap, HeapError, Scheduler, SchedulerError, SchedulerParams};
-use pstrace::{StdoutLines, Tracer};
+use pstrace::{NullTracer, StdoutLines, Tracer};
 use std::any::{Any, TypeId};
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -48,6 +48,9 @@ impl<T: Tracer + 'static> SimRng for JavaRandom<TraceObserver<T>> {
         &mut self.observer_mut().0
     }
 }
+
+/// The generator of [`Sim::untraced`].
+pub type UntracedRng = JavaRandom<TraceObserver<NullTracer>>;
 
 /// Lets `pskernel` draw from the simulation's generator.
 pub struct KernelRng<'a, R>(pub &'a mut R);
@@ -277,6 +280,8 @@ impl<R: SimRng> Protocols<R> {
             .ok_or_else(|| SimError::class_cast(column.java_class(), std::any::type_name::<T>()))
     }
 
+    /// Like [`column`](Self::column), to change the state. To call a method that also needs the
+    /// simulation, use [`Sim::with_column`].
     pub fn column_mut<T: Protocol<R>>(&mut self, pid: Pid) -> SimResult<&mut T> {
         let column = self.get_mut(pid)?;
         let class = column.java_class();
@@ -418,6 +423,18 @@ fn thrown_by_constructor(e: SimError) -> SimError {
 
 fn heap_error(e: HeapError) -> SimError {
     SimError::illegal_argument(e.to_string())
+}
+
+impl Sim<UntracedRng> {
+    /// A simulation that writes no trace. The run seeds the generator from `random.seed`.
+    pub fn untraced(
+        config: Config,
+        registry: Registry<UntracedRng>,
+        stdout: Box<dyn Write>,
+    ) -> Self {
+        let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
+        Self::new(config, registry, rng, stdout, 0)
+    }
 }
 
 impl<R: SimRng> Sim<R> {
@@ -972,6 +989,23 @@ impl<R: SimRng> Sim<R> {
         }
         self.protocols.columns[pid] = Some(column);
         result
+    }
+
+    /// [`with_protocol`](Self::with_protocol) for a column of known type, the Java call
+    /// `((T) node.getProtocol(pid)).start(node, pid)`:
+    /// `sim.with_column::<Join, _>(pid, |join, sim| join.start(node, pid, sim))`.
+    pub fn with_column<T: Protocol<R>, U>(
+        &mut self,
+        pid: Pid,
+        f: impl FnOnce(&mut T, &mut Self) -> SimResult<U>,
+    ) -> SimResult<U> {
+        self.with_protocol(pid, |column, sim| {
+            let class = column.java_class();
+            match (column as &mut dyn Any).downcast_mut() {
+                Some(column) => f(column, sim),
+                None => Err(SimError::class_cast(class, std::any::type_name::<T>())),
+            }
+        })
     }
 
     /// `((CDProtocol) node.getProtocol(pid)).nextCycle(node, pid)`. False, with nothing
