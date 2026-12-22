@@ -202,6 +202,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 ## 2026-12-22 — `checkconfig` exit codes and sweep warnings
 
 - Outside compatibility mode, `checkconfig` exits 1 whenever it reports an error. `Config` records that one was reported, because most errors do not stop the check. Errors that stop it are now printed too, and a bad `range` no longer hides the rest.
+- `checkconfig` keeps the configured `simulation.cycles` or `simulation.endtime` and stops before the first cycle. Java sets it to 0, which hides a bad value and breaks properties that refer to it.
 - `checkconfig` rejected `WireByMethod` without `class`, although the simulator uses `GraphFactory` for it. Fixed by default.
 - `rangesim` and `checkconfig` have `--help` and `-h` and print their usage without arguments. An invalid `PEERSIM_COMPAT` is an error with a message in both.
 - `rangesim` collects the unread-property warnings of its runs and prints those that every run gave, if all runs succeeded.

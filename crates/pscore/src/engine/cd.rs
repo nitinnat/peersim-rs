@@ -43,6 +43,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     eprintln!("CDSimulator: loaded controls [{}]", names.join(", "));
 
     eprintln!("CDSimulator: starting simulation");
+    let cycles = if sim.is_recovering() { 0 } else { cycles };
     'cycles: for cycle in 0..cycles {
         sim.state.set_cycle(cycle);
         let scheduled = controls
@@ -72,7 +73,9 @@ pub fn check_config<C: Components>(mut config: Config, engine: Engine) -> SimRes
         Engine::CycleDriven => "simulation.cycles",
         Engine::EventDriven => "simulation.endtime",
     };
-    config.set_property(duration, "0");
+    if config.properties().compat_1_0_5 {
+        config.set_property(duration, "0");
+    }
     let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
     let mut registry = Registry::new();
     C::register(&mut registry);
@@ -97,6 +100,16 @@ pub fn check_config<C: Components>(mut config: Config, engine: Engine) -> SimRes
 
 pub(super) fn reset_network<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let result = sim.reset_network();
+    // components cannot be built without the protocols, but their classes can be looked up
+    if result.is_err() && sim.is_recovering() {
+        for section in ["init", "control"] {
+            for name in sim.config.get_names(section)? {
+                if let Err(error) = sim.class_name(&name) {
+                    sim.recover(error)?;
+                }
+            }
+        }
+    }
     if sim.config.is_checking() && sim.compat_1_0_5 {
         if let Err(SimError::Config(
             error @ (psconfig::ConfigError::Illegal { name, .. }

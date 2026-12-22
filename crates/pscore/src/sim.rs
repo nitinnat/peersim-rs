@@ -855,7 +855,7 @@ impl<R: SimRng> Sim<R> {
     }
 
     /// Whether a configuration check goes on after an error that ends a run. Java's does not.
-    fn is_recovering(&self) -> bool {
+    pub(crate) fn is_recovering(&self) -> bool {
         self.config.is_checking() && !self.compat_1_0_5
     }
 

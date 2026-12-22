@@ -84,7 +84,7 @@ fn axes(config: &Config) -> SimResult<Vec<Axis>> {
 }
 
 /// Passes on what a run prints, except its warnings about unread properties, which it returns.
-fn route_output(mut child: impl BufRead) -> io::Result<HashSet<String>> {
+fn route_output(mut child: impl BufRead, compat_1_0_5: bool) -> io::Result<HashSet<String>> {
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
     let mut line = String::new();
@@ -94,7 +94,7 @@ fn route_output(mut child: impl BufRead) -> io::Result<HashSet<String>> {
         let contents = contents.strip_suffix('\r').unwrap_or(contents);
         if let Some(warning) = contents
             .strip_prefix("peersim: ")
-            .filter(|text| text.starts_with(UNREAD_WARNING))
+            .filter(|text| !compat_1_0_5 && text.starts_with(UNREAD_WARNING))
         {
             warnings.insert(warning.to_string());
             line.clear();
@@ -134,6 +134,7 @@ fn run_point(
     point: &[(&str, &str)],
     log: &str,
     seed: i64,
+    compat_1_0_5: bool,
 ) -> io::Result<Option<HashSet<String>>> {
     let (reader, writer) = io::pipe()?;
     let mut child = restart(args)?
@@ -148,7 +149,7 @@ fn run_point(
         .stdout(writer.try_clone()?)
         .stderr(writer)
         .spawn()?;
-    let warnings = route_output(BufReader::new(reader))?;
+    let warnings = route_output(BufReader::new(reader), compat_1_0_5)?;
     Ok(child.wait()?.success().then_some(warnings))
 }
 
@@ -178,6 +179,7 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
     let runs = axes
         .iter()
         .fold(1usize, |runs, (_, values)| runs.saturating_mul(values.len()));
+    let compat = config.properties().compat_1_0_5;
     let mut failed = Vec::new();
     let mut unread: Vec<_> = config
         .properties()
@@ -192,13 +194,13 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
             .map(|(name, value)| format!("{name} {value} "))
             .collect();
         eprintln!("Experiment: {log}");
-        match run_point(args, &point, &log, rng.next_long())? {
+        match run_point(args, &point, &log, rng.next_long(), compat)? {
             Some(warnings) => unread.retain(|warning| warnings.contains(warning)),
             None => failed.push(index),
         }
     }
     match failed.first() {
-        Some(&first) if !config.properties().compat_1_0_5 => {
+        Some(&first) if !compat => {
             let first: Vec<_> = point(&axes, first)
                 .iter()
                 .map(|(name, value)| format!("{name} {value}"))

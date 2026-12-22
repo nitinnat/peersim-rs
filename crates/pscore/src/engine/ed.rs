@@ -83,6 +83,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
             ),
         ));
     }
+    let endtime = if sim.is_recovering() { 0 } else { endtime };
     let max_priority = heap.max_priority();
     sim.open_queue(heap, endtime);
     let mut log = Log {

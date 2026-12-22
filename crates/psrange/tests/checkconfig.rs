@@ -66,9 +66,10 @@ fn every_reported_error_fails_the_check() {
             0,
         ),
         (
-            &["protocol.lnk=Missing", "protocol.avg=Missing"],
+            &["protocol.lnk=Missing", "protocol.avg=Missing", "control.avgo=Missing"],
             &[
                 r#"Error: Parameter "protocol.avg": Class Missing not found"#,
+                r#"Error: Parameter "control.avgo": Class Missing not found"#,
                 r#"Error: Parameter "protocol.lnk": Class Missing not found"#,
             ],
             1,
@@ -109,6 +110,24 @@ fn every_reported_error_fails_the_check() {
         assert_eq!(output.status.code(), Some(1), "{overrides:?}");
         assert_eq!(errors(&output), expected);
         assert_eq!(check("1.0.5", &args).status.code(), Some(compat));
+    }
+}
+
+#[test]
+fn the_duration_is_checked_and_can_be_referred_to() {
+    for (duration, code) in [("2", 0), ("1 +", 1)] {
+        for engine in ["cycles", "endtime"] {
+            let output = check(
+                "",
+                &[
+                    &format!("simulation.{engine}={duration}"),
+                    &format!("network.size=2 + 0*simulation.{engine}"),
+                    &format!("network.initialCapacity=simulation.{engine}"),
+                    "protocol.p=IdleProtocol",
+                ],
+            );
+            assert_eq!(output.status.code(), Some(code), "{output:?}");
+        }
     }
 }
 
