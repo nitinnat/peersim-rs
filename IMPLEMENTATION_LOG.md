@@ -177,5 +177,5 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 ## 2026-12-22 — Sweeps and checks with user components
 
 - Moved `rangesim` and `checkconfig` into `psrange::sweep::run` and `psrange::check::run`, generic over `pscore::cli::Components`. The stock binaries only call them.
-- Both restart the calling program with its original arguments, so a binary that picks the command from its arguments works too. A sweep point adds `--range-child` and the simulator's arguments after them.
+- Both restart the calling program with its original arguments, so a binary that picks the command from its arguments works too. An environment variable tells the child which of them belong to the simulator.
 - By default a sweep with failed runs finishes the others, prints how many failed and exits 1. Compatibility mode still exits 0.

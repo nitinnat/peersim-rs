@@ -1,4 +1,4 @@
-use crate::{range_parts, values};
+use crate::{child_args, range_parts, restart, values};
 use javarand::{JavaRandom, RandomSource};
 use psconfig::{Config, ConfigError, Properties};
 use pscore::{
@@ -8,7 +8,7 @@ use pscore::{
 use pskernel::list_parser::ListError;
 use std::error::Error;
 use std::io::{self, BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const EXPERIMENTS: &str = "simulation.experiments";
@@ -16,8 +16,6 @@ const REDIRECT: &str = "simulation.stdout";
 const RANGES: &str = "simulation.stdout.ranges";
 const TAGGED: &str = "peersim.rangesim.TaggedOutputStream";
 const SEED: &str = "random.seed";
-/// Separates the arguments of the calling program from those of the simulator it runs.
-const CHILD: &str = "--range-child";
 
 fn load(args: &[String]) -> Result<Properties, i32> {
     eprintln!("Simulator: loading configuration");
@@ -120,10 +118,7 @@ fn point(axes: &[Axis], mut index: usize) -> Vec<(&str, &str)> {
 /// Runs the simulator in a new process and returns whether it succeeded.
 fn run_point(args: &[String], point: &[(&str, &str)], log: &str, seed: i64) -> io::Result<bool> {
     let (reader, writer) = io::pipe()?;
-    let mut child = Command::new(std::env::current_exe()?)
-        .args(std::env::args_os().skip(1))
-        .arg(CHILD)
-        .args(args)
+    let mut child = restart(args)?
         .args([
             format!("{EXPERIMENTS}=1"),
             format!("{REDIRECT}={TAGGED}"),
@@ -162,7 +157,9 @@ fn sweep(args: &[String], config: &Config, compat_1_0_5: bool) -> Result<(), Box
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as i64;
     let mut rng = JavaRandom::new(config.get_long_or(SEED, now)?);
-    let runs = axes.iter().map(|(_, values)| values.len()).product();
+    let runs = axes
+        .iter()
+        .fold(1usize, |runs, (_, values)| runs.saturating_mul(values.len()));
     let mut failed = Vec::new();
     for index in 0..runs {
         let point = point(&axes, index);
@@ -218,9 +215,8 @@ fn try_run(args: &[String]) -> Result<(), i32> {
 /// `peersim.rangesim.RangeSimulator` on command-line arguments (without the program name).
 /// Returns the exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
-    let mut child = std::env::args().skip_while(|arg| arg != CHILD);
-    if child.next().is_some() {
-        return cli::run::<C>(child.collect());
+    if let Some(args) = child_args() {
+        return cli::run::<C>(args);
     }
     try_run(&args).err().unwrap_or(0)
 }

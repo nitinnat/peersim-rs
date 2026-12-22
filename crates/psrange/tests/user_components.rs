@@ -42,6 +42,7 @@ fn main() {
         Some("run") => exit(cli::run::<Mine>(args)),
         Some("sweep") => exit(psrange::sweep::run::<Mine>(args)),
         Some("check") => exit(psrange::check::run::<Mine>(args)),
+        Some("sweep-fixed") => exit(psrange::sweep::run::<Mine>(CONFIG.map(String::from).into())),
         _ => {
             sweeps();
             checks();
@@ -49,29 +50,32 @@ fn main() {
     }
 }
 
-fn start(command: &str) -> Output {
+const CONFIG: [&str; 5] = [
+    "random.seed=1",
+    "simulation.cycles=1",
+    "network.size=N",
+    "protocol.p=user.Hello",
+    "range.a=N;1,2",
+];
+
+fn start(command: &str, args: &[&str]) -> Output {
     Command::new(std::env::current_exe().unwrap())
-        .args([
-            command,
-            "random.seed=1",
-            "simulation.cycles=1",
-            "network.size=N",
-            "protocol.p=user.Hello",
-            "range.a=N;1,2",
-        ])
+        .arg(command)
+        .args(args)
         .output()
         .unwrap()
 }
 
 fn sweeps() {
-    let output = start("sweep");
-    assert!(output.status.success(), "{output:?}");
-    let stdout = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(stdout.matches("hello from").count(), 3, "{stdout}");
+    for output in [start("sweep", &CONFIG), start("sweep-fixed", &[])] {
+        assert!(output.status.success(), "{output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(stdout.matches("hello from").count(), 3, "{stdout}");
+    }
 }
 
 fn checks() {
-    let output = start("check");
+    let output = start("check", &CONFIG);
     assert!(output.status.success(), "{output:?}");
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(!stdout.contains("Error"), "{stdout}");

@@ -1,10 +1,10 @@
-use crate::{range_parts, values};
+use crate::{child_args, range_parts, restart, values};
 use psconfig::{Config, ConfigError, Properties};
 use pscore::cli::Components;
 use pscore::engine::{cd, Engine};
 use pscore::SimError;
 use pskernel::SchedulerError;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 fn check<C: Components>(args: &[String]) -> Result<(), ()> {
     let mut config = Config::checking(Properties::from_args(args).map_err(|_| ())?.properties)
@@ -47,18 +47,11 @@ fn report_error(error: SimError) {
 /// `peersim.config.CheckConfig` on command-line arguments (without the program name). Returns
 /// the exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
-    const CHILD: &str = "PEERSIM_CHECKCONFIG_CHILD";
-    if std::env::var_os(CHILD).is_some() {
+    if let Some(args) = child_args() {
         return check::<C>(&args).is_err().into();
     }
     // Engine and component diagnostics also use stderr, which CheckConfig discards.
-    match std::env::current_exe().and_then(|exe| {
-        Command::new(exe)
-            .env(CHILD, "1")
-            .args(std::env::args_os().skip(1))
-            .stderr(Stdio::null())
-            .status()
-    }) {
+    match restart(&args).and_then(|mut command| command.stderr(Stdio::null()).status()) {
         Ok(status) if status.success() => 0,
         _ => 1,
     }
