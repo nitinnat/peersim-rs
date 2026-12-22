@@ -1,0 +1,31 @@
+random.seed 42
+simulation.endtime 5000
+network.size 1000
+
+protocol.lnk IdleProtocol
+
+protocol.net UniformRandomTransport
+protocol.net.mindelay 5
+protocol.net.maxdelay 20
+
+protocol.max user.MaxPush
+protocol.max.linkable lnk
+protocol.max.transport net
+protocol.max.period 100
+
+init.rnd WireKOut
+init.rnd.protocol lnk
+init.rnd.k 4
+init.rnd.undir
+
+init.val LinearDistribution
+init.val.protocol max
+init.val.min 1
+init.val.max 1000
+
+init.start user.StartTimers
+init.start.protocol max
+
+control.agree user.Agreement
+control.agree.protocol max
+control.agree.step 100

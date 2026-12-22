@@ -192,3 +192,8 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 
 - Made `Protocol::cd` a required method. A `CdProtocol` that forgot it was skipped without a message, and now does not compile. A run-time warning was rejected: it cannot tell the mistake from a protocol that is meant to have no cycle. Protocols without a cycle return `None`.
 - Added `Event::is` and `downcast_ref`, `Sim::with_column` for typed calls that need the simulation, `Sim::untraced`, and `pscore` re-exports of the types needed to create a `Sim`.
+
+## 2026-12-22 — Documentation for own components
+
+- Added `examples/own-components`, a workspace crate with a cycle-driven protocol, an event-driven one with a timer, two controls, and `run`, `sweep` and `check` commands. Its tests run every command, so the existing CI job covers it.
+- The `pscore` front page has a tested timer example and a table of Java concepts. The README shows the path from an empty crate to a run, and its Rust code is compiled as a `pscore` doctest.
