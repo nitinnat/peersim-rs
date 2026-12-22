@@ -30,6 +30,10 @@ impl<R: SimRng> Protocol<R> for AverageFunction {
         self.holder.clone_node(from);
     }
 
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.holder.clone_into(from, to);
+    }
+
     fn single_value(&self) -> Option<&dyn SingleValue> {
         Some(&self.holder)
     }
@@ -145,6 +149,10 @@ impl Event for AverageMessage {
     fn java_class(&self) -> &'static str {
         "example.edaggregation.AverageMessage"
     }
+
+    fn node_refs(&self, visit: &mut dyn FnMut(NodeId)) {
+        self.sender.into_iter().for_each(visit);
+    }
 }
 
 impl<R: SimRng> Protocol<R> for AverageED {
@@ -154,6 +162,10 @@ impl<R: SimRng> Protocol<R> for AverageED {
 
     fn clone_node(&mut self, from: NodeId) {
         self.holder.clone_node(from);
+    }
+
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.holder.clone_into(from, to);
     }
 
     fn single_value(&self) -> Option<&dyn SingleValue> {

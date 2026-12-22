@@ -27,6 +27,10 @@ impl SingleValueHolder {
     pub fn clone_node(&mut self, from: NodeId) {
         self.value.push(self.value[from.slot()]);
     }
+
+    pub fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.value[to.slot()] = self.value[from.slot()];
+    }
 }
 
 impl SingleValue for SingleValueHolder {
@@ -48,6 +52,10 @@ impl<R: SimRng> Protocol<R> for SingleValueHolder {
 
     fn clone_node(&mut self, from: NodeId) {
         SingleValueHolder::clone_node(self, from);
+    }
+
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        SingleValueHolder::clone_into(self, from, to);
     }
 
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {

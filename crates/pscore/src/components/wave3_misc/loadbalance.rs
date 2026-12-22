@@ -192,6 +192,11 @@ impl<R: SimRng> Protocol<R> for BasicBalance {
         self.quota.push(self.quota[from.slot()]);
     }
 
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.holder.clone_into(from, to);
+        self.quota[to.slot()] = self.quota[from.slot()];
+    }
+
     fn single_value(&self) -> Option<&dyn SingleValue> {
         Some(&self.holder)
     }

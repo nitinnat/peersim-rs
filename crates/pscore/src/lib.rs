@@ -126,6 +126,7 @@
 //! | `java peersim.Simulator config.txt` | Your own program, calling [`cli::run`] |
 //! | `implements CDProtocol`, `EDProtocol`, `Linkable` | Implement [`CdProtocol`], [`EdProtocol`], [`Linkable`], and return `Some(self)` from `cd`, `ed`, or `linkable` and `linkable_mut` |
 //! | `clone()` | [`Protocol::clone_node`], which adds one entry to each `Vec` |
+//! | `(Node) node.clone()` | [`sim.clone_node(node)?`](Sim::clone_node), or [`sim.clone_node_with(node, pid, self)?`](Sim::clone_node_with) inside a protocol |
 //! | `Node` | [`NodeId`], a number you can copy |
 //! | `node.getID()`, `getIndex()`, `isUp()` | `sim.network.id(node)`, `index(node)`, `is_up(node)` |
 //! | `Network.size()`, `Network.get(i)` | `sim.network.size()`, `sim.network.get(i)` |

@@ -64,6 +64,10 @@ impl<T> Heap<T> {
         self.entries.len()
     }
 
+    pub fn payloads(&self) -> impl Iterator<Item = &T> {
+        self.entries.iter().map(|(_, payload)| payload)
+    }
+
     pub fn pbits(&self) -> u32 {
         self.pbits
     }

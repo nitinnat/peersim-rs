@@ -6,7 +6,9 @@ pub use pstrace::FailState;
 
 /// A node. It stays valid, and keeps naming the same node, while the node moves around in
 /// the [`Network`] and after the node is removed, like a Java `Node` reference. Protocol
-/// columns are indexed by [`NodeId::slot`].
+/// columns are indexed by [`NodeId::slot`]. The slot of a dead node that nothing refers to
+/// any more can go to a new node; see `Sim::reuse_slots`. Every experiment starts over, so a
+/// `NodeId` means nothing in the next one. The order is that of the slots, not of creation.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub struct NodeId(u32);
 
@@ -20,8 +22,9 @@ impl NodeId {
     }
 }
 
-/// Slots are handed out in creation order and are not reused within an experiment, so a
-/// node's Java ID is its slot plus the ID of the experiment's prototype.
+/// Fewer loose nodes than this are not worth a collection.
+const MIN_LOOSE: usize = 1024;
+
 #[derive(Debug)]
 pub struct Network {
     /// Network position to node, `Network.node[0..len]`.
@@ -31,7 +34,16 @@ pub struct Network {
     index: Vec<i32>,
     /// By slot: `GeneralNode.failstate`.
     fail: Vec<FailState>,
-    id_base: i64,
+    /// By slot: `GeneralNode.ID`.
+    ids: Vec<i64>,
+    /// Slots of nodes that nothing refers to.
+    free: Vec<NodeId>,
+    /// Nodes held outside the columns and the queue.
+    pinned: Vec<NodeId>,
+    /// Nodes killed or cloned but not added since the last collection, and how many make the
+    /// next one worth its cost.
+    loose: usize,
+    collect_at: usize,
     /// `GeneralNode.counterID`, which outlives experiments.
     next_id: i64,
     /// Java sets len before cloning. A negative len can persist with an explicit capacity.
@@ -45,7 +57,11 @@ impl Default for Network {
             capacity: 0,
             index: Vec::new(),
             fail: Vec::new(),
-            id_base: -1,
+            ids: Vec::new(),
+            free: Vec::new(),
+            pinned: Vec::new(),
+            loose: 0,
+            collect_at: MIN_LOOSE,
             next_id: -1,
             declared: None,
         }
@@ -58,22 +74,90 @@ impl Network {
         self.order.clear();
         self.index.clear();
         self.fail.clear();
+        self.ids.clear();
+        self.free.clear();
+        self.pinned.clear();
+        self.loose = 0;
+        self.collect_at = MIN_LOOSE;
         self.capacity = capacity;
-        self.id_base = self.next_id;
     }
 
     /// The node part of `new GeneralNode` and of `GeneralNode.clone`.
     pub(crate) fn new_slot(&mut self) -> NodeId {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.loose += 1;
+        if let Some(node) = self.free.pop() {
+            self.index[node.slot()] = -1;
+            self.fail[node.slot()] = FailState::Ok;
+            self.ids[node.slot()] = id;
+            return node;
+        }
         let node = NodeId(self.index.len() as u32);
         self.index.push(-1);
         self.fail.push(FailState::Ok);
-        self.next_id += 1;
+        self.ids.push(id);
         node
+    }
+
+    /// `Object.clone` copies these fields too.
+    pub(crate) fn copy_fields(&mut self, from: NodeId, to: NodeId) {
+        self.index[to.slot()] = self.index[from.slot()];
+        self.fail[to.slot()] = self.fail[from.slot()];
+    }
+
+    /// Keeps the slot of `node` from being reused until [`Network::unpin`] or the end of the
+    /// experiment, for a component that remembers the node between calls.
+    pub fn pin(&mut self, node: NodeId) {
+        self.pinned.push(node);
+    }
+
+    /// Takes back one [`Network::pin`].
+    pub fn unpin(&mut self, node: NodeId) {
+        if let Some(i) = self.pinned.iter().position(|&n| n == node) {
+            self.pinned.swap_remove(i);
+        }
     }
 
     pub(crate) fn mark_dead(&mut self, node: NodeId) {
         self.index[node.slot()] = -1;
         self.fail[node.slot()] = FailState::Dead;
+        self.loose += 1;
+    }
+
+    #[inline]
+    pub(crate) fn collection_due(&self) -> bool {
+        self.loose >= self.collect_at
+    }
+
+    /// Frees the slots of nodes that cannot be reached from `roots`, the pinned nodes or the
+    /// nodes in the network. `refs` visits the nodes that the state of a node refers to.
+    pub(crate) fn collect(
+        &mut self,
+        roots: Vec<NodeId>,
+        refs: impl Fn(NodeId, &mut dyn FnMut(NodeId)),
+    ) {
+        let mut reached = vec![false; self.slots()];
+        let mut pending = Vec::new();
+        let mut visit = |node: NodeId, pending: &mut Vec<NodeId>| {
+            if !std::mem::replace(&mut reached[node.slot()], true) {
+                pending.push(node);
+            }
+        };
+        let work = self.slots().max(roots.len());
+        for &node in roots.iter().chain(&self.pinned).chain(&self.order) {
+            visit(node, &mut pending);
+        }
+        while let Some(node) = pending.pop() {
+            refs(node, &mut |n| visit(n, &mut pending));
+        }
+        self.free = (0..self.slots() as u32)
+            .rev()
+            .map(NodeId)
+            .filter(|n| !reached[n.slot()])
+            .collect();
+        self.loose = 0;
+        self.collect_at = (work - self.free.len()).max(MIN_LOOSE);
     }
 
     #[inline]
@@ -116,18 +200,18 @@ impl Network {
         &self.order
     }
 
-    /// Number of slots in use, the prototype's included: the length every protocol column has.
+    /// Number of slots, the prototype's included: the length every protocol column has.
     pub fn slots(&self) -> usize {
         self.index.len()
     }
 
     #[inline]
     pub fn id(&self, node: NodeId) -> i64 {
-        self.id_base + node.0 as i64
+        self.ids[node.slot()]
     }
 
     /// `Node.getIndex`: the position in the network, -1 for the prototype, for a dead node
-    /// and for a clone that was not added yet.
+    /// and for a clone of these. A clone keeps the index of its original until it is added.
     #[inline]
     pub fn index(&self, node: NodeId) -> i32 {
         self.index[node.slot()]
@@ -166,6 +250,7 @@ impl Network {
         }
         self.index[node.slot()] = self.order.len() as i32;
         self.order.push(node);
+        self.loose = self.loose.saturating_sub(1);
         Ok(())
     }
 

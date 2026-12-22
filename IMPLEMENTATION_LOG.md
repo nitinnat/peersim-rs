@@ -219,3 +219,12 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `checkconfig` rejected `WireByMethod` without `class`, although the simulator uses `GraphFactory` for it. Fixed by default.
 - `rangesim` and `checkconfig` have `--help` and `-h` and print their usage without arguments. An invalid `PEERSIM_COMPAT` is an error with a message in both.
 - `rangesim` collects the unread-property warnings of its runs and prints those that every run gave, if all runs succeeded.
+## 2026-12-22 — Node creation and memory under churn
+
+- Added `Sim::clone_node_with`, which lets a running protocol create a node with Java's timing by passing its own column (#22). Deferring the clone until the column is back was rejected: the handler could not touch the new node's state, and would copy whatever `from` held later.
+- Dead slots are now reused (#20). A Java node lives while something refers to it, so the engines trace references from the queue and the network, and free only slots nothing reaches. A collection runs between cycles or events once as many nodes were dropped as the last one had to scan. `NodeId` stays a plain index, so hot loops pay nothing. Generation counters were rejected: they double neighbor lists and need a check on every access.
+- Reuse is on when every component is stock. `StarNI` and `DegreeStats` with `trace` keep nodes where a collection cannot see them, so they pin them. User components opt in with `reuse_slots` on `Registry` or `Sim`.
+- The issue's workload went from 349 to 12 MiB at 1,600 cycles and from 1,382 to 12 MiB at 6,400, with equal run time (12 MiB is the floor of the measurement). `cd_basic` at 1,000,000 nodes and `ed_basic` at 250,000 kept their run time and use 7 and 3 MiB more, for the ID each slot now stores.
+- `conformance/tests/churn.sh` now also replaces 100 of 400 nodes per cycle, which reuses slots several times, and compares full traces with Java.
+- Checked with a build that collects after every death: 165 corpus cases and 3,000 random configurations had no differences from Java. The release build passed the full suite and 2,000 more.
+- Review found that clones reset the fail state and index Java copies, that a node killed in a handler could be cloned before its `on_kill`, and that dropped clones and runs with `StarNI` still leaked slots. All four were fixed.
