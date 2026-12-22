@@ -37,6 +37,9 @@ the fixes are finished, as a second set of numbers.
 | Graph observers with `undir` | Reuse a stale graph when the network changes within a cycle, as `RandRemoval` does itself, or fail when no graph was built | This port |
 | `E2ETransport` | The last instance sets the `local` delay of all | This port |
 | `StringListParser` | A negative fractional end is rounded up, so `-3:-1.5` runs to -1, and `\|\|` in the end is read as a step separator | This port |
+| `StringListParser` | Repeated addition makes `0.1:0.3\|0.1` stop at 0.2 and prints values such as 0.30000000000000004. Values are now computed from the start, without the rounding error | This port |
+| `WireScaleFreeDM` | A new node gets one link per edge drawn instead of links to both of its ends, can draw its own new edges, and draws edges of the initial clique twice as often | This port |
+| `DynamicNetwork` | Rounds the number of nodes in every step, so low rates do nothing and others are off. The fraction left over now carries to the next step | This port |
 | `CommonState` | `getIntTime` can become negative late in runs with an end time above 2^31 | This port |
 
 Upstream revisions are commits made to the PeerSim Subversion trunk after 1.0.5 and

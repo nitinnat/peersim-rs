@@ -55,7 +55,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `RandRemoval` with `n` above 1 shuffles the network as a side effect.
 - `AvgBalance` keeps its average in static fields, so only the first instance to run in the first experiment computes it.
 - `RandPermutation.reset(k)` with the same `k` does not restore the identity order. (done)
-- `StringListParser`: a fractional stop is truncated toward zero, so `1:4.5` ends at 4 but `-3:-1.5` runs to -1; a `||` in the stop is taken for a step separator; the real step syntax is `min:max|*step`. (done)
+- `StringListParser`: a fractional stop is truncated toward zero, so `1:4.5` ends at 4 but `-3:-1.5` runs to -1; a `||` in the stop is taken for a step separator; a real range adds the step repeatedly, so rounding errors show in the values and can drop the end, as in `0.1:0.3|0.1`; the real step syntax is `min:max|*step`. (done)
 - `OracleIdleProtocol` reports a degree equal to the network size.
 
 ## Found while porting the engines and components
@@ -73,7 +73,8 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `SimpleNewscast` draws one `nextBoolean` per merge even with no tie.
 - `GraphObserver`'s cache is keyed on time, phase and pid only. If the network changes between two observers in a cycle, the later one mixes old incoming edges with the live overlay; `RandRemoval` with `n` above 1 does this to itself. The cache survives across experiments.
 - An undirected observer that hits a cache filled before any `undir` observer existed gets a `NullPointerException`.
-- `WireScaleFreeDM` builds a clique of at least 3 nodes whatever `k` is.
+- `WireScaleFreeDM` builds a clique of at least 3 nodes whatever `k` is. It draws an edge `m`-`j` and links the new node to `m` only, then links `m` to `j` again. The edges it draws from include those of the new node, and those of the clique twice.
+- `DynamicNetwork` rounds the number of nodes to add or remove in every step, so a proportion below half a node never does anything.
 - `WireByMethod` sees `Object`'s methods, so `method wait` is "Multiple methods called wait".
 - `GraphStats` prints its name before touching the graph, so a failure leaves a partial stdout line.
 - `AvgBalance.getUnderloadedPeer` never finds a peer, so nodes above the average never start a transfer.

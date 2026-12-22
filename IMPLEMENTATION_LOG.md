@@ -186,3 +186,9 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 
 - Made `Protocol::cd` a required method. A `CdProtocol` that forgot it was skipped without a message, and now does not compile. A run-time warning was rejected: it cannot tell the mistake from a protocol that is meant to have no cycle. Protocols without a cycle return `None`.
 - Added `Event::is` and `downcast_ref`, `Sim::with_column` for typed calls that need the simulation, `Sim::untraced`, and `pscore` re-exports of the types needed to create a `Sim`.
+
+## 2026-12-22 — Experiment setup fixes
+
+- Fixed by default: `WireScaleFreeDM` links a new node to both ends of the drawn edge, fractional ranges keep their end and print clean values, and `DynamicNetwork` carries the fraction of a node it rounds away.
+- Ranges compute each value from the start and round it to the decimals of the start and step. A value within a relative 1e-14 of the end becomes the end, so nothing goes past it.
+- Chose the carry over a warning for churn. PeerSim documents the rounding, but it makes the size drift from the configured rate at every fractional rate, not only below half a node. The first step still rounds as before, whole numbers are unaffected and no random numbers are added.
