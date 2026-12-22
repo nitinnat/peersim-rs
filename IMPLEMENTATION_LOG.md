@@ -220,6 +220,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `IncrementalStats::new` is the fixed version. Stock components use `with_compat`.
 - The full suite passed in compatibility mode, and 1,000 fresh random configurations had no divergences.
 - Review found that a Welford running variance rounds the mean of adjacent floats and loses history when signed counts reach zero, so sums relative to the first item replaced it. They are also faster. It also pointed at colors left by an earlier call: in compatibility mode the cached undirected graph can lead to nodes past a shrunken network, and the new cluster search panicked where Java goes on. Fixed, and added as corpus case `rep_connectivity_stale_undir`. A temporary test compared the cluster search with the old one on random graphs, including reused searches and neighbors past the size, and found no difference.
+
 ## 2026-12-22 — `checkconfig` exit codes and sweep warnings
 
 - Outside compatibility mode, `checkconfig` exits 1 whenever it reports an error. `Config` records that one was reported, because most errors do not stop the check. Errors that stop it are now printed too, and a bad `range` no longer hides the rest.
