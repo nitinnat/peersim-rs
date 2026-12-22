@@ -122,6 +122,21 @@ fn step_separator(stop: &str, compat_1_0_5: bool) -> Option<usize> {
     })
 }
 
+/// The relative error that floating-point arithmetic may leave in a range. It is less than
+/// the distance between two decimals of 15 digits.
+const ROUNDING: f64 = 4.0 * f64::EPSILON;
+
+/// The number of digits after the point in the shortest decimal form.
+fn decimals(x: f64) -> usize {
+    x.to_string().split_once('.').map_or(0, |(_, digits)| digits.len())
+}
+
+/// Removes the error of a result that has at most this many decimals. No `f64` needs more
+/// than 340 of them. Adding 0 turns -0 into 0.
+fn round_to(x: f64, decimals: usize) -> f64 {
+    format!("{x:.*}", decimals.min(340)).parse::<f64>().unwrap() + 0.0
+}
+
 fn parse_range<N: JepNumber, E>(
     list: &mut Vec<ListItem>,
     start: &str,
@@ -150,11 +165,17 @@ fn parse_range<N: JepNumber, E>(
         }
     };
     if vstart.is_integer() && vinc.as_ref().is_none_or(N::is_integer) {
-        // The original truncates a fractional stop, so -3:-1.5 runs past it to -1.
+        // The original truncates a fractional stop, so -3:-1.5 runs past it to -1, and
+        // 1:4.35*100, which is 434.99999999999994, misses 435.
         let stop = if compat_1_0_5 || vstop.is_integer() {
             vstop.long_value()
         } else {
-            vstop.double_value().floor() as i64
+            let (stop, nearest) = (vstop.double_value(), vstop.double_value().round());
+            if (stop - nearest).abs() <= (ROUNDING * stop.abs()).min(0.25) {
+                nearest as i64
+            } else {
+                stop.floor() as i64
+            }
         };
         let inc = vinc.map_or(1, |v| v.long_value());
         let mut i = vstart.long_value();
@@ -168,10 +189,33 @@ fn parse_range<N: JepNumber, E>(
         }
     } else {
         let (stop, inc) = (vstop.double_value(), vinc.map_or(1.0, |v| v.double_value()));
-        let mut i = vstart.double_value();
-        while i <= stop {
+        let start = vstart.double_value();
+        let mut i = start;
+        if compat_1_0_5 {
+            while i <= stop {
+                push(ListItem::Double(i))?;
+                i = if sum { i + inc } else { i * inc };
+            }
+            return Ok(());
+        }
+        let (start_decimals, inc_decimals) = (decimals(start), decimals(inc));
+        for k in 1.. {
+            let next = if sum {
+                round_to(inc.mul_add(k as f64, start), start_decimals.max(inc_decimals))
+            } else {
+                round_to(i * inc, start_decimals + k * inc_decimals)
+            };
+            // the error of a repeated product grows with every factor
+            let rounding = if sum { ROUNDING } else { ROUNDING.max(k as f64 * f64::EPSILON) };
+            let slack = rounding * start.abs().max(stop.abs());
+            if (i - stop).abs() <= slack.min((next - i).abs() / 4.0) {
+                i = stop;
+            }
+            if i > stop || stop.is_nan() {
+                break;
+            }
             push(ListItem::Double(i))?;
-            i = if sum { i + inc } else { i * inc };
+            i = next;
         }
     }
     Ok(())

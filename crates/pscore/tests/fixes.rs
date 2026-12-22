@@ -377,3 +377,71 @@ fn each_transport_keeps_its_local_delay() {
     assert_eq!(latencies(false), ["10", "100"]);
     assert_eq!(latencies(true), ["100", "100"]);
 }
+
+#[test]
+fn scale_free_nodes_link_to_both_ends_of_an_edge() {
+    let stats = |k, compat| {
+        let config = format!(
+            "random.seed 1\nsimulation.cycles 1\nnetwork.size 1000\nprotocol.l IdleProtocol\n\
+             init.w WireScaleFreeDM\ninit.w.protocol l\ninit.w.k {k}\n\
+             control.d DegreeStats\ncontrol.d.protocol l\ncontrol.d.undir\n"
+        );
+        let (result, lines) = run(&config, Registry::new(), compat);
+        assert_eq!(result, Ok(()));
+        let field = |i| lines[0].split(' ').nth(i).unwrap().parse::<f64>().unwrap();
+        (field(1), field(4))
+    };
+    // a triangle, then two edges per node
+    assert_eq!(stats(1, false), (2.0, 2.0 * (3.0 + 2.0 * 997.0) / 1000.0));
+    assert_eq!(stats(1, true), (1.0, 2.0));
+    let (min, mean) = stats(2, false);
+    assert!(min >= 2.0 && (7.5..=8.0).contains(&mean), "{min} {mean}");
+    assert!(stats(2, true).1 < 4.0);
+}
+
+/// Prints the network size.
+struct Size;
+
+impl<R: SimRng> Control<R> for Size {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        sim.println(sim.network.size());
+        Ok(false)
+    }
+}
+
+#[test]
+fn churn_carries_fractions_of_a_node() {
+    let sizes = |add: &str, compat| {
+        let mut registry = Registry::new();
+        registry.control("user.Size", |_, _| Ok(Box::new(Size)));
+        let config = format!(
+            "random.seed 1\nsimulation.cycles 1000\nnetwork.size 1000\nprotocol.l IdleProtocol\n\
+             control.a DynamicNetwork\ncontrol.a.add {add}\ncontrol.b user.Size\n"
+        );
+        let (result, lines) = run(&config, registry, compat);
+        assert_eq!(result, Ok(()));
+        lines.iter().map(|l| l.parse().unwrap()).collect::<Vec<i64>>()
+    };
+    let last = |add, compat| *sizes(add, compat).last().unwrap();
+    for (add, rate, compat) in [
+        ("-0.0001", -0.0001f64, 1000),
+        ("-0.0004", -0.0004, 1000),
+        ("-0.0016", -0.0016, 312),
+        ("0.0004", 0.0004, 1000),
+    ] {
+        let expected = 1000.0 * (1.0 + rate).powi(1000);
+        assert!((last(add, false) as f64 - expected).abs() < 2.0, "{add}");
+        assert_eq!(last(add, true), compat, "{add}");
+    }
+    assert_eq!(sizes("1.25", false)[..5], [1001, 1003, 1004, 1005, 1006]);
+    assert_eq!(sizes("3", false), sizes("3", true));
+}
+
+#[test]
+fn churn_replaces_at_most_every_node() {
+    let config = "random.seed 1\nsimulation.cycles 10\nnetwork.size 1\nprotocol.l IdleProtocol\n\
+        control.a DynamicNetwork\ncontrol.a.add 1.25\ncontrol.a.substitute\n";
+    for compat in [false, true] {
+        assert_eq!(run(config, Registry::new(), compat).0, Ok(()));
+    }
+}

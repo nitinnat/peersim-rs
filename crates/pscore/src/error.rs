@@ -153,6 +153,20 @@ impl SimError {
         matches!(self, SimError::Java { class: "java.lang.UnsupportedOperationException", .. })
     }
 
+    /// The error without what the JVM prints around it.
+    pub fn message(&self) -> String {
+        match self {
+            SimError::Config(error) => error.to_string(),
+            error => {
+                let text = error.to_string();
+                match text.strip_prefix("Exception in thread \"main\" ") {
+                    Some(message) => message.to_string(),
+                    None => text,
+                }
+            }
+        }
+    }
+
     /// The exit status of the Java process, where there is one to copy.
     pub fn exit_code(&self) -> i32 {
         match self {

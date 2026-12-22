@@ -193,10 +193,19 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Made `Protocol::cd` a required method. A `CdProtocol` that forgot it was skipped without a message, and now does not compile. A run-time warning was rejected: it cannot tell the mistake from a protocol that is meant to have no cycle. Protocols without a cycle return `None`.
 - Added `Event::is` and `downcast_ref`, `Sim::with_column` for typed calls that need the simulation, `Sim::untraced`, and `pscore` re-exports of the types needed to create a `Sim`.
 
+## 2026-12-22 — Experiment setup fixes
+
+- Fixed by default: `WireScaleFreeDM` links a new node to both ends of the drawn edge, fractional ranges keep their end and print clean values, and `DynamicNetwork` carries the fraction of a node it rounds away.
+- Ranges compute each value from the start and round it to the decimals of the start and step. A value within a few units in the last place of the end becomes the end, so nothing goes past it.
+- Chose the carry over a warning for churn. PeerSim documents the rounding, but it makes the size drift from the configured rate at every fractional rate, not only below half a node. The first step still rounds as before, whole numbers are unaffected and no random numbers are added.
+- The full suite passed in compatibility mode, and 1,000 fresh random configurations had no divergences. With fixes on, 13 of 165 corpus cases change; the new ones are `wire_scalefree_dm` and `rep_connectivity_big` (fractional removal). The churn runs of the issue end at the expected 905, 670, 606, 246 and 202 nodes.
+- Review found that the tolerance accepted 15-digit ends that a range does not reach, that large steps overflowed, that a NaN end never stopped, and that the carry could ask `substitute` to replace more nodes than exist. Fixed all of them.
+
 ## 2026-12-22 — Documentation for own components
 
 - Added `examples/own-components`, a workspace crate with a cycle-driven protocol, an event-driven one with a timer, two controls, and `run`, `sweep` and `check` commands. Its tests run every command, so the existing CI job covers it.
 - The `pscore` front page has a tested timer example and a table of Java concepts. The README shows the path from an empty crate to a run, and its Rust code is compiled as a `pscore` doctest.
+
 ## 2026-12-22 — Command-line and configuration errors
 
 - Outside compatibility mode, missing configuration files, non-numeric values and invalid expressions are reported by name, `peersim` has `--help`, and unread command-line properties give a warning on stderr. Java's text and exit codes are unchanged with `PEERSIM_COMPAT=1.0.5`.
@@ -211,3 +220,10 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `IncrementalStats::new` is the fixed version. Stock components use `with_compat`.
 - The full suite passed in compatibility mode, and 1,000 fresh random configurations had no divergences.
 - Review found that a Welford running variance rounds the mean of adjacent floats and loses history when signed counts reach zero, so sums relative to the first item replaced it. They are also faster. It also pointed at colors left by an earlier call: in compatibility mode the cached undirected graph can lead to nodes past a shrunken network, and the new cluster search panicked where Java goes on. Fixed, and added as corpus case `rep_connectivity_stale_undir`. A temporary test compared the cluster search with the old one on random graphs, including reused searches and neighbors past the size, and found no difference.
+## 2026-12-22 — `checkconfig` exit codes and sweep warnings
+
+- Outside compatibility mode, `checkconfig` exits 1 whenever it reports an error. `Config` records that one was reported, because most errors do not stop the check. Errors that stop it are now printed too, and a bad `range` no longer hides the rest.
+- `checkconfig` keeps the configured `simulation.cycles` or `simulation.endtime` and stops before the first cycle. Java sets it to 0, which hides a bad value and breaks properties that refer to it.
+- `checkconfig` rejected `WireByMethod` without `class`, although the simulator uses `GraphFactory` for it. Fixed by default.
+- `rangesim` and `checkconfig` have `--help` and `-h` and print their usage without arguments. An invalid `PEERSIM_COMPAT` is an error with a message in both.
+- `rangesim` collects the unread-property warnings of its runs and prints those that every run gave, if all runs succeeded.
