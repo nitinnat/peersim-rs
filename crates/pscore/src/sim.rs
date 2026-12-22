@@ -380,8 +380,8 @@ impl Out {
 
 pub struct Sim<R: SimRng> {
     pub config: Config,
-    /// Keeps the defects of PeerSim 1.0.5 that docs/ROADMAP.md lists as fixed.
-    pub compat_1_0_5: bool,
+    /// `Properties::compat_1_0_5` of the configuration.
+    pub(crate) compat_1_0_5: bool,
     /// `CommonState.r`.
     pub rng: R,
     pub network: Network,

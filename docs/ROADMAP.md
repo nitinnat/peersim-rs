@@ -36,8 +36,8 @@ the fixes are finished, as a second set of numbers.
 | `AvgBalance` | Never finds an underloaded peer, and all instances and experiments share the first average | This port |
 | Graph observers with `undir` | Reuse a stale graph when the network changes within a cycle, as `RandRemoval` does itself, or fail when no graph was built | This port |
 | `E2ETransport` | The last instance sets the `local` delay of all | This port |
-| `StringListParser` | A negative fractional end is rounded up, so `-3:-1.5` runs to -1 | This port |
-| `CommonState` | `getIntTime` becomes negative late in runs with an end time of 2^31 or more | This port |
+| `StringListParser` | A negative fractional end is rounded up, so `-3:-1.5` runs to -1, and `\|\|` in the end is read as a step separator | This port |
+| `CommonState` | `getIntTime` can become negative late in runs with an end time above 2^31 | This port |
 
 Upstream revisions are commits made to the PeerSim Subversion trunk after 1.0.5 and
 never released.

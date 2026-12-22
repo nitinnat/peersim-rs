@@ -140,7 +140,7 @@ pub fn run<C: Components>(args: Vec<String>) -> i32 {
     simulate::<C, _>(properties, rng, options.step)
 }
 
-/// The value of [`Sim::compat_1_0_5`] that `PEERSIM_COMPAT` asks for.
+/// The value of [`Properties::compat_1_0_5`] that `PEERSIM_COMPAT` asks for.
 pub fn compat_from_env() -> Result<bool, String> {
     match std::env::var("PEERSIM_COMPAT").as_deref() {
         Err(std::env::VarError::NotPresent) | Ok("") => Ok(false),

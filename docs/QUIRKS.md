@@ -40,7 +40,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - Event engine: at most 127 protocols; a control count above `max_priority + 1` is an error.
 - An undefined name in `include.protocol` throws outside the simulator's try block. A missing `step` on a protocol used by `CDScheduler` surfaces as `ExceptionInInitializerError`.
 - `Network.remove(i)` swaps node `i` with the last node. A dead `GeneralNode` has index -1 and keeps its protocol array, but `Cleanable` protocols have been cleared by `onKill` (a killed `SimpleNewscast` has a null cache), so the trace dumps no `P` lines for dead nodes.
-- `getIntTime` uses a shift that is off by one, so for every end time of 2^31 or more it wraps negative late in the run. (done)
+- `getIntTime` uses a shift that is off by one, so with an end time above 2^31 it wraps negative once the time reaches the largest power of two below the end time. An end time that is itself a power of two is never affected, because no event runs at the end time. (done)
 - Scheduler: a negative `from` means the control is never scheduled; `at = Long.MAX` overflows to an empty schedule. Java reads `at`, then `step` (validated at once), then `from`, `until`, `FINAL`. (done, except read order, which is the caller's)
 
 ## Components
@@ -55,7 +55,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `RandRemoval` with `n` above 1 shuffles the network as a side effect.
 - `AvgBalance` keeps its average in static fields, so only the first instance to run in the first experiment computes it.
 - `RandPermutation.reset(k)` with the same `k` does not restore the identity order. (done)
-- `StringListParser`: a fractional stop is truncated toward zero, so `1:4.5` ends at 4 but `-3:-1.5` runs to -1; the real step syntax is `min:max|*step`. (done)
+- `StringListParser`: a fractional stop is truncated toward zero, so `1:4.5` ends at 4 but `-3:-1.5` runs to -1; a `||` in the stop is taken for a step separator; the real step syntax is `min:max|*step`. (done)
 - `OracleIdleProtocol` reports a degree equal to the network size.
 
 ## Found while porting the engines and components

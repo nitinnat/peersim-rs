@@ -111,6 +111,17 @@ pub fn parse_list<N: JepNumber, E>(
     Ok(list)
 }
 
+/// The `|` before a step. The original takes the first half of a `||` for one.
+fn step_separator(stop: &str, compat_1_0_5: bool) -> Option<usize> {
+    if compat_1_0_5 {
+        return stop.find('|');
+    }
+    let bytes = stop.as_bytes();
+    (0..bytes.len()).find(|&i| {
+        bytes[i] == b'|' && bytes.get(i + 1) != Some(&b'|') && (i == 0 || bytes[i - 1] != b'|')
+    })
+}
+
 fn parse_range<N: JepNumber, E>(
     list: &mut Vec<ListItem>,
     start: &str,
@@ -122,7 +133,7 @@ fn parse_range<N: JepNumber, E>(
     let vstart = eval(start)?;
     let (vstop, vinc, sum) = if let Some(pos) = stop.find("|*") {
         (eval(&stop[..pos])?, Some(eval(&stop[pos + 2..])?), false)
-    } else if let Some(pos) = stop.find('|') {
+    } else if let Some(pos) = step_separator(stop, compat_1_0_5) {
         (eval(&stop[..pos])?, Some(eval(&stop[pos + 1..])?), true)
     } else {
         (eval(stop)?, None, true)
