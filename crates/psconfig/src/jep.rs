@@ -773,38 +773,12 @@ pub(crate) fn parse(input: &str) -> Expression {
     }
 }
 
-fn java_hash(s: &str) -> i32 {
-    s.encode_utf16()
-        .fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
-}
-
-/// The order `java.util.Hashtable.keys()` enumerates distinct keys inserted in the
-/// given order into a table of default capacity, which is what JEP's `SymbolTable` is.
 fn hashtable_order(keys: Vec<String>) -> Vec<String> {
-    let mut table: Vec<Vec<(i32, String)>> = vec![Vec::new(); 11];
-    let index = |hash: i32, capacity: usize| (hash & 0x7fff_ffff) as usize % capacity;
-    for (count, key) in keys.into_iter().enumerate() {
-        if count >= table.len() * 3 / 4 {
-            let mut grown = vec![Vec::new(); table.len() * 2 + 1];
-            // buckets are chains with the newest entry first; here that is the back of each Vec
-            for bucket in table.into_iter().rev() {
-                for entry in bucket.into_iter().rev() {
-                    let i = index(entry.0, grown.len());
-                    grown[i].push(entry);
-                }
-            }
-            table = grown;
-        }
-        let hash = java_hash(&key);
-        let i = index(hash, table.len());
-        table[i].push((hash, key));
+    let mut symbols = javacoll::JavaHashtable::new();
+    for key in keys {
+        symbols.insert(key, ());
     }
-    table
-        .into_iter()
-        .rev()
-        .flat_map(|bucket| bucket.into_iter().rev())
-        .map(|(_, key)| key)
-        .collect()
+    symbols.into_keys().collect()
 }
 
 fn is_zero(b: &BigInt) -> bool {

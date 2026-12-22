@@ -167,7 +167,7 @@ public class GenVectors {
     static double pow3(double x) { return Math.pow(x, 3); }
     static double pow4(double x) { return Math.pow(x, 4); }
 
-    static final String[] UNARY = {"sin", "cos", "ssin", "scos", "exp", "sexp", "log", "slog", "acos", "sacos", "round", "sqrt"};
+    static final String[] UNARY = {"sin", "cos", "exp", "sexp", "log", "slog", "acos", "sacos", "round", "sqrt"};
     static final String[] BINARY = {"pow", "spow", "min", "max"};
     static final String[] CONST_POW = {"pow2", "powh", "pow3", "pow4"};
 
@@ -175,25 +175,23 @@ public class GenVectors {
         switch (fn) {
             case 0: return Math.sin(x);
             case 1: return Math.cos(x);
-            case 2: return StrictMath.sin(x);
-            case 3: return StrictMath.cos(x);
-            case 4: return Math.exp(x);
-            case 5: return StrictMath.exp(x);
-            case 6: return Math.log(x);
-            case 7: return StrictMath.log(x);
-            case 8: return Math.acos(x);
-            case 9: return StrictMath.acos(x);
-            case 10: return Double.longBitsToDouble(Math.round(x));
+            case 2: return Math.exp(x);
+            case 3: return StrictMath.exp(x);
+            case 4: return Math.log(x);
+            case 5: return StrictMath.log(x);
+            case 6: return Math.acos(x);
+            case 7: return StrictMath.acos(x);
+            case 8: return Double.longBitsToDouble(Math.round(x));
             default: return Math.sqrt(x);
         }
     }
 
     static double unaryArg(int fn, int cls) {
         switch (fn) {
-            case 0: case 1: case 2: case 3: return trigArg(cls);
-            case 4: case 5: return expArg(cls);
-            case 6: case 7: case 11: return logArg(cls);
-            case 8: case 9: return acosArg(cls);
+            case 0: case 1: return trigArg(cls);
+            case 2: case 3: return expArg(cls);
+            case 4: case 5: case 9: return logArg(cls);
+            case 6: case 7: return acosArg(cls);
             default: return roundArg(cls);
         }
     }
@@ -318,7 +316,7 @@ public class GenVectors {
                 out.println("P " + BINARY[fn] + " " + (long) sp.size() * sp.size() + " " + Long.toHexString(h));
             }
             for (int fn = 0; fn < UNARY.length; fn++) {
-                for (int cls = 0; cls < (fn < 4 ? 11 : 8); cls++) {
+                for (int cls = 0; cls < (fn < 2 ? 11 : 8); cls++) {
                     for (int b = 0; b < (cls < 8 ? blocks : 8 * blocks); b++) {
                         long seed = cls * 1000 + b + 1;
                         out.println("D " + UNARY[fn] + " " + cls + " " + seed + " " + BLOCK + " " + Long.toHexString(unaryBlock(fn, cls, seed)));

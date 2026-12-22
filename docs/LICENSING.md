@@ -1,0 +1,69 @@
+# Apache 2.0 release audit
+
+Apache 2.0 is the intended license. The Rust workspace still needs a source
+provenance review before the repository can make that grant.
+
+## Java reference
+
+`oracle/prepare.sh` downloads the official PeerSim 1.0.5 archive and checks its
+SHA-256 before extraction. The three jars from that archive are byte-for-byte
+identical to the previously tracked jars. The reference is an ignored local
+test input under `oracle/vendor/`. The Rust build has no dependency on the
+reference distribution.
+
+The Java source in the reference archive carries GNU LGPL version 2 notices.
+PeerSim's distribution README describes the bundled JEP library as GPL. The
+upstream terms still apply to the downloaded artifacts. Earlier commits
+include the reference files. Removing them from the current tree leaves those
+commits intact.
+
+## Rust workspace
+
+| Area | Evidence | Release status |
+| --- | --- | --- |
+| Cargo dependencies | The 20 registry packages in `cargo metadata --locked` declare Apache 2.0, MIT, 0BSD or Zlib options. | Retain the applicable third-party notices when distributing. |
+| OpenJDK collections | [`javacoll`](../crates/javacoll/src/lib.rs) describes a direct port of JDK bucket layout and tree bins. [`psgraph::jcoll`](../crates/psgraph/src/jcoll.rs) separately implements the same JDK iteration behavior. [OpenJDK HashMap](https://raw.githubusercontent.com/openjdk/jdk21u/master/src/java.base/share/classes/java/util/HashMap.java) carries GPLv2-only terms with the Classpath Exception. | The graph report's integer table now uses a Rust `BTreeMap`, and the generic table uses stable entry IDs. Both track enumeration separately from key/value storage and pass the existing Java vectors. The `HashMap` and `HashSet` tree-bin implementations still need review and replacement wherever they translate OpenJDK. |
+| ARM64 floating point | [`javamath::trig`](../crates/javamath/src/trig.rs) is derived from the original [Netlib fdlibm](https://netlib.org/fdlibm/) sources and JDK outputs. The other routines also follow fdlibm. | Resolved. fdlibm permits redistribution with its [notices](../crates/javamath/NOTICE), which are recorded by source file. |
+| PeerSim engine and components | The [implementation log](../IMPLEMENTATION_LOG.md) describes a source-informed port. The [kernel](../crates/pskernel) and [graph](../crates/psgraph) packages, [engine](../crates/pscore/src/engine), [components](../crates/pscore/src/components), and [configuration tools](../crates/psconfig) implement PeerSim or JEP behaviors. | Review at the file level for translated implementation code and distinguish it from independently implemented behavior. |
+
+Use the existing Java-generated collection, math, config, kernel and graph
+vectors and the ARM64 conformance suite to verify independently sourced
+replacements. Keep the original test corpus and expected outputs in those
+comparisons.
+
+## Replacement evidence
+
+The graph package now uses the shared collection implementation. Its
+Java-generated vectors still check internal hash-set tree shape and output
+order. Tree rotation and successor removal use the public-domain JSR-166
+[TreeBin routines](https://android.googlesource.com/platform/libcore/+/b8b75116273ecfdb8ffdd1869b1c0dd04570a95e/luni/src/main/java/java/util/concurrent/ConcurrentHashMap.java)
+as the source basis. The JDK-specific bucket-order and tree-transition code
+still needs review.
+
+The event queue uses a zero-based Rust vector of key/payload pairs. Weighted
+permutation stores each weight with its element index. Existing kernel vectors
+check tie order, packed keys, random draws, and permutation output. The engine
+uses an explicit cycle-loop exit and calculates positive event logging
+intervals directly. The Newscast merge builds a filtered stream of neighbor
+candidates, and regular randomized cycles track their scheduling window.
+
+These changes restructure code that was written with the original source in
+view. They keep behavior and improve the code, but they do not by themselves
+make it independent of PeerSim, OpenJDK or JEP. An Apache 2.0 release still
+needs permission from the PeerSim rights holders, or a rewrite from a
+behavioral specification by authors who have not seen the source. OpenJDK and
+JEP derived code needs the same treatment separately.
+
+### ARM64 trig
+
+`Math.sin` and `Math.cos` were rebuilt from the Netlib C files, using JDK 21 on
+ARM64 only as a black box to choose fused operations, groupings and
+thresholds. The author of the replacement did not consult HotSpot source or
+the previous implementation. The final version matched the JDK bit for bit on
+313.8 million inputs per function, covering reduced, medium and large
+arguments, neighborhoods of multiples of pi/4, exponent boundaries and NaN
+payloads. The JDK gave the same vectors in interpreter, C1, C2 and `-Xcomp`
+modes. The unused `StrictMath` sine and cosine were removed.
+
+Off-the-shelf alternatives do not work: plain fdlibm and Rust `libm` 0.2.16
+each differ from the JDK on millions of 80 million tested inputs.

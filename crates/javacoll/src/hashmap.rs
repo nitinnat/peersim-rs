@@ -2,7 +2,7 @@
 //! Names follow the Java source so the two can be read side by side.
 
 use std::cmp::Ordering;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::ops::{Index, IndexMut};
 
 use crate::JavaHash;
@@ -15,6 +15,7 @@ const LEFT: usize = 0;
 const RIGHT: usize = 1;
 
 /// `HashMap.Node`, with the fields of `TreeNode` that are meaningful while `tree` is set.
+#[derive(Clone, Debug)]
 struct Node<K, V> {
     hash: i32,
     key: K,
@@ -27,6 +28,7 @@ struct Node<K, V> {
     prev: usize,
 }
 
+#[derive(Clone, Debug)]
 struct Arena<K, V>(Vec<Option<Node<K, V>>>);
 
 impl<K, V> Index<usize> for Arena<K, V> {
@@ -55,30 +57,89 @@ impl<K, V> Arena<K, V> {
         x != NIL && self[x].red
     }
 
-    /// `rotateLeft` for `dir == LEFT`, `rotateRight` for `dir == RIGHT`.
-    fn rotate(&mut self, mut root: usize, p: usize, dir: usize) -> usize {
-        if p == NIL || self[p].child[1 - dir] == NIL {
-            return root;
+    fn side_of(&self, parent: usize, child: usize) -> usize {
+        usize::from(self[parent].child[LEFT] != child)
+    }
+
+    fn connect(&mut self, parent: usize, side: usize, child: usize) {
+        self[parent].child[side] = child;
+        if child != NIL {
+            self[child].parent = parent;
         }
-        let r = self[p].child[1 - dir];
-        let inner = self[r].child[dir];
-        self[p].child[1 - dir] = inner;
-        if inner != NIL {
-            self[inner].parent = p;
-        }
-        let pp = self[p].parent;
-        self[r].parent = pp;
-        if pp == NIL {
-            root = r;
-            self[r].red = false;
-        } else if self[pp].child[dir] == p {
-            self[pp].child[dir] = r;
+    }
+
+    fn replace_branch(&mut self, root: usize, old: usize, new: usize) -> usize {
+        let parent = self[old].parent;
+        if parent == NIL {
+            if new != NIL {
+                self[new].parent = NIL;
+            }
+            new
         } else {
-            self[pp].child[1 - dir] = r;
+            self.connect(parent, self.side_of(parent, old), new);
+            root
         }
-        self[r].child[dir] = p;
-        self[p].parent = r;
+    }
+
+    fn remove_from_tree(&mut self, mut root: usize, removed: usize) -> usize {
+        let [left, right] = self[removed].child;
+        let replacement = match (left != NIL, right != NIL) {
+            (true, true) => {
+                let mut successor = right;
+                while self[successor].child[LEFT] != NIL {
+                    successor = self[successor].child[LEFT];
+                }
+                let tail = self[successor].child[RIGHT];
+                let former_parent = self[successor].parent;
+                let successor_was_red = self[successor].red;
+                self[successor].red = self[removed].red;
+                self[removed].red = successor_was_red;
+                root = self.replace_branch(root, removed, successor);
+                if successor != right {
+                    // The successor's old slot is left of its parent.
+                    self.connect(former_parent, LEFT, removed);
+                    self.connect(successor, RIGHT, right);
+                } else {
+                    self.connect(successor, RIGHT, removed);
+                }
+                self.connect(successor, LEFT, left);
+                self.connect(removed, LEFT, NIL);
+                self.connect(removed, RIGHT, tail);
+                if tail == NIL { removed } else { tail }
+            }
+            (true, false) => left,
+            (false, true) => right,
+            (false, false) => removed,
+        };
+        if replacement != removed {
+            root = self.replace_branch(root, removed, replacement);
+            if root == replacement {
+                self[root].red = false;
+            }
+        }
+        if !self[removed].red {
+            root = self.balance_deletion(root, replacement);
+        }
+        if replacement == removed {
+            root = self.replace_branch(root, removed, NIL);
+        }
         root
+    }
+
+    // Balancing follows the public-domain JSR-166 TreeBin red-black routines.
+    fn rotate(&mut self, root: usize, pivot: usize, direction: usize) -> usize {
+        let promoted = self[pivot].child[1 - direction];
+        let parent = self[pivot].parent;
+        self.connect(pivot, 1 - direction, self[promoted].child[direction]);
+        self.connect(promoted, direction, pivot);
+        if parent == NIL {
+            self[promoted].parent = NIL;
+            self[promoted].red = false;
+            promoted
+        } else {
+            self.connect(parent, self.side_of(parent, pivot), promoted);
+            root
+        }
     }
 
     fn balance_insertion(&mut self, mut root: usize, mut x: usize) -> usize {
@@ -93,7 +154,7 @@ impl<K, V> Arena<K, V> {
             if !self[xp].red || xpp == NIL {
                 return root;
             }
-            let side = if xp == self[xpp].child[LEFT] { LEFT } else { RIGHT };
+            let side = self.side_of(xpp, xp);
             let uncle = self[xpp].child[1 - side];
             if self.is_red(uncle) {
                 self[uncle].red = false;
@@ -132,7 +193,7 @@ impl<K, V> Arena<K, V> {
                 self[x].red = false;
                 return root;
             }
-            let side = if self[xp].child[LEFT] == x { LEFT } else { RIGHT };
+            let side = self.side_of(xp, x);
             let mut sibling = self[xp].child[1 - side];
             if self.is_red(sibling) {
                 self[sibling].red = false;
@@ -194,6 +255,7 @@ impl<K: JavaHash, V> Arena<K, V> {
 }
 
 /// `java.util.HashMap`.
+#[derive(Clone, Debug)]
 pub struct JavaHashMap<K, V> {
     nodes: Arena<K, V>,
     free: Vec<usize>,
@@ -308,37 +370,45 @@ impl<K: JavaHash, V> JavaHashMap<K, V> {
     }
 
     fn resize(&mut self) {
-        let old_cap = self.table.len();
-        let new_cap = if old_cap > 0 { old_cap << 1 } else { self.initial_capacity };
-        self.threshold = new_cap * 3 / 4;
-        let old = std::mem::replace(&mut self.table, vec![NIL; new_cap]);
-        for (j, mut e) in old.into_iter().enumerate() {
-            if e == NIL {
+        let width = self.table.len();
+        let capacity = if width == 0 { self.initial_capacity } else { 2 * width };
+        self.threshold = capacity * 3 / 4;
+        let previous = std::mem::replace(&mut self.table, vec![NIL; capacity]);
+        for (index, mut node) in previous.into_iter().enumerate() {
+            if node == NIL {
                 continue;
             }
-            if self.nodes[e].next == NIL {
-                let i = self.index(self.nodes[e].hash);
-                self.table[i] = e;
-            } else if self.nodes[e].tree {
-                self.split(e, j, old_cap);
-            } else {
-                let mut heads = [NIL; 2];
-                let mut tails = [NIL; 2];
-                while e != NIL {
-                    let next = self.nodes[e].next;
-                    let half = usize::from(self.nodes[e].hash as u32 as usize & old_cap != 0);
-                    if tails[half] == NIL {
-                        heads[half] = e;
-                    } else {
-                        self.nodes[tails[half]].next = e;
-                    }
-                    tails[half] = e;
-                    e = next;
+            if self.nodes[node].next == NIL {
+                let destination = self.index(self.nodes[node].hash);
+                self.table[destination] = node;
+                continue;
+            }
+            let was_tree = self.nodes[node].tree;
+            let mut groups = [(NIL, NIL, 0); 2];
+            while node != NIL {
+                let destination = self.index(self.nodes[node].hash);
+                let (head, tail, len) = &mut groups[(destination - index) / width];
+                let following = self.nodes[node].next;
+                self.nodes[node].next = NIL;
+                if was_tree {
+                    self.nodes[node].prev = *tail;
                 }
-                for half in 0..2 {
-                    if tails[half] != NIL {
-                        self.nodes[tails[half]].next = NIL;
-                        self.table[j + half * old_cap] = heads[half];
+                if *tail == NIL {
+                    *head = node;
+                } else {
+                    self.nodes[*tail].next = node;
+                }
+                *tail = node;
+                *len += 1;
+                node = following;
+            }
+            for (half, (head, _, len)) in groups.into_iter().enumerate() {
+                self.table[index + half * width] = head;
+                if was_tree && len != 0 {
+                    if len <= UNTREEIFY_THRESHOLD {
+                        self.nodes.untreeify(head);
+                    } else if groups[1 - half].2 != 0 {
+                        self.treeify(head);
                     }
                 }
             }
@@ -450,41 +520,6 @@ impl<K: JavaHash, V> JavaHashMap<K, V> {
         }
     }
 
-    /// `TreeNode.split`: divides the tree bin at old index `index` between `index` and
-    /// `index + bit`.
-    fn split(&mut self, b: usize, index: usize, bit: usize) {
-        let mut heads = [NIL; 2];
-        let mut tails = [NIL; 2];
-        let mut counts = [0; 2];
-        let mut e = b;
-        while e != NIL {
-            let next = self.nodes[e].next;
-            self.nodes[e].next = NIL;
-            let half = usize::from(self.nodes[e].hash as u32 as usize & bit != 0);
-            self.nodes[e].prev = tails[half];
-            if tails[half] == NIL {
-                heads[half] = e;
-            } else {
-                self.nodes[tails[half]].next = e;
-            }
-            tails[half] = e;
-            counts[half] += 1;
-            e = next;
-        }
-        for half in 0..2 {
-            if heads[half] == NIL {
-                continue;
-            }
-            self.table[index + half * bit] = heads[half];
-            if counts[half] <= UNTREEIFY_THRESHOLD {
-                self.nodes.untreeify(heads[half]);
-            } else if heads[1 - half] != NIL {
-                // otherwise every node stayed in this half and the tree is still valid
-                self.treeify(heads[half]);
-            }
-        }
-    }
-
     pub fn get(&self, key: &K) -> Option<&V> {
         let e = self.find(Self::hash(key), key);
         (e != NIL).then(|| &self.nodes[e].value)
@@ -547,80 +582,8 @@ impl<K: JavaHash, V> JavaHashMap<K, V> {
             return;
         }
 
-        let [pl, pr] = a[p].child;
-        let replacement;
-        if pl != NIL && pr != NIL {
-            let mut s = pr;
-            while a[s].child[LEFT] != NIL {
-                s = a[s].child[LEFT];
-            }
-            let c = a[s].red;
-            a[s].red = a[p].red;
-            a[p].red = c;
-            let sr = a[s].child[RIGHT];
-            let pp = a[p].parent;
-            if s == pr {
-                a[p].parent = s;
-                a[s].child[RIGHT] = p;
-            } else {
-                let sp = a[s].parent;
-                a[p].parent = sp;
-                if sp != NIL {
-                    let side = if s == a[sp].child[LEFT] { LEFT } else { RIGHT };
-                    a[sp].child[side] = p;
-                }
-                a[s].child[RIGHT] = pr;
-                a[pr].parent = s;
-            }
-            a[p].child = [NIL, sr];
-            if sr != NIL {
-                a[sr].parent = p;
-            }
-            a[s].child[LEFT] = pl;
-            a[pl].parent = s;
-            a[s].parent = pp;
-            if pp == NIL {
-                root = s;
-            } else if p == a[pp].child[LEFT] {
-                a[pp].child[LEFT] = s;
-            } else {
-                a[pp].child[RIGHT] = s;
-            }
-            replacement = if sr != NIL { sr } else { p };
-        } else if pl != NIL {
-            replacement = pl;
-        } else if pr != NIL {
-            replacement = pr;
-        } else {
-            replacement = p;
-        }
-        if replacement != p {
-            let pp = a[p].parent;
-            a[replacement].parent = pp;
-            if pp == NIL {
-                root = replacement;
-                a[root].red = false;
-            } else if p == a[pp].child[LEFT] {
-                a[pp].child[LEFT] = replacement;
-            } else {
-                a[pp].child[RIGHT] = replacement;
-            }
-            a[p].child = [NIL; 2];
-            a[p].parent = NIL;
-        }
-        let r = if a[p].red { root } else { a.balance_deletion(root, replacement) };
-        if replacement == p {
-            let pp = a[p].parent;
-            a[p].parent = NIL;
-            if pp != NIL {
-                if p == a[pp].child[LEFT] {
-                    a[pp].child[LEFT] = NIL;
-                } else if p == a[pp].child[RIGHT] {
-                    a[pp].child[RIGHT] = NIL;
-                }
-            }
-        }
-        self.move_root_to_front(r);
+        let root = a.remove_from_tree(root, p);
+        self.move_root_to_front(root);
     }
 
     /// `clear`: the table keeps its size.
@@ -680,6 +643,7 @@ impl<K: JavaHash + fmt::Display, V: fmt::Display> fmt::Display for JavaHashMap<K
 }
 
 /// `java.util.HashSet`: a `HashMap` whose keys are the elements.
+#[derive(Clone, Debug)]
 pub struct JavaHashSet<K>(JavaHashMap<K, ()>);
 
 impl<K: JavaHash> Default for JavaHashSet<K> {
@@ -726,6 +690,39 @@ impl<K: JavaHash> JavaHashSet<K> {
 
     pub fn iter(&self) -> impl Iterator<Item = &K> {
         self.0.keys()
+    }
+
+    #[doc(hidden)]
+    pub fn debug_structure(&self) -> String
+    where
+        K: fmt::Display,
+    {
+        let map = &self.0;
+        let mut output = format!("T{}", map.table.len());
+        let key = |id| {
+            if id == NIL { "-".to_string() } else { map.nodes[id].key.to_string() }
+        };
+        for (bucket, &head) in map.table.iter().enumerate() {
+            if head == NIL {
+                continue;
+            }
+            let _ = write!(output, ";{bucket}:");
+            let mut id = head;
+            while id != NIL {
+                let node = &map.nodes[id];
+                let _ = write!(output, "{}", node.key);
+                if node.tree {
+                    let colour = if node.red { 'R' } else { 'B' };
+                    let [left, right] = node.child.map(key);
+                    let parent = key(node.parent);
+                    let previous = key(node.prev);
+                    let _ = write!(output, "({colour},{parent},{left},{right},{previous})");
+                }
+                output.push(' ');
+                id = node.next;
+            }
+        }
+        output
     }
 }
 

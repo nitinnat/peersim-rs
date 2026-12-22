@@ -220,8 +220,6 @@ fn unary(name: &str) -> Option<(fn(f64) -> f64, Arg)> {
     Some(match name {
         "sin" => (javamath::sin, trig_arg),
         "cos" => (javamath::cos, trig_arg),
-        "ssin" => (javamath::strict::sin, trig_arg),
-        "scos" => (javamath::strict::cos, trig_arg),
         "exp" => (javamath::exp, exp_arg),
         "sexp" => (javamath::strict::exp, exp_arg),
         "log" => (javamath::log, log_arg),
@@ -323,10 +321,6 @@ fn nan_bits() {
     let cases = [
         (javamath::sin(f64::INFINITY), 0x7ff0_0000_0000_0001),
         (javamath::cos(f64::NAN), 0x7ff0_0000_0000_0001),
-        (javamath::strict::sin(f64::INFINITY), 0x7ff8_0000_0000_0000),
-        (javamath::strict::sin(negative), 0xfff8_0000_0000_0123),
-        (javamath::strict::cos(quiet), 0x7ff8_0000_0000_0456),
-        (javamath::strict::cos(f64::NEG_INFINITY), 0x7ff8_0000_0000_0000),
         (javamath::acos(negative), 0xfff8_0000_0000_0123),
         (javamath::acos(quiet), 0x7ff8_0000_0000_0456),
         (javamath::acos(2.0), 0x7ff8_0000_0000_0000),

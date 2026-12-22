@@ -167,6 +167,7 @@ dependencies = [
 name = "psconfig"
 version = "0.1.0"
 dependencies = [
+ "javacoll",
  "javafmt",
  "javamath",
  "num-bigint",
@@ -189,6 +190,7 @@ dependencies = [
 name = "psgraph"
 version = "0.1.0"
 dependencies = [
+ "javacoll",
  "javarand",
 ]
 

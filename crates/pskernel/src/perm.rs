@@ -177,9 +177,7 @@ impl std::error::Error for WeightedError {}
 pub struct WeightedRandPerm {
     w: Vec<f64>,
     wsum: Vec<f64>,
-    buffer: Vec<usize>,
-    weights: Vec<f64>,
-    len: usize,
+    order: Vec<(usize, f64)>,
     pointer: usize,
     sum: f64,
 }
@@ -199,9 +197,7 @@ impl WeightedRandPerm {
         Ok(WeightedRandPerm {
             w: weights.to_vec(),
             wsum,
-            buffer: vec![0; weights.len()],
-            weights: vec![0.0; weights.len()],
-            len: 0,
+            order: Vec::with_capacity(weights.len()),
             pointer: 0,
             sum: 0.0,
         })
@@ -218,33 +214,34 @@ impl WeightedRandPerm {
             return Err(WeightedError::ZeroK);
         }
         self.sum = self.wsum[k - 1];
-        if k != self.len {
-            self.weights[..k].copy_from_slice(&self.w[..k]);
-            for (i, slot) in self.buffer[..k].iter_mut().enumerate() {
-                *slot = i;
-            }
-            self.len = k;
+        if k != self.order.len() {
+            self.order.clear();
+            self.order.extend(self.w[..k].iter().copied().enumerate());
         }
         Ok(())
     }
 
     /// Draws one `next_double` unless exhausted.
     pub fn next<R: RandomSource + ?Sized>(&mut self, rng: &mut R) -> Option<usize> {
-        if self.pointer < 1 {
+        if self.pointer == 0 {
             return None;
         }
-        let d = self.sum * rng.next_double();
-        let mut i = self.pointer;
-        let mut tmp = self.weights[i - 1];
-        while tmp < d && i > 1 {
-            i -= 1;
-            tmp += self.weights[i - 1];
+        let threshold = self.sum * rng.next_double();
+        let end = self.pointer - 1;
+        let mut selected = end;
+        let mut cumulative = self.order[selected].1;
+        for (index, &(_, weight)) in self.order[..end].iter().enumerate().rev() {
+            if cumulative.partial_cmp(&threshold) != Some(std::cmp::Ordering::Less) {
+                break;
+            }
+            selected = index;
+            cumulative += weight;
         }
-        self.buffer.swap(i - 1, self.pointer - 1);
-        self.weights.swap(i - 1, self.pointer - 1);
-        self.sum -= self.weights[self.pointer - 1];
-        self.pointer -= 1;
-        Some(self.buffer[self.pointer])
+        self.order.swap(selected, end);
+        self.pointer = end;
+        let (index, weight) = self.order[end];
+        self.sum -= weight;
+        Some(index)
     }
 
     pub fn has_next(&self) -> bool {

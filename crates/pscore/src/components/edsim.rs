@@ -155,17 +155,9 @@ impl<R: SimRng> NextCycleEvent<R> for RandNextCycle {
 }
 
 /// One cycle start at a random point of every interval of one step.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct RegRandNextCycle {
-    next_cycle_start: i64,
-}
-
-impl Default for RegRandNextCycle {
-    fn default() -> Self {
-        RegRandNextCycle {
-            next_cycle_start: -1,
-        }
-    }
+    window_start: Option<i64>,
 }
 
 impl<R: SimRng> NextCycleEvent<R> for RegRandNextCycle {
@@ -179,13 +171,39 @@ impl<R: SimRng> NextCycleEvent<R> for RegRandNextCycle {
 
     fn next_delay(&mut self, step: i64, sim: &mut Sim<R>) -> i64 {
         let now = sim.time();
-        if self.next_cycle_start < 0 {
-            self.next_cycle_start = now + step;
+        let earliest = self.window_start.unwrap_or(now) + step;
+        let start = if earliest > now {
+            earliest
+        } else {
+            now - (now - earliest) % step + step
+        };
+        self.window_start = Some(start);
+        let offset = step - 1 - sim.rng.next_long_bound(step);
+        start - now + offset
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Registry, TraceObserver};
+    use javarand::{JavaRandom, RandomSource};
+    use psconfig::{Config, Properties};
+    use pstrace::NullTracer;
+
+    #[test]
+    fn regular_random_windows_keep_their_phase_after_skipped_cycles() {
+        let rng = JavaRandom::with_observer(608, TraceObserver(NullTracer));
+        let mut expected_rng = JavaRandom::new(608);
+        let config = Config::new(Properties::new()).unwrap();
+        let mut sim = Sim::new(config, Registry::new(), rng, Box::new(std::io::sink()), 0);
+        let mut event = RegRandNextCycle::default();
+
+        for (now, window) in [(7, 17), (23, 27), (57, 67), (102, 107)] {
+            sim.state.clock.set_time(now);
+            let draw = expected_rng.next_long_bound(10);
+            assert_eq!(now + event.next_delay(10, &mut sim), window + 9 - draw);
         }
-        while self.next_cycle_start <= now {
-            self.next_cycle_start += step;
-        }
-        self.next_cycle_start += step;
-        self.next_cycle_start - now - sim.rng.next_long_bound(step) - 1
+        assert_eq!(sim.rng.next_long(), expected_rng.next_long());
     }
 }

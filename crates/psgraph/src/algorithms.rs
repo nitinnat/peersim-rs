@@ -123,53 +123,64 @@ impl GraphAlgorithms {
         self.ensure_color(size);
         let n = size.max(0) as usize;
         self.color[..n].fill(WHITE);
-        let mut counter = 1;
-        let mut stack = Vec::new();
-        let mut frames: Vec<(i32, Vec<i32>, usize)> = Vec::new();
-        let (color, root) = (&mut self.color, &mut self.root);
-        for start in 0..size {
-            if color[start as usize] != WHITE {
+        struct Visit {
+            order: usize,
+            low: usize,
+            active: bool,
+        }
+
+        let mut visits: Vec<Option<Visit>> = (0..n).map(|_| None).collect();
+        let mut members = Vec::new();
+        let mut search = Vec::new();
+        let mut order = 0;
+        for start in 0..n {
+            if visits[start].is_some() {
                 continue;
             }
             let mut enter = Some(start);
             loop {
-                if let Some(i) = enter.take() {
-                    color[i as usize] = counter;
-                    counter += 1;
-                    root[i as usize] = i;
-                    stack.push(i);
-                    frames.push((i, g.neighbours(i), 0));
+                if let Some(node) = enter.take() {
+                    visits[node] = Some(Visit { order, low: order, active: true });
+                    order += 1;
+                    members.push(node);
+                    search.push((node, g.neighbours(node as i32).into_iter()));
                 }
-                let Some(frame) = frames.last_mut() else {
+                let Some((node, neighbours)) = search.last_mut() else {
                     break;
                 };
-                let i = frame.0;
-                if let Some(&j) = frame.1.get(frame.2) {
-                    if color[j as usize] == WHITE {
-                        enter = Some(j);
-                        continue;
-                    }
-                    frame.2 += 1;
-                    if color[j as usize] > 0
-                        && color[root[j as usize] as usize] < color[root[i as usize] as usize]
-                    {
-                        root[i as usize] = root[j as usize];
+                let node = *node;
+                if let Some(neighbour) = neighbours.next() {
+                    let neighbour = neighbour as usize;
+                    match &visits[neighbour] {
+                        None => enter = Some(neighbour),
+                        Some(visit) if visit.active => {
+                            let candidate = visit.order;
+                            let current = visits[node].as_mut().unwrap();
+                            current.low = current.low.min(candidate);
+                        }
+                        Some(_) => {}
                     }
                     continue;
                 }
-                if root[i as usize] == i {
-                    loop {
-                        let j = stack.pop().expect("EmptyStackException");
-                        color[j as usize] = -color[j as usize];
-                        root[j as usize] = i;
-                        if j == i {
+
+                let Visit { order, low, .. } = *visits[node].as_ref().unwrap();
+                search.pop();
+                if order == low {
+                    while let Some(member) = members.pop() {
+                        visits[member].as_mut().unwrap().active = false;
+                        self.root[member] = node as i32;
+                        if member == node {
                             break;
                         }
                     }
                 }
-                frames.pop();
+                if let Some((parent, _)) = search.last() {
+                    let parent = visits[*parent].as_mut().unwrap();
+                    parent.low = parent.low.min(low);
+                }
             }
         }
+        let (color, root) = (&mut self.color, &self.root);
         color[..n].fill(0);
         for i in 0..n {
             color[root[i] as usize] += 1;
@@ -190,50 +201,51 @@ pub fn clustering<G: Graph + ?Sized>(g: &G, i: i32) -> f64 {
     if g.directed() {
         panic!("IllegalArgumentException: graph is directed");
     }
-    let n = g.neighbours(i);
-    if n.len() == 1 {
-        return 1.0;
-    }
-    let mut edges = 0i32;
-    for j in 0..n.len() {
-        for k in j + 1..n.len() {
-            if g.is_edge(n[j], n[k]) {
-                edges = edges.wrapping_add(1);
-            }
+    let neighbours = g.neighbours(i);
+    match neighbours.len() {
+        1 => 1.0,
+        degree => {
+            let connected_pairs = neighbours
+                .iter()
+                .enumerate()
+                .map(|(index, &first)| {
+                    neighbours[index + 1..]
+                        .iter()
+                        .filter(|&&second| g.is_edge(first, second))
+                        .count()
+                })
+                .sum::<usize>() as i32;
+            f64::from(connected_pairs) * 2.0 / degree as f64 / (degree as i32 - 1) as f64
         }
     }
-    edges as f64 * 2.0 / n.len() as f64 / (n.len() as i32 - 1) as f64
 }
 
 /// Push-pull epidemic from node 0; `b[i]` is the number of nodes reached after cycle `i`.
 /// As in the original, it keeps cycling until every node is reached, and panics on the write
 /// past the end of `b` when that takes more than `b.len()` cycles.
 pub fn multicast<G: Graph + ?Sized, R: RandomSource + ?Sized>(g: &G, b: &mut [i32], r: &mut R) {
-    let size = g.size();
-    let mut c1 = vec![WHITE; size as usize];
-    let mut c2 = c1.clone();
-    c1[0] = BLACK;
-    c2[0] = BLACK;
-    let mut black = 1;
-    let mut k = 0;
-    while k < b.len() || black < size {
-        for i in 0..c2.len() {
-            let neighbours = g.neighbours(i as i32);
-            let randn = neighbours[r.next_int_bound(neighbours.len() as i32) as usize] as usize;
-            if c1[i] == BLACK {
-                if c2[randn] == WHITE {
-                    black += 1;
-                }
-                c2[randn] = BLACK;
-            } else if c1[randn] == BLACK {
-                if c2[i] == WHITE {
-                    black += 1;
-                }
-                c2[i] = BLACK;
+    let population = g.size();
+    let mut informed = vec![false; population as usize];
+    informed[0] = true;
+    let mut next = informed.clone();
+    let mut reached = 1;
+    let mut cycle = 0;
+    while cycle < b.len() || reached < population {
+        for (sender, &knows) in informed.iter().enumerate() {
+            let neighbours = g.neighbours(sender as i32);
+            let picked = r.next_int_bound(neighbours.len() as i32) as usize;
+            let receiver = neighbours[picked] as usize;
+            let newly_informed = match (knows, informed[receiver]) {
+                (true, false) => receiver,
+                (false, true) => sender,
+                _ => continue,
+            };
+            if !std::mem::replace(&mut next[newly_informed], true) {
+                reached += 1;
             }
         }
-        c1.copy_from_slice(&c2);
-        b[k] = black;
-        k += 1;
+        informed.copy_from_slice(&next);
+        b[cycle] = reached;
+        cycle += 1;
     }
 }

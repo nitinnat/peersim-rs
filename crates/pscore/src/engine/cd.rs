@@ -42,16 +42,15 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     eprintln!("CDSimulator: loaded controls [{}]", names.join(", "));
 
     eprintln!("CDSimulator: starting simulation");
-    for cycle in 0..cycles {
+    'cycles: for cycle in 0..cycles {
         sim.state.set_cycle(cycle);
-        let mut stop = false;
-        for (control, schedule) in &mut controls {
-            if schedule.active(cycle.into()) {
-                stop = stop || control.execute(sim)?;
+        let scheduled = controls
+            .iter_mut()
+            .filter(|(_, schedule)| schedule.active(i64::from(cycle)));
+        for (control, _) in scheduled {
+            if control.execute(sim)? {
+                break 'cycles;
             }
-        }
-        if stop {
-            break;
         }
         eprintln!("CDSimulator: cycle {cycle} done");
     }

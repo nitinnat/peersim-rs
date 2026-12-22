@@ -141,3 +141,23 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Matched RangeSimulator's range evaluation, empty-axis errors, and merged child output. Added file redirection for the JDK PrintStream, including Java's behavior on write failures, and matched the startup error header for invalid stdout classes.
 - Ran a fresh 4,000-case differential campaign with zero confirmed differences and replayed all 37 nondeterministic cases with a fixed seed. The ten-cycle `stock100k:59442` comparison matched the stock jar with population bounded and matched at full size with an equivalent Java membership shortcut. See `conformance/results/stock100k-closeout.txt` for results and limits.
 - Docker verification passed all 165 simulator runs and 165 CheckConfig comparisons, stock component and command comparisons, churn, workspace tests and runner self-tests.
+
+## 2026-12-18 — GitHub README
+
+- Reorganized the README around the Docker quick start, CLI reference, ARM64 conformance, reproducible benchmark results, and issue reporting. Used static badges linking to the workflow and Java reference for the private repository.
+- Documented the upstream license notices and the absence of a workspace-wide license. Kept the recorded benchmark values and identified the working-tree provenance.
+- Ran all three CLIs in Docker, verified the README paths and badge images, and passed a fresh 1,000-node benchmark smoke test with the report verifier.
+
+## 2026-12-18 — Apache 2.0 provenance audit
+
+- Removed the upstream PeerSim distribution from the tracked tree. The test entry points now prepare the original zip from SourceForge after verifying its SHA-256. The downloaded jars and example configurations matched the previously tracked copies.
+- Tested fresh online and offline reference setup. The Docker verification suite passed all 165 simulator cases and 165 CheckConfig comparisons.
+- Traced the Cargo dependency licenses and identified separate source provenance issues in the Rust JDK collections, HotSpot and PeerSim ports. Recorded the release blockers in `docs/LICENSING.md`.
+- The unmodified Java reference completed `stock100k:59442` in 1,252.10 seconds. Full-size stdout, trace digest, generated files and exit status matched Rust.
+- Reimplemented the graph report's integer table with a Rust `BTreeMap` and the generic table with indexed entries. Both reproduce Java's enumeration order separately from value storage. The collection vectors passed after both changes, and the full Docker suite passed after the graph integration. Restored the original Sun notices for the identified fdlibm routines.
+
+## 2026-12-22 — Trig replacement and release preparation
+
+- Recovered the interrupted provenance work and passed the full Docker suite on it: 165 simulator cases and 165 CheckConfig comparisons.
+- Replaced the HotSpot-derived `Math.sin` and `Math.cos` with a version derived from Netlib fdlibm and black-box JDK outputs. It matched 313.8 million inputs per function. Removed the unused `StrictMath` sine and cosine with their vectors, and regenerated `math.txt` in four JVM modes.
+- Recorded in `docs/LICENSING.md` that restructuring source-informed code does not clear it for Apache 2.0. The license choice is open.

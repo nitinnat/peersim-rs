@@ -4,6 +4,7 @@ use crate::error::{throw, SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::protocol::{CdProtocol, Linkable, Pid, Protocol};
 use crate::sim::{Sim, SimRng, State};
+use std::cmp::Ordering;
 
 /// A cache of the freshest known nodes per node. In a cycle a node and one peer from its
 /// cache merge their caches, and both keep the freshest entries plus each other.
@@ -14,8 +15,7 @@ pub struct SimpleNewscast {
     tstamps: Vec<i32>,
     /// By slot: `onKill` has set the node's arrays to null.
     killed: Vec<bool>,
-    /// The merged cache being built, `SimpleNewscast.tn` and `ts`. Entry 0 is never written.
-    merged: Vec<(Option<NodeId>, i32)>,
+    merged: Vec<(NodeId, i32)>,
 }
 
 fn null_cache() -> SimError {
@@ -37,7 +37,7 @@ impl SimpleNewscast {
             cache: vec![None; size],
             tstamps: vec![0; size],
             killed: vec![false],
-            merged: vec![(None, 0); size],
+            merged: Vec::with_capacity(size.saturating_sub(1)),
         })
     }
 
@@ -71,59 +71,66 @@ impl SimpleNewscast {
             .or_else(|| cache[..index].iter().rev().find_map(up))
     }
 
-    /// Fills `merged[1..]` with the freshest entries of the two caches, without duplicates
-    /// and without the two nodes themselves.
     fn merge<R: SimRng>(&mut self, this: NodeId, peer: NodeId, sim: &mut Sim<R>) {
-        let (r1, r2) = (self.range(this), self.range(peer));
-        let mut last_tie_winner = sim.rng.next_boolean();
-        let (d1, d2, size) = (self.used(this), self.used(peer), self.size);
-        let (cache1, ts1) = (&self.cache[r1.clone()], &self.tstamps[r1]);
-        let (cache2, ts2) = (&self.cache[r2.clone()], &self.tstamps[r2]);
-        let merged = &mut self.merged;
-        let (mut i1, mut i2, mut i) = (0, 0, 1);
-        let mut take = |i: &mut usize, entry: Option<NodeId>, tstamp: i32, other: NodeId| {
-            if entry != Some(other) && !merged[..*i].iter().any(|m| m.0 == entry) {
-                merged[*i] = (entry, tstamp);
-                *i += 1;
-            }
+        // One draw seeds the alternating tie order, including ties on discarded entries.
+        let mut prefer_left = !sim.rng.next_boolean();
+        let [left, right] = [this, peer].map(|node| {
+            let start = self.range(node).start;
+            start..start + self.used(node)
+        });
+        let entries = |occupied: std::ops::Range<usize>| {
+            self.cache[occupied.clone()]
+                .iter()
+                .copied()
+                .zip(self.tstamps[occupied].iter().copied())
+                .peekable()
         };
-        while i < size && i1 < d1 && i2 < d2 {
-            let first = if ts1[i1] == ts2[i2] {
-                last_tie_winner = !last_tie_winner;
-                last_tie_winner
-            } else {
-                ts1[i1] > ts2[i2]
+        let mut left = entries(left);
+        let mut right = entries(right);
+        let mut candidates = std::iter::from_fn(|| {
+            let take_left = match (left.peek(), right.peek()) {
+                (Some((_, a)), Some((_, b))) => match a.cmp(b) {
+                    Ordering::Greater => true,
+                    Ordering::Less => false,
+                    Ordering::Equal => {
+                        let take_left = prefer_left;
+                        prefer_left = !prefer_left;
+                        take_left
+                    }
+                },
+                (Some(_), None) => true,
+                (None, _) => false,
             };
-            if first {
-                take(&mut i, cache1[i1], ts1[i1], peer);
-                i1 += 1;
+            if take_left {
+                left.next().map(|entry| (entry, peer))
             } else {
-                take(&mut i, cache2[i2], ts2[i2], this);
-                i2 += 1;
+                right.next().map(|entry| (entry, this))
             }
-        }
-        while i1 < d1 && i < size {
-            take(&mut i, cache1[i1], ts1[i1], peer);
-            i1 += 1;
-        }
-        while i2 < d2 && i < size {
-            take(&mut i, cache2[i2], ts2[i2], this);
-            i2 += 1;
-        }
-        for slot in merged.iter_mut().skip(i) {
-            slot.0 = None;
+        });
+
+        self.merged.clear();
+        // The first slot is reserved for the exchange partner.
+        while self.merged.len() < self.size.saturating_sub(1) {
+            let Some(((entry, timestamp), opposite)) = candidates.next() else {
+                break;
+            };
+            let Some(entry) = entry.filter(|&node| node != opposite) else {
+                continue;
+            };
+            if self.merged.iter().all(|&(node, _)| node != entry) {
+                self.merged.push((entry, timestamp));
+            }
         }
     }
 
     fn store_merged(&mut self, node: NodeId, first: NodeId, time: i32) {
         let range = self.range(node);
-        for (k, &(entry, tstamp)) in range.zip(&self.merged) {
-            self.cache[k] = entry;
-            self.tstamps[k] = tstamp;
+        let entries = std::iter::once((first, time)).chain(self.merged.iter().copied());
+        for (slot, (entry, timestamp)) in range.clone().zip(entries) {
+            self.cache[slot] = Some(entry);
+            self.tstamps[slot] = timestamp;
         }
-        let start = node.slot() * self.size;
-        self.cache[start] = Some(first);
-        self.tstamps[start] = time;
+        self.cache[range.start + 1 + self.merged.len()..range.end].fill(None);
     }
 }
 
@@ -179,27 +186,28 @@ impl Linkable for SimpleNewscast {
         }
         let range = self.range(node);
         let (cache, tstamps) = (&mut self.cache[range.clone()], &mut self.tstamps[range]);
-        let mut i = 0;
-        while i < cache.len() && cache[i].is_some() {
-            if cache[i] == Some(neighbor) {
-                return Ok(false);
-            }
-            i += 1;
-        }
-        if i == cache.len() {
+        let Some(used) = cache
+            .iter()
+            .position(|&entry| entry.is_none() || entry == Some(neighbor))
+        else {
             return Err(SimError::Java {
                 class: "java.lang.IndexOutOfBoundsException",
                 message: None,
             });
+        };
+        if cache[used].is_some() {
+            return Ok(false);
         }
         let now = state.clock.int_time();
-        if i > 0 && tstamps[i - 1] < now {
-            cache.copy_within(..cache.len() - 1, 1);
-            tstamps.copy_within(..tstamps.len() - 1, 1);
-            i = 0;
-        }
-        cache[i] = Some(neighbor);
-        tstamps[i] = now;
+        let slot = if used > 0 && tstamps[used - 1] < now {
+            cache[..=used].rotate_right(1);
+            tstamps[..=used].rotate_right(1);
+            0
+        } else {
+            used
+        };
+        cache[slot] = Some(neighbor);
+        tstamps[slot] = now;
         Ok(true)
     }
 
@@ -223,5 +231,80 @@ impl<R: SimRng> CdProtocol<R> for SimpleNewscast {
         self.store_merged(node, peer, now);
         self.store_merged(peer, node, now);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Registry, TraceObserver};
+    use javarand::{JavaRandom, RandomSource};
+    use psconfig::{Config, Properties};
+    use pstrace::NullTracer;
+
+    #[test]
+    fn rejected_ties_still_alternate_before_deduplication_and_capacity() {
+        let mut properties = Properties::new();
+        properties.load_parsed("nc.cache 4\n").unwrap();
+        let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
+        let config = Config::new(properties).unwrap();
+        let mut sim = Sim::new(config, Registry::new(), rng, Box::new(std::io::sink()), 0);
+        let [node, peer, a, b, c, d] = std::array::from_fn(|_| sim.network.new_slot());
+        let mut protocol = SimpleNewscast::new("nc", &sim).unwrap();
+        Protocol::<JavaRandom<TraceObserver<NullTracer>>>::clone_node(&mut protocol, node);
+        protocol.cache[..8].copy_from_slice(&[
+            Some(a),
+            Some(peer),
+            Some(b),
+            Some(d),
+            Some(node),
+            Some(b),
+            Some(c),
+            None,
+        ]);
+        protocol.tstamps[..8].copy_from_slice(&[10, 10, 10, 7, 10, 10, 9, 0]);
+
+        protocol.merge(node, peer, &mut sim);
+        assert_eq!(protocol.merged, [(a, 10), (b, 10), (c, 9)]);
+        protocol.store_merged(node, peer, 11);
+        assert_eq!(
+            protocol.cache(node),
+            [Some(peer), Some(a), Some(b), Some(c)]
+        );
+
+        let mut expected_rng = JavaRandom::new(0);
+        assert!(expected_rng.next_boolean());
+        assert_eq!(sim.rng.next_long(), expected_rng.next_long());
+    }
+
+    #[test]
+    fn insertion_preserves_equal_timestamp_order_and_full_cache_errors() {
+        let mut properties = Properties::new();
+        properties.load_parsed("nc.cache 3\n").unwrap();
+        let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
+        let config = Config::new(properties).unwrap();
+        let mut sim = Sim::new(config, Registry::new(), rng, Box::new(std::io::sink()), 0);
+        let [node, a, b, c, d] = std::array::from_fn(|_| sim.network.new_slot());
+        let mut protocol = SimpleNewscast::new("nc", &sim).unwrap();
+        sim.state.clock.set_end_time(100).unwrap();
+
+        for (now, neighbor) in [(4, a), (4, b), (5, c)] {
+            sim.state.clock.set_time(now);
+            assert!(protocol
+                .add_neighbor(node, neighbor, &sim.network, &sim.state)
+                .unwrap());
+        }
+        assert!(!protocol
+            .add_neighbor(node, b, &sim.network, &sim.state)
+            .unwrap());
+        assert_eq!(
+            protocol.add_neighbor(node, d, &sim.network, &sim.state),
+            Err(SimError::Java {
+                class: "java.lang.IndexOutOfBoundsException",
+                message: None,
+            }),
+        );
+        assert_eq!(protocol.cache(node), [Some(c), Some(a), Some(b)]);
+        assert_eq!(protocol.tstamps, [5, 4, 4]);
     }
 }

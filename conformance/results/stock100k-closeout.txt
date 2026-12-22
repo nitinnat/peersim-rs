@@ -22,8 +22,10 @@ Compile the edited class, put the output directory first on CLASSPATH and set
 protocol.9=peersim.core.OracleIdleProtocol for Java to avoid a duplicate short
 class name. Use the same generated configuration and random.seed=42 on both
 sides. This accelerated comparison is separate from the stock-jar replay.
-The unmodified full-size replay completed nine cycles before the last observed
-status, with no final verdict recorded.
+The unmodified full-size replay completed in 1,252.10 seconds and matched Rust
+on stdout, digest, generated files and exit status. Use
+`conformance/fuzz/run.sh one --random-seed 42 --timeout 7200 stock100k:59442`
+to repeat it with room for a slower machine.
 
   Full-run stdout SHA-256: cbd8a817b2ebdc06c15609caaa1a98a58b1cb898266955223ee115e69570fca6
   Full-run trace SHA-256:  78ae00624803d65a75fd300195e10e7db75409caf7f7a9590ad26e7e30a08ee9

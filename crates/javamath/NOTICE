@@ -1,0 +1,28 @@
+Original fdlibm notices
+
+The fdlibm routines referenced by this crate originate in the sources below.
+These notices cover those portions.
+
+acos.rs:    https://netlib.org/fdlibm/e_acos.c
+explog.rs:  https://netlib.org/fdlibm/e_log.c
+pow.rs:     https://netlib.org/fdlibm/s_scalbn.c
+trig.rs:    https://netlib.org/fdlibm/k_sin.c
+            https://netlib.org/fdlibm/k_cos.c
+            https://netlib.org/fdlibm/e_rem_pio2.c
+            https://netlib.org/fdlibm/k_rem_pio2.c
+
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+
+explog.rs:  https://netlib.org/fdlibm/e_exp.c
+pow.rs:     https://netlib.org/fdlibm/e_pow.c
+
+Copyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.
+
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.

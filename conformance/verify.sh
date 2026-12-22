@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p conformance/out
-docker build -q -t peersim-oracle oracle >/dev/null
+oracle/prepare.sh --build
 docker build -q -t peersim-fuzz conformance/fuzz >/dev/null
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
     -e HOME=/tmp -e CARGO_HOME=/work/.cargo-home -e CARGO_TARGET_DIR=/work/target/conformance \
