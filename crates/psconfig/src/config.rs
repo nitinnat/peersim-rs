@@ -228,7 +228,7 @@ impl Config {
                 let mut names: Vec<_> = config.properties.names().collect();
                 names.sort_by(|a, b| java_cmp(a, b));
                 for name in names {
-                    let value = config.properties.get(name).unwrap();
+                    let value = config.properties.peek(name).unwrap();
                     if value.is_empty() {
                         eprintln!("DEBUG {name}");
                     } else {
@@ -335,7 +335,7 @@ impl Config {
 
     #[track_caller]
     pub fn get_int(&self, name: &str) -> Result<i32, ConfigError> {
-        self.check_result(self.number(name, INT).map(|n| n.int_value()), 0)
+        self.check_result(self.required(name, INT).map(|n| n.int_value()), 0)
     }
 
     #[track_caller]
@@ -351,7 +351,7 @@ impl Config {
 
     #[track_caller]
     pub fn get_long(&self, name: &str) -> Result<i64, ConfigError> {
-        self.check_result(self.number(name, LONG).map(|n| n.long_value()), 0)
+        self.check_result(self.required(name, LONG).map(|n| n.long_value()), 0)
     }
 
     #[track_caller]
@@ -367,7 +367,10 @@ impl Config {
 
     #[track_caller]
     pub fn get_double(&self, name: &str) -> Result<f64, ConfigError> {
-        self.check_result(self.number(name, DOUBLE).map(|n| n.double_value()), 0.0)
+        self.check_result(
+            self.required(name, DOUBLE).map(|n| n.double_value()),
+            0.0,
+        )
     }
 
     #[track_caller]
@@ -384,34 +387,67 @@ impl Config {
     /// The value of an expression before narrowing: an arbitrary-precision integer or a double.
     #[track_caller]
     pub fn get_number(&self, name: &str) -> Result<Number, ConfigError> {
-        self.number(name, INT)
+        self.required(name, INT)
+    }
+
+    /// [`Self::number`] for a getter without a default. An undefined reference is reported
+    /// as a bad value here only, because it makes the other getters return their default.
+    #[track_caller]
+    fn required(&self, name: &str, narrowing: Narrowing) -> Result<Number, ConfigError> {
+        self.number(name, narrowing).map_err(|error| match error {
+            ConfigError::Missing { name: missing, .. }
+                if !self.properties.compat_1_0_5 && self.properties.peek(&missing).is_none() =>
+            {
+                match self.properties.peek(name) {
+                    None => ConfigError::missing(name),
+                    Some(value) if !jep::parse(value).is_valid() => {
+                        ConfigError::illegal(name, format!("syntax error in \"{value}\""))
+                    }
+                    Some(value) if java_trim(value) == missing => ConfigError::illegal(
+                        name,
+                        format!("\"{missing}\" is neither a number nor the name of a property"),
+                    ),
+                    Some(value) => ConfigError::illegal(
+                        name,
+                        format!("cannot evaluate \"{value}\": no property is named \"{missing}\""),
+                    ),
+                }
+            }
+            error => error,
+        })
     }
 
     #[track_caller]
     fn number(&self, name: &str, narrowing: Narrowing) -> Result<Number, ConfigError> {
         let value = self.get_val(name, name, 0)?;
         match &value {
-            Some(Number::Int(value)) => self.debug(name, value),
-            Some(Number::Double(value)) => self.debug(name, JavaDouble(*value)),
-            None => self.debug(name, "null"),
+            Ok(Number::Int(value)) => self.debug(name, value),
+            Ok(Number::Double(value)) => self.debug(name, JavaDouble(*value)),
+            Err(_) => self.debug(name, "null"),
         }
-        value.ok_or_else(|| ConfigError::Java {
-            class: "java.lang.NullPointerException",
-            message: Some(format!(
-                "Cannot invoke \"java.lang.Number.{}()\" because \"<local{}>\" is null",
-                narrowing.method, narrowing.slot
-            )),
+        value.map_err(|failure| {
+            if !self.properties.compat_1_0_5 {
+                return ConfigError::illegal(name, failure);
+            }
+            ConfigError::Java {
+                class: "java.lang.NullPointerException",
+                message: Some(format!(
+                    "Cannot invoke \"java.lang.Number.{}()\" because \"<local{}>\" is null",
+                    narrowing.method, narrowing.slot
+                )),
+            }
         })
     }
 
-    /// `getVal`. `Ok(None)` is the `null` JEP returns for an expression it cannot
-    /// parse or evaluate; it is passed on to the referring expression, which then fails too.
+    /// `getVal`. `Ok(Err(_))` stands for the `null` JEP returns for an expression it cannot
+    /// parse or evaluate, and says which one that was. It is passed on to the referring
+    /// expression, which then fails too.
     fn get_val(
         &self,
         initial: &str,
         property: &str,
         depth: i32,
-    ) -> Result<Option<Number>, ConfigError> {
+    ) -> Result<Result<Number, String>, ConfigError> {
         if depth > self.maxdepth {
             return Err(ConfigError::illegal(
                 initial,
@@ -437,14 +473,39 @@ impl Config {
             })?;
         let expression = jep::parse(s);
         let mut variables = HashMap::new();
+        let mut failure = None;
         for symbol in &expression.symbols {
-            variables.insert(symbol.clone(), self.get_val(initial, symbol, depth + 1)?);
+            let value = match self.get_val(initial, symbol, depth + 1)? {
+                Ok(number) => Some(number),
+                Err(reason) => {
+                    failure.get_or_insert(reason);
+                    None
+                }
+            };
+            variables.insert(symbol.clone(), value);
         }
         match jep::evaluate(&expression, &variables, self.properties.compat_1_0_5) {
-            Ok(value) => number_from_value(value).map(Some),
+            Ok(value) => match number_from_value(value) {
+                Err(_) if !self.properties.compat_1_0_5 => Err(ConfigError::illegal(
+                    initial,
+                    format!("{s} is not a number"),
+                )),
+                number => number.map(Ok),
+            },
             Err(error) => {
                 eprintln!("{error}\n");
-                Ok(None)
+                Ok(Err(failure.unwrap_or_else(|| {
+                    let problem = if expression.is_valid() {
+                        "cannot evaluate"
+                    } else {
+                        "syntax error in"
+                    };
+                    if property == initial {
+                        format!("{problem} \"{s}\"")
+                    } else {
+                        format!("{problem} \"{s}\", the value of {property}")
+                    }
+                })))
             }
         }
     }
@@ -611,6 +672,9 @@ impl Config {
         names[placed..].sort_by(|a, b| java_cmp(a, b));
         if parameter == PAR_INCLUDE {
             names.truncate(placed);
+        }
+        for name in &names {
+            self.properties.get(name);
         }
         Ok(names)
     }

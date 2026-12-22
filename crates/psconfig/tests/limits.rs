@@ -5,6 +5,7 @@ use psconfig::{BigInt, Config, ConfigError, Number, Properties};
 
 fn config(text: &str) -> Config {
     let mut properties = Properties::new();
+    properties.compat_1_0_5 = true;
     properties.load_parsed(text).unwrap();
     Config::new(properties).unwrap()
 }

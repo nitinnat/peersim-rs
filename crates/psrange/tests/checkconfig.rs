@@ -21,3 +21,18 @@ fn checks_first_range_value_and_reports_multiple_control_errors() {
     assert!(stdout.contains("Error: Parameter \"control.a\": Class MissingA not found"));
     assert!(stdout.contains("Error: Parameter \"control.b\": Class MissingB not found"));
 }
+
+#[test]
+fn names_an_unreadable_configuration_file() {
+    let check = |compat| {
+        Command::new(env!("CARGO_BIN_EXE_checkconfig"))
+            .arg("missing.txt")
+            .env("PEERSIM_COMPAT", compat)
+            .output()
+            .unwrap()
+    };
+    let fixed = check("");
+    assert_eq!(fixed.status.code(), Some(1));
+    assert!(fixed.stdout.starts_with(b"cannot read configuration file: missing.txt: "));
+    assert!(check("1.0.5").status.success());
+}
