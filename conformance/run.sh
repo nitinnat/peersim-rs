@@ -48,7 +48,7 @@ in_container() { # <image> <traces dir overlaid on oracle/traces, or -> <workdir
 
 # The oracle scripts run with our own directory mounted over their scratch directory, so the
 # cache and the --explain traces never race with anyone else using oracle/traces.
-docker build -q -t peersim-oracle "$root/oracle" >/dev/null
+"$root/oracle/prepare.sh" --build
 in_container peersim-oracle "$here/out/oracle" /work/oracle /work/conformance/lib/oracle-cache.sh $refresh
 if [[ -n $explain ]]; then
 	rm -rf "$here/out/explain"

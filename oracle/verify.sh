@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if [[ -z "${ORACLE_IN_CONTAINER:-}" ]]; then
-	docker build -q -t peersim-oracle . >/dev/null
+	./prepare.sh --build
 	exec docker run --rm --user "$(id -u):$(id -g)" -e ORACLE_IN_CONTAINER=1 \
 		-v "$(cd .. && pwd)":/work -w /work/oracle peersim-oracle ./verify.sh "$@"
 fi

@@ -32,6 +32,30 @@ struct Log {
     next: i64,
 }
 
+impl Log {
+    fn report(&mut self, time: i64) {
+        if time < self.next {
+            return;
+        }
+        eprintln!("Current time: {time}");
+        if self.logtime > 0 {
+            let elapsed = time - self.next;
+            let last_boundary = time - elapsed % self.logtime;
+            self.next = last_boundary.saturating_add(self.logtime).min(self.endtime);
+        } else {
+            // Zero and negative intervals are accepted by the reference.
+            while time.wrapping_sub(self.next) >= self.logtime {
+                self.next = self.next.wrapping_add(self.logtime);
+            }
+            self.next = if self.endtime.wrapping_sub(self.next) >= self.logtime {
+                self.next.wrapping_add(self.logtime)
+            } else {
+                self.endtime
+            };
+        }
+    }
+}
+
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let heap = match new_heap(sim) {
         Err(SimError::Config(error)) if sim.config.is_checking() && sim.config.contains(PAR_PQ) => {
@@ -111,17 +135,7 @@ fn execute_next<R: SimRng>(
         );
         return Ok(true);
     };
-    if time >= log.next {
-        eprintln!("Current time: {time}");
-        while time.wrapping_sub(log.next) >= log.logtime {
-            log.next = log.next.wrapping_add(log.logtime);
-        }
-        if log.endtime.wrapping_sub(log.next) >= log.logtime {
-            log.next = log.next.wrapping_add(log.logtime);
-        } else {
-            log.next = log.endtime;
-        }
-    }
+    log.report(time);
     if time >= log.endtime {
         eprintln!(
             "EDSimulator: reached end time, quitting, leaving {} unprocessed events in the queue",

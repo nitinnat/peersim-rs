@@ -1,6 +1,7 @@
 #!/bin/sh
 # Regenerates expected/*.out from cases/*.case with the real PeerSim 1.0.5 classes.
 # Run from the project root:
+#   oracle/prepare.sh
 #   docker run --rm -v "$PWD":/work -w /work/oracle/vectors/psconfig eclipse-temurin:21-jdk sh run.sh
 #
 # Case file: tab-separated lines, fields escaped with \\ \t \n \r \uXXXX.

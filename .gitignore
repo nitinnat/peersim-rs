@@ -3,3 +3,5 @@ target/
 oracle/traces/
 *.class
 .DS_Store
+
+/oracle/vendor/

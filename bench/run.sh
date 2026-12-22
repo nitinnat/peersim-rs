@@ -14,7 +14,7 @@ while (($#)); do
         shift
     fi
 done
-docker build -q -t peersim-oracle oracle >/dev/null
+oracle/prepare.sh --build
 docker build -q -t peersim-fuzz conformance/fuzz >/dev/null
 mounts=(-v "$PWD:/work")
 if [[ -n $output_dir ]]; then mounts+=(-v "$output_dir:/output"); fi

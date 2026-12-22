@@ -26,7 +26,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 [[ ${1:-} == -h || ${1:-} == --help || $# == 0 ]] && { sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "$0"; exit 0; }
 
-docker build -q -t peersim-oracle "$root/oracle" >/dev/null
+"$root/oracle/prepare.sh" --build
 docker build -q -t peersim-fuzz "$here" >/dev/null
 args=()
 for a in "$@"; do

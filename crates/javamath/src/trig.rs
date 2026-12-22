@@ -314,6 +314,24 @@ fn hotspot_kernel_cos(x: f64, y: f64, ix: i32) -> f64 {
     (1.0 - qx) - (0.5f64.mul_add(z, -qx) - zz.mul_add(r, -xy))
 }
 
+// Netlib's polynomials with rounding choices derived from ARM64 JDK output vectors.
+fn sin_small(x: f64) -> f64 {
+    let z = x * x;
+    let p = [S5, S4, S3, S2, S1].into_iter().fold(S6, |p, c| z.mul_add(p, c));
+    (z * x).mul_add(p, x)
+}
+
+fn cos_small(x: f64, high_word: i32) -> f64 {
+    let z = x * x;
+    let p = [C5, C4, C3, C2, C1].into_iter().fold(C6, |p, c| z.mul_add(p, c));
+    let q = match high_word {
+        ..=0x3fd3_3333 => 0.0,
+        0x3fe9_0001.. => 0.28125,
+        _ => with_hi(0.0, high_word - 0x0020_0000),
+    };
+    (1.0 - q) - ((0.5 * z - q) - (z * z) * p)
+}
+
 pub fn strict_sin(x: f64) -> f64 {
     let ix = hi(x) & 0x7fff_ffff;
     if ix <= PIO4_HI {
@@ -356,7 +374,7 @@ fn hotspot_sin_cos(x: f64, quadrant_shift: i32) -> f64 {
         return if is_cos { 1.0 } else { x };
     }
     if ix <= PIO4_HI {
-        return if is_cos { hotspot_kernel_cos(x, 0.0, ix) } else { kernel_sin(x, None, true) };
+        return if is_cos { cos_small(x, ix) } else { sin_small(x) };
     }
     if ix >= INF_HI {
         return f64::from_bits(0x7ff0_0000_0000_0001);

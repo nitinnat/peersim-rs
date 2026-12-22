@@ -4,6 +4,7 @@
 # entries) the exit code and stderr pattern listed in expected_errors.tsv.
 #
 # Run inside the JDK container with oracle/ as the working directory:
+#   oracle/prepare.sh
 #   docker run --rm -v "$PWD":/work -w /work/oracle eclipse-temurin:21-jdk corpus/check.sh [out-dir] [name...]
 set -uo pipefail
 V=vendor/peersim-1.0.5

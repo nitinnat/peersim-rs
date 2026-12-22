@@ -30,8 +30,7 @@ impl std::error::Error for HeapError {}
 /// in an order fixed by the sift algorithm, which is the same as the original's.
 #[derive(Debug, Clone)]
 pub struct Heap<T> {
-    keys: Vec<i64>,
-    payloads: Vec<T>,
+    entries: Vec<(i64, T)>,
     capacity: usize,
     pbits: u32,
     overflow_mask: i64,
@@ -54,8 +53,7 @@ impl<T> Heap<T> {
     pub fn new(pbits: i32, size: usize) -> Result<Self, HeapError> {
         validate_pbits(pbits)?;
         Ok(Heap {
-            keys: Vec::with_capacity(size),
-            payloads: Vec::with_capacity(size),
+            entries: Vec::with_capacity(size),
             capacity: size,
             pbits: pbits as u32,
             overflow_mask: !(i64::MAX >> pbits),
@@ -63,7 +61,7 @@ impl<T> Heap<T> {
     }
 
     pub fn size(&self) -> usize {
-        self.keys.len()
+        self.entries.len()
     }
 
     pub fn pbits(&self) -> u32 {
@@ -103,70 +101,52 @@ impl<T> Heap<T> {
         }
         let key = (time << self.pbits) | priority;
 
-        if self.keys.len() == self.capacity {
+        if self.entries.len() == self.capacity {
             assert!(self.capacity != 0, "Index 0 out of bounds for length 0");
-            self.keys.reserve_exact(self.capacity);
-            self.payloads.reserve_exact(self.capacity);
+            self.entries.reserve_exact(self.capacity);
             self.capacity *= 2;
         }
-        self.keys.push(key);
-        self.payloads.push(payload);
-        let mut pos = self.keys.len();
-        while pos > 1 && self.keys[pos / 2 - 1] > key {
-            self.swap(pos, pos / 2);
-            pos /= 2;
+        let mut position = self.entries.len();
+        self.entries.push((key, payload));
+        while position != 0 {
+            let parent = (position - 1) / 2;
+            if self.entries[parent].0 <= key {
+                break;
+            }
+            self.entries.swap(position, parent);
+            position = parent;
         }
         Ok(())
     }
 
     /// Returns the time and payload of the first event.
     pub fn remove_first(&mut self) -> Option<(i64, T)> {
-        if self.keys.is_empty() {
+        if self.entries.is_empty() {
             return None;
         }
-        let key = self.keys.swap_remove(0);
-        let payload = self.payloads.swap_remove(0);
-        self.min_heapify();
-        Some((key >> self.pbits, payload))
-    }
-
-    fn min_heapify(&mut self) {
-        let size = self.keys.len();
-        if size == 0 {
-            return;
-        }
-        let time = self.keys[0];
-        let mut minindex = 1;
-        loop {
-            let index = minindex;
-            let mut mintime = time;
-            let l = index << 1;
-            let r = l + 1;
-            if l <= size && self.keys[l - 1] < mintime {
-                minindex = l;
-                mintime = self.keys[l - 1];
-            }
-            if r <= size && self.keys[r - 1] < mintime {
-                minindex = r;
-            }
-            if minindex == index {
+        let (key, payload) = self.entries.swap_remove(0);
+        let mut parent = 0;
+        while parent < self.entries.len() / 2 {
+            let left = parent * 2 + 1;
+            let child = match self.entries.get(left + 1) {
+                Some(right) if right.0 < self.entries[left].0 => left + 1,
+                _ => left,
+            };
+            if self.entries[parent].0 <= self.entries[child].0 {
                 break;
             }
-            self.swap(minindex, index);
+            self.entries.swap(parent, child);
+            parent = child;
         }
-    }
-
-    fn swap(&mut self, i1: usize, i2: usize) {
-        self.keys.swap(i1 - 1, i2 - 1);
-        self.payloads.swap(i1 - 1, i2 - 1);
+        Some((key >> self.pbits, payload))
     }
 }
 
 /// Java `toString`: the raw keys in array order.
 impl<T> fmt::Display for Heap<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "[Size: {} Times: ", self.keys.len())?;
-        for key in &self.keys {
+        write!(f, "[Size: {} Times: ", self.entries.len())?;
+        for (key, _) in &self.entries {
             write!(f, "{key},")?;
         }
         f.write_str("]")

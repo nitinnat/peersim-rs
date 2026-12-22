@@ -3,7 +3,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-docker build -q -t peersim-oracle ../oracle >/dev/null
+../oracle/prepare.sh --build
 docker build -q -t peersim-conformance-test tests >/dev/null
 entries=(cd_basic ed_basic err_brace_extra err_missing_param) # the third has no golden
 brace_entries=(err_brace_duplicate err_brace_extra err_brace_orphan err_brace_unclosed)
