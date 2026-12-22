@@ -4,6 +4,9 @@
 //! Everything after the options is what `peersim.Simulator` takes. With `--trace-out` the
 //! run behaves like the oracle's `trace.Main`: the same three properties are added to the
 //! configuration and the trace of docs/TRACE_FORMAT.md is written.
+//!
+//! With `PEERSIM_COMPAT=1.0.5` in the environment, defects of PeerSim 1.0.5 that are fixed by
+//! default come back.
 
 use crate::engine::{self, Engine};
 use crate::registry::Registry;
@@ -130,7 +133,23 @@ pub fn run<C: Components>(args: Vec<String>) -> i32 {
     simulate::<C, _>(properties, rng, options.step)
 }
 
+/// The value of [`Sim::compat_1_0_5`] that `PEERSIM_COMPAT` asks for.
+pub fn compat_from_env() -> Result<bool, String> {
+    match std::env::var("PEERSIM_COMPAT").as_deref() {
+        Err(std::env::VarError::NotPresent) | Ok("") => Ok(false),
+        Ok("1.0.5") => Ok(true),
+        _ => Err("PEERSIM_COMPAT must be 1.0.5 or unset".into()),
+    }
+}
+
 fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_step: i64) -> i32 {
+    let compat_1_0_5 = match compat_from_env() {
+        Ok(compat) => compat,
+        Err(message) => {
+            eprintln!("peersim: {message}");
+            return 2;
+        }
+    };
     let config = match Config::new(properties) {
         Ok(config) => config,
         Err(e) => {
@@ -147,6 +166,7 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
         Box::new(io::stdout())
     };
     let mut sim = Sim::new(config, registry, rng, stdout, trace_step);
+    sim.compat_1_0_5 = compat_1_0_5;
     let run = |sim: &mut Sim<R>| match engine::run(sim)? {
         Some(_) => sim.final_checkpoint(),
         None => Ok(()),

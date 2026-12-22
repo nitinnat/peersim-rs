@@ -295,10 +295,17 @@ impl<R: SimRng> Protocols<R> {
 
 }
 
+/// What the cycle event of a node does when it fires while the node is down.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct WhileDown {
+    pub reschedule: bool,
+    pub execute: bool,
+}
+
 pub(crate) enum Payload<R: SimRng> {
     /// `ControlEvent` of the control with this order.
     Control(usize),
-    NextCycle(Box<dyn NextCycleEvent<R>>),
+    NextCycle(Box<dyn NextCycleEvent<R>>, WhileDown),
     Message(Box<dyn Event>),
 }
 
@@ -306,7 +313,7 @@ impl<R: SimRng> Payload<R> {
     fn java_class(&self) -> &'static str {
         match self {
             Payload::Control(_) => "peersim.edsim.ControlEvent",
-            Payload::NextCycle(event) => event.java_class(),
+            Payload::NextCycle(event, _) => event.java_class(),
             Payload::Message(event) => event.java_class(),
         }
     }
@@ -373,6 +380,8 @@ impl Out {
 
 pub struct Sim<R: SimRng> {
     pub config: Config,
+    /// Keeps the defects of PeerSim 1.0.5 that docs/ROADMAP.md lists as fixed.
+    pub compat_1_0_5: bool,
     /// `CommonState.r`.
     pub rng: R,
     pub network: Network,
@@ -423,6 +432,7 @@ impl<R: SimRng> Sim<R> {
     ) -> Self {
         Sim {
             config,
+            compat_1_0_5: false,
             rng,
             network: Network::default(),
             protocols: Protocols {

@@ -149,6 +149,10 @@ impl SimError {
         })
     }
 
+    pub(crate) fn is_unsupported_operation(&self) -> bool {
+        matches!(self, SimError::Java { class: "java.lang.UnsupportedOperationException", .. })
+    }
+
     /// The exit status of the Java process, where there is one to copy.
     pub fn exit_code(&self) -> i32 {
         match self {

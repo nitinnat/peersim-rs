@@ -137,14 +137,33 @@ impl<R: SimRng> Getter<R> {
 
     /// `get(Node)`; a boolean comes back as 1 or 0.
     pub fn get(&mut self, sim: &Sim<R>, node: NodeId) -> SimResult<Num> {
+        self.call(sim, node)?.map_err(|e| self.wrapped(e))
+    }
+
+    /// Like [`Self::get`], but `None` for a node whose getter throws
+    /// `UnsupportedOperationException`.
+    pub fn get_if_supported(&mut self, sim: &Sim<R>, node: NodeId) -> SimResult<Option<Num>> {
+        match self.call(sim, node)? {
+            Err(e) if !sim.compat_1_0_5 && e.is_unsupported_operation() => Ok(None),
+            result => result.map(Some).map_err(|e| self.wrapped(e)),
+        }
+    }
+
+    /// The outer error is a failed lookup of the method, the inner one what it threw.
+    fn call(&mut self, sim: &Sim<R>, node: NodeId) -> SimResult<SimResult<Num>> {
         let method = self.init(sim)?;
-        // whatever the reflective call throws comes back wrapped
-        catch(|| (method.call)(sim.protocols.get(method.pid)?, node, &sim.network))
-            .and_then(|result| result)
-            .map_err(|e| match e {
-                SimError::Unsupported(_) | SimError::Exit { .. } => e,
-                _ => SimError::runtime(format!("While using getter {}", method.name)),
-            })
+        Ok(
+            catch(|| (method.call)(sim.protocols.get(method.pid)?, node, &sim.network))
+                .and_then(|result| result),
+        )
+    }
+
+    /// Whatever the reflective call throws comes back wrapped.
+    fn wrapped(&self, e: SimError) -> SimError {
+        match (e, &self.0.resolved) {
+            (e @ (SimError::Unsupported(_) | SimError::Exit { .. }), _) | (e, None) => e,
+            (_, Some(method)) => SimError::runtime(format!("While using getter {}", method.name)),
+        }
     }
 
     /// `getLong(Node)`.
@@ -389,9 +408,11 @@ impl<R: SimRng> NodeInitializer<R> for UniformDistribution<R> {
                 let value = next_long(sim, max.wrapping_sub(min))?.wrapping_add(min);
                 self.setter.set_long(sim, node, value)
             }
-            // the original leaves out `min` here
             Pair::Float(max, min) => {
-                let value = sim.rng.next_double() * (max - min);
+                let mut value = sim.rng.next_double() * (max - min);
+                if !sim.compat_1_0_5 {
+                    value += min;
+                }
                 self.setter.set_double(sim, node, value)
             }
         }
@@ -484,7 +505,11 @@ pub fn value_stats<R: SimRng>(sim: &Sim<R>, pid: Pid) -> SimResult<IncrementalSt
     if sim.network.size() > 0 {
         let values = sim.protocols.single_value(pid)?;
         for &node in sim.network.nodes() {
-            stats.add(values.value(node));
+            match catch(|| values.value(node)) {
+                Ok(value) => stats.add(value),
+                Err(e) if !sim.compat_1_0_5 && e.is_unsupported_operation() => {}
+                Err(e) => return Err(e),
+            }
         }
     }
     Ok(stats)
@@ -521,7 +546,9 @@ impl<R: SimRng> Control<R> for VectorObserver<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         let mut stats = IncrementalStats::new();
         for &node in sim.network.nodes() {
-            stats.add(self.getter.get(sim, node)?.double_value());
+            if let Some(value) = self.getter.get_if_supported(sim, node)? {
+                stats.add(value.double_value());
+            }
         }
         sim.println(format_args!(
             "{}: {}",

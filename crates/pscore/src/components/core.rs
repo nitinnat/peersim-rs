@@ -8,7 +8,8 @@ use crate::sim::{Protocols, Sim, SimRng, State};
 /// A static list of neighbours per node.
 pub struct IdleProtocol {
     neighbors: Vec<Vec<NodeId>>,
-    /// Length of the Java array, which grows by half and so never grows from 0 or 1. `None`
+    compat_1_0_5: bool,
+    /// Length of the Java array. In 1.0.5 it grows by half and so never grows from 0 or 1. `None`
     /// after `onKill`, which sets the array to null.
     capacity: Vec<Option<usize>>,
 }
@@ -26,6 +27,7 @@ impl IdleProtocol {
         }
         Ok(IdleProtocol {
             neighbors: vec![Vec::new()],
+            compat_1_0_5: sim.compat_1_0_5,
             capacity: vec![Some(capacity as usize)],
         })
     }
@@ -88,7 +90,9 @@ impl Linkable for IdleProtocol {
         };
         if list.len() == *capacity {
             *capacity = 3 * *capacity / 2;
-            if list.len() == *capacity {
+            if !self.compat_1_0_5 {
+                *capacity = (*capacity).max(list.len() + 1);
+            } else if list.len() == *capacity {
                 return Err(SimError::index_out_of_bounds(list.len() as i64, *capacity));
             }
         }

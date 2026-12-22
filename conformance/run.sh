@@ -41,7 +41,7 @@ in_container() { # <image> <traces dir overlaid on oracle/traces, or -> <workdir
 		overlay=(-v "$2":/work/oracle/traces)
 	fi
 	docker run --rm --user "$(id -u):$(id -g)" -v "$root":/work ${overlay[@]+"${overlay[@]}"} -w "$3" \
-		-e HOME=/tmp -e CONFORMANCE_MISSING_RE -e ORACLE_IN_CONTAINER=1 -e HOST_ROOT="$root" \
+		-e HOME=/tmp -e PEERSIM_COMPAT="${PEERSIM_COMPAT-1.0.5}" -e CONFORMANCE_MISSING_RE -e ORACLE_IN_CONTAINER=1 -e HOST_ROOT="$root" \
 		-e CARGO_HOME=/work/.cargo-home -e CARGO_TARGET_DIR=/work/target/conformance \
 		"$1" "${@:4}"
 }

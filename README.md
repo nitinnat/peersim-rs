@@ -32,7 +32,7 @@
   <a href="#license">License</a>
 </p>
 
-PeerSim is a Java simulator that researchers use to study how gossip, aggregation and overlay protocols behave across thousands of nodes. PeerSim Rust runs the same configuration files with the same seeds and produces the same results. In the [benchmarks](#benchmarks) it is 1.7 to 12.8 times faster and uses less memory.
+PeerSim is a Java simulator that researchers use to study how gossip, aggregation and overlay protocols behave across thousands of nodes. PeerSim Rust runs the same configuration files. With the same seed it can reproduce PeerSim 1.0.5 exactly, or run with known PeerSim bugs fixed, which is the default. In the [benchmarks](#benchmarks) it is 1.7 to 12.8 times faster and uses less memory.
 
 ## Highlights
 
@@ -143,7 +143,13 @@ The [complete example](crates/pscore/tests/user_protocol.rs) adds a control that
 
 ## Compatibility
 
-The reference is the unmodified PeerSim 1.0.5 jar on JDK 21, Linux ARM64.
+By default, a few [PeerSim bugs are fixed](docs/ROADMAP.md#fixed), so runs that hit one differ from Java. To reproduce PeerSim 1.0.5 exactly, bugs included:
+
+```sh
+PEERSIM_COMPAT=1.0.5 peersim config.txt
+```
+
+The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JDK 21, Linux ARM64.
 
 | Check | Result |
 | --- | --- |

@@ -4,13 +4,14 @@ use super::split_whitespace_java;
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, NextCycleEvent, NodeInitializer, Pid};
-use crate::sim::{Payload, Sim, SimRng};
+use crate::sim::{Payload, Sim, SimRng, WhileDown};
 
 /// Schedules the first cycle of cycle-driven protocols under the event-driven engine.
 pub struct CDScheduler<R: SimRng> {
     events: Vec<Box<dyn NextCycleEvent<R>>>,
     pids: Vec<Pid>,
     randstart: bool,
+    while_down: WhileDown,
 }
 
 impl<R: SimRng> CDScheduler<R> {
@@ -69,6 +70,14 @@ impl<R: SimRng> CDScheduler<R> {
             events,
             pids,
             randstart: sim.config.contains(&format!("{prefix}.randstart")),
+            while_down: if sim.compat_1_0_5 {
+                WhileDown::default()
+            } else {
+                WhileDown {
+                    reschedule: sim.config.contains(&format!("{nextcycle}.persistschedule")),
+                    execute: sim.config.contains(&format!("{nextcycle}.persistexec")),
+                }
+            },
         })
     }
 }
@@ -108,7 +117,7 @@ impl<R: SimRng> NodeInitializer<R> for CDScheduler<R> {
             if next < until {
                 sim.schedule(
                     next.wrapping_sub(time),
-                    Payload::NextCycle(event),
+                    Payload::NextCycle(event, self.while_down),
                     node,
                     pid,
                 )?;
