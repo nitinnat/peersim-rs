@@ -200,3 +200,8 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Chose the carry over a warning for churn. PeerSim documents the rounding, but it makes the size drift from the configured rate at every fractional rate, not only below half a node. The first step still rounds as before, whole numbers are unaffected and no random numbers are added.
 - The full suite passed in compatibility mode, and 1,000 fresh random configurations had no divergences. With fixes on, 13 of 165 corpus cases change; the new ones are `wire_scalefree_dm` and `rep_connectivity_big` (fractional removal). The churn runs of the issue end at the expected 905, 670, 606, 246 and 202 nodes.
 - Review found that the tolerance accepted 15-digit ends that a range does not reach, that large steps overflowed, that a NaN end never stopped, and that the carry could ask `substitute` to replace more nodes than exist. Fixed all of them.
+## 2026-12-22 — Command-line and configuration errors
+
+- Outside compatibility mode, missing configuration files, non-numeric values and invalid expressions are reported by name, `peersim` has `--help`, and unread command-line properties give a warning on stderr. Java's text and exit codes are unchanged with `PEERSIM_COMPAT=1.0.5`.
+- `Properties` records which keys were read and carries the compatibility setting. The warning covers only keys absent from the configuration files, and only successful runs outside `rangesim`, because failed runs and single sweep experiments read fewer keys.
+- Passed every property of 141 corpus configurations as an override. All reported keys were ones the 95 successful runs really did not use, such as components left out by `include`.

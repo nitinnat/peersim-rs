@@ -43,6 +43,13 @@ the fixes are finished, as a second set of numbers.
 | `DynamicNetwork` | Rounds the number of nodes in every step, so low rates do nothing and others are off. The fraction left over now carries to the next step | This port |
 | `CommonState` | `getIntTime` can become negative late in runs with an end time above 2^31 | This port |
 
+These command-line errors are also clearer by default, with the same results for valid runs:
+
+- A missing configuration file is an error that names the file, instead of being read as a property.
+- A value that is not a number and an invalid expression are reported with the property and its text.
+- `peersim` warns about command-line properties that nothing read. A sweep with `rangesim` does not.
+- `peersim --help` prints the usage, and `peersim` without arguments fails with it.
+
 Upstream revisions are commits made to the PeerSim Subversion trunk after 1.0.5 and
 never released.
 

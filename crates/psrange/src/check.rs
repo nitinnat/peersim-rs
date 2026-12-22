@@ -9,7 +9,11 @@ use std::process::Stdio;
 fn check<C: Components>(args: &[String]) -> Result<(), ()> {
     let compat = compat_from_env().map_err(|_| ())?;
     let properties = Properties::from_args(args, compat)
-        .map_err(|_| ())?
+        .map_err(|exit| {
+            if !compat {
+                println!("{exit}");
+            }
+        })?
         .properties;
     let mut config = Config::checking(properties).map_err(|_| ())?;
     if config.properties().get("debug.config") == Some("context") {

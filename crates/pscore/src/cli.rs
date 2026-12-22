@@ -30,6 +30,9 @@ impl Components for Stock {
     fn register<R: SimRng>(_: &mut Registry<R>) {}
 }
 
+const USAGE: &str = "usage: peersim [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] \
+                     <config> [key=value ...]";
+
 struct Options {
     trace_out: Option<String>,
     mode: Mode,
@@ -77,14 +80,26 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
 /// Runs the simulator on command-line arguments (without the program name) and returns the
 /// exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
+    let compat_1_0_5 = match compat_from_env() {
+        Ok(compat) => compat,
+        Err(message) => {
+            eprintln!("peersim: {message}");
+            return 2;
+        }
+    };
+    if !compat_1_0_5 && matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
+        println!("{USAGE}");
+        return 0;
+    }
     let options = match parse(args) {
+        Ok(options) if !compat_1_0_5 && options.simulator_args.is_empty() => {
+            eprintln!("{USAGE}");
+            return 2;
+        }
         Ok(options) => options,
         Err(message) => {
             eprintln!("peersim: {message}");
-            eprintln!(
-                "usage: peersim [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] \
-                 <config> [key=value ...]"
-            );
+            eprintln!("{USAGE}");
             return 2;
         }
     };
@@ -189,6 +204,19 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
     if let Err(e) = sim.finish() {
         eprintln!("peersim: {e}");
         code = code.max(1);
+    }
+    let properties = sim.config.properties();
+    // the reads of a failed run are incomplete, and those of a sweep differ between its runs
+    if code == 0
+        && !sim.compat_1_0_5
+        && Engine::of(|name| properties.contains_key(name)).is_some()
+        && !properties
+            .get("simulation.stdout")
+            .is_some_and(|class| class.ends_with("TaggedOutputStream"))
+    {
+        for name in properties.unread_overrides() {
+            eprintln!("peersim: warning: nothing read the property {name}, so it had no effect");
+        }
     }
     code
 }
