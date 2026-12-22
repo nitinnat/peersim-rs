@@ -17,9 +17,9 @@ const RANGES: &str = "simulation.stdout.ranges";
 const TAGGED: &str = "peersim.rangesim.TaggedOutputStream";
 const SEED: &str = "random.seed";
 
-fn load(args: &[String]) -> Result<Properties, i32> {
+fn load(args: &[String], compat_1_0_5: bool) -> Result<Properties, i32> {
     eprintln!("Simulator: loading configuration");
-    match Properties::from_args(args) {
+    match Properties::from_args(args, compat_1_0_5) {
         Ok(loaded) => {
             loaded.stderr.iter().for_each(|line| eprintln!("{line}"));
             Ok(loaded.properties)
@@ -38,8 +38,8 @@ fn uncaught(error: ConfigError) -> SimError {
     }
 }
 
-fn range_values(list: &str) -> SimResult<Vec<String>> {
-    values(list).map_err(|error| match error {
+fn range_values(list: &str, compat_1_0_5: bool) -> SimResult<Vec<String>> {
+    values(list, compat_1_0_5).map_err(|error| match error {
         ListError::Format(_) | ListError::TooLong => SimError::illegal_argument(error.to_string()),
         ListError::Eval(error) => uncaught(error),
         ListError::NullExpression => SimError::Java {
@@ -53,14 +53,15 @@ type Axis = (String, Vec<String>);
 
 fn axes(config: &Config) -> SimResult<Vec<Axis>> {
     let names = config.get_names("range").map_err(uncaught)?;
+    let compat = config.properties().compat_1_0_5;
     let mut axes = Vec::new();
     if names.is_empty() || config.contains(EXPERIMENTS) {
         axes.push((
             "EXP".into(),
-            range_values(&format!(
-                "1:{}",
-                config.get_int_or(EXPERIMENTS, 1).map_err(uncaught)?
-            ))?,
+            range_values(
+                &format!("1:{}", config.get_int_or(EXPERIMENTS, 1).map_err(uncaught)?),
+                compat,
+            )?,
         ));
     }
     for name in &names {
@@ -76,7 +77,7 @@ fn axes(config: &Config) -> SimResult<Vec<Axis>> {
                 None => SimError::index_out_of_bounds(index as i64, names.len()),
             });
         };
-        axes.push((parameter.into(), range_values(list)?));
+        axes.push((parameter.into(), range_values(list, compat)?));
     }
     Ok(axes)
 }
@@ -134,7 +135,7 @@ fn run_point(args: &[String], point: &[(&str, &str)], log: &str, seed: i64) -> i
     Ok(child.wait()?.success())
 }
 
-fn sweep(args: &[String], config: &Config, compat_1_0_5: bool) -> Result<(), Box<dyn Error>> {
+fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
     let axes = axes(config)?;
     if axes[0].1.is_empty() {
         return Ok(());
@@ -173,7 +174,7 @@ fn sweep(args: &[String], config: &Config, compat_1_0_5: bool) -> Result<(), Box
         }
     }
     match failed.first() {
-        Some(&first) if !compat_1_0_5 => {
+        Some(&first) if !config.properties().compat_1_0_5 => {
             let first: Vec<_> = point(&axes, first)
                 .iter()
                 .map(|(name, value)| format!("{name} {value}"))
@@ -198,11 +199,11 @@ fn try_run(args: &[String]) -> Result<(), i32> {
         eprintln!("rangesim: {message}");
         2
     })?;
-    let config = Config::new(load(args)?).map_err(|error| {
+    let config = Config::new(load(args, compat_1_0_5)?).map_err(|error| {
         eprintln!("{}", SimError::Config(error));
         1
     })?;
-    sweep(args, &config, compat_1_0_5).map_err(|error| {
+    sweep(args, &config).map_err(|error| {
         if error.is::<SimError>() {
             eprintln!("{error}");
         } else {

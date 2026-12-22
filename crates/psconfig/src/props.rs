@@ -7,6 +7,8 @@ use std::fmt;
 /// The key/value store behind a configuration.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Properties {
+    /// Keeps the defects of PeerSim 1.0.5 that docs/ROADMAP.md lists as fixed.
+    pub compat_1_0_5: bool,
     map: HashMap<String, String>,
 }
 
@@ -222,8 +224,14 @@ impl Properties {
     /// `new ParsedProperties(args)`, which is what `peersim.Simulator.main` builds its
     /// configuration from. Each argument is loaded as a config file if it can be read
     /// as one, and otherwise as a line of a `java.util.Properties` file.
-    pub fn from_args<S: AsRef<str>>(args: &[S]) -> Result<Loaded, LoadExit> {
-        let mut properties = Properties::new();
+    pub fn from_args<S: AsRef<str>>(
+        args: &[S],
+        compat_1_0_5: bool,
+    ) -> Result<Loaded, LoadExit> {
+        let mut properties = Properties {
+            compat_1_0_5,
+            ..Properties::default()
+        };
         let mut stderr = Vec::new();
         for arg in args {
             let arg = arg.as_ref();
@@ -291,6 +299,14 @@ impl Properties {
                 continue;
             }
             complete = !part.ends_with('\\');
+            if !complete && !self.compat_1_0_5 {
+                let kept = part[..part.len() - 1].trim_end_matches(|c| c <= ' ');
+                if !kept.is_empty() {
+                    line.push_str(kept);
+                    line.push(' ');
+                }
+                continue;
+            }
             if !complete {
                 // substring(0, length-2): the character before the backslash goes too
                 let mut kept = part.chars();

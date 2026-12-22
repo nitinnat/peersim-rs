@@ -170,7 +170,7 @@ fn run_case(case: &str) -> String {
             _ => {}
         }
         if config.is_none() {
-            let (properties, stderr, exited) = match Properties::from_args(&args) {
+            let (properties, stderr, exited) = match Properties::from_args(&args, true) {
                 Ok(loaded) => (Some(loaded.properties), loaded.stderr, false),
                 Err(exit) => (None, exit.stderr, true),
             };

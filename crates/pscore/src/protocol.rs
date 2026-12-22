@@ -15,7 +15,8 @@ use std::any::Any;
 pub type Pid = usize;
 
 /// `peersim.core.Protocol` for all nodes at once. The capability methods stand in for
-/// Java's `instanceof`: return `Some(self)` from each one the type implements.
+/// Java's `instanceof`: return `Some(self)` from each one the type implements. Only `cd` has
+/// no default, because the cycle-driven engine silently skips a protocol without it.
 pub trait Protocol<R: SimRng>: Any {
     /// Fully-qualified name of the Java class this stands for.
     fn java_class(&self) -> &'static str;
@@ -40,9 +41,8 @@ pub trait Protocol<R: SimRng>: Any {
     fn single_value_mut(&mut self) -> Option<&mut dyn SingleValue> {
         None
     }
-    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
-        None
-    }
+    /// `Some(self)` for a [`CdProtocol`], `None` for any other protocol.
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>>;
     fn ed(&mut self) -> Option<&mut dyn EdProtocol<R>> {
         None
     }
@@ -137,7 +137,27 @@ pub trait SingleValue {
     fn set_value(&mut self, node: NodeId, value: f64);
 }
 
-/// `peersim.cdsim.CDProtocol`.
+/// `peersim.cdsim.CDProtocol`. The engines find it through [`Protocol::cd`], which must return
+/// `Some(self)`. Leaving `cd` out does not compile:
+///
+/// ```compile_fail,E0046
+/// use pscore::*;
+///
+/// struct Gossip;
+///
+/// impl<R: SimRng> Protocol<R> for Gossip {
+///     fn java_class(&self) -> &'static str {
+///         "user.Gossip"
+///     }
+///     fn clone_node(&mut self, _: NodeId) {}
+/// }
+///
+/// impl<R: SimRng> CdProtocol<R> for Gossip {
+///     fn next_cycle(&mut self, _: NodeId, _: Pid, _: &mut Sim<R>) -> SimResult<()> {
+///         Ok(())
+///     }
+/// }
+/// ```
 pub trait CdProtocol<R: SimRng> {
     /// While this runs the column is checked out of `sim.protocols`: reach its own state
     /// through `self`.
@@ -176,6 +196,17 @@ pub trait Event: Any {
 }
 
 impl dyn Event {
+    /// `event instanceof T`.
+    pub fn is<T: Event>(&self) -> bool {
+        (self as &dyn Any).is::<T>()
+    }
+
+    /// The event as a `T` if it is one. Unlike [`downcast`](Self::downcast) this keeps the
+    /// event, so a chain of `if let` can try one type after another.
+    pub fn downcast_ref<T: Event>(&self) -> Option<&T> {
+        (self as &dyn Any).downcast_ref()
+    }
+
     /// The Java cast `(T) event`.
     pub fn downcast<T: Event>(self: Box<Self>) -> SimResult<Box<T>> {
         let class = self.java_class();

@@ -64,9 +64,9 @@ impl JepNumber for RangeNumber {
     }
 }
 
-pub fn values(list: &str) -> Result<Vec<String>, ListError<ConfigError>> {
-    Ok(parse_list(list, |expression| {
-        Ok(constant_number(expression)?.map_or(RangeNumber::Null, RangeNumber::Number))
+pub fn values(list: &str, compat_1_0_5: bool) -> Result<Vec<String>, ListError<ConfigError>> {
+    Ok(parse_list(list, compat_1_0_5, |expression| {
+        Ok(constant_number(expression, compat_1_0_5)?.map_or(RangeNumber::Null, RangeNumber::Number))
     })?
     .into_iter()
     .map(|item| match item {

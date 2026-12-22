@@ -2,9 +2,10 @@
 
 use std::fmt;
 
-/// The shift `setEndTime` derives from the end time.
-pub fn end_time_shift(end_time: i64) -> i32 {
-    (32 - end_time.leading_zeros() as i32).max(0)
+/// The shift that makes the end time fit an `int`. PeerSim 1.0.5 shifts one bit too few.
+pub fn end_time_shift(end_time: i64, compat_1_0_5: bool) -> i32 {
+    let excess = if compat_1_0_5 { 32 } else { 33 };
+    (excess - end_time.leading_zeros() as i32).max(0)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +60,7 @@ impl Clock {
         self.end_time
     }
 
-    pub fn set_end_time(&mut self, end_time: i64) -> Result<(), ClockError> {
+    pub fn set_end_time(&mut self, end_time: i64, compat_1_0_5: bool) -> Result<(), ClockError> {
         if self.end_time >= 0 {
             return Err(ClockError::EndTimeAlreadySet);
         }
@@ -67,7 +68,7 @@ impl Clock {
             return Err(ClockError::NegativeEndTime);
         }
         self.end_time = end_time;
-        self.to_shift = end_time_shift(end_time);
+        self.to_shift = end_time_shift(end_time, compat_1_0_5);
         Ok(())
     }
 
