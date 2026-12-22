@@ -201,6 +201,10 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - The full suite passed in compatibility mode, and 1,000 fresh random configurations had no divergences. With fixes on, 13 of 165 corpus cases change; the new ones are `wire_scalefree_dm` and `rep_connectivity_big` (fractional removal). The churn runs of the issue end at the expected 905, 670, 606, 246 and 202 nodes.
 - Review found that the tolerance accepted 15-digit ends that a range does not reach, that large steps overflowed, that a NaN end never stopped, and that the carry could ask `substitute` to replace more nodes than exist. Fixed all of them.
 
+## 2026-12-22 — Documentation for own components
+
+- Added `examples/own-components`, a workspace crate with a cycle-driven protocol, an event-driven one with a timer, two controls, and `run`, `sweep` and `check` commands. Its tests run every command, so the existing CI job covers it.
+- The `pscore` front page has a tested timer example and a table of Java concepts. The README shows the path from an empty crate to a run, and its Rust code is compiled as a `pscore` doctest.
 ## 2026-12-22 — Command-line and configuration errors
 
 - Outside compatibility mode, missing configuration files, non-numeric values and invalid expressions are reported by name, `peersim` has `--help`, and unread command-line properties give a warning on stderr. Java's text and exit codes are unchanged with `PEERSIM_COMPAT=1.0.5`.
