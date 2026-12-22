@@ -201,7 +201,7 @@ impl dyn Event {
         (self as &dyn Any).is::<T>()
     }
 
-    /// The event as a `T` if it is one. Unlike [`downcast`](Self::downcast) this keeps the
+    /// The event as a `T` if it is one. Unlike `downcast` this keeps the
     /// event, so a chain of `if let` can try one type after another.
     pub fn downcast_ref<T: Event>(&self) -> Option<&T> {
         (self as &dyn Any).downcast_ref()

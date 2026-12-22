@@ -1,0 +1,14 @@
+[package]
+name = "own-components"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# In your own crate, use:
+#   pscore = { git = "https://github.com/nitinnat/peersim-rs" }
+#   psrange = { git = "https://github.com/nitinnat/peersim-rs" }
+[dependencies]
+pscore = { path = "../../crates/pscore" }
+psrange = { path = "../../crates/psrange" }
