@@ -42,6 +42,9 @@ the fixes are finished, as a second set of numbers.
 | `WireScaleFreeDM` | A new node gets one link per edge drawn instead of links to both of its ends, can draw its own new edges, and draws edges of the initial clique twice as often | This port |
 | `DynamicNetwork` | Rounds the number of nodes in every step, so low rates do nothing and others are off. The fraction left over now carries to the next step | This port |
 | `CommonState` | `getIntTime` can become negative late in runs with an end time above 2^31 | This port |
+| `IncrementalStats` (all observers that print statistics) | The variance is noise, often 0 or far too large, when the values are close together compared with their mean, so `accuracy` can stop a run too early | This port |
+| `IncrementalStats` | The counts wrap above 2^31 items, which makes the mean of `BallExpansion` and `GraphStats` path lengths wrong or negative | This port |
+| `Clustering`, `GraphStats` | A node with one neighbor has coefficient 1 and one with none has NaN, so a tree looks clustered and one isolated node makes the average NaN. Both now count as 0, as in NetworkX | This port |
 
 These command-line errors are also clearer by default, with the same results for valid runs:
 

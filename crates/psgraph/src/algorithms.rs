@@ -31,8 +31,12 @@ impl GraphAlgorithms {
         Self::default()
     }
 
-    fn bfs<G: Graph + ?Sized>(&mut self, g: &G, from: i32) {
+    /// Returns the nodes it colors. The clusters it reaches, which have negative colors, become
+    /// part of the last one in `merged`; `merged[-c]` leads from `c` to the cluster it is in.
+    fn bfs<G: Graph + ?Sized>(&mut self, g: &G, from: i32, merged: &mut [i32]) -> Vec<i32> {
         let mut q = VecDeque::from([(from, 0)]);
+        let mut reached = Vec::new();
+        let size = g.size();
         if let Some(d) = &mut self.d {
             d[from as usize] = 0;
         }
@@ -47,16 +51,34 @@ impl GraphAlgorithms {
                         d[j as usize] = du + 1;
                     }
                 } else if c < 0 {
-                    self.cluster.as_mut().expect("NullPointerException").add(c);
+                    // a cached undirected graph can lead to removed nodes, past the size, whose
+                    // colors are from an earlier call
+                    let stale = j >= size;
+                    let c = if stale { c } else { current_cluster(merged, c) };
+                    let last = merged.last().copied().unwrap_or_default();
+                    if stale || c != last {
+                        self.cluster.as_mut().expect("NullPointerException").add(c);
+                    }
+                    if merged.get(-c as usize) == Some(&c) {
+                        merged[-c as usize] = last;
+                    }
                 }
             }
             self.color[u as usize] = BLACK;
+            reached.push(u);
         }
+        reached
     }
 
     fn ensure_color(&mut self, size: i32) {
         if self.color.len() < size as usize {
             self.color = vec![0; size as usize];
+        }
+    }
+
+    fn update_clusters(&mut self, size: usize, merged: &mut [i32]) {
+        for c in self.color[..size].iter_mut().filter(|c| **c < 0) {
+            *c = current_cluster(merged, *c);
         }
     }
 
@@ -66,23 +88,27 @@ impl GraphAlgorithms {
         self.cluster.get_or_insert_with(JavaHashSet::new);
         let size = g.size();
         self.ensure_color(size);
-        let mut act_cluster = 0;
-        self.color[..size.max(0) as usize].fill(WHITE);
+        let n = size.max(0) as usize;
+        // the search that needs a longer `d` fails and leaves its colors behind
+        let can_fail = self.d.as_ref().is_some_and(|d| d.len() < n);
+        let mut merged = vec![0];
+        self.color[..n].fill(WHITE);
         for i in 0..size {
             if self.color[i as usize] == WHITE {
                 self.cluster.as_mut().unwrap().clear();
-                self.bfs(g, i);
-                act_cluster -= 1;
-                let cluster = self.cluster.as_ref().unwrap();
-                for c in &mut self.color[..size as usize] {
-                    if *c == BLACK || cluster.contains(*c) {
-                        *c = act_cluster;
-                    }
+                let act_cluster = -(merged.len() as i32);
+                merged.push(act_cluster);
+                for node in self.bfs(g, i, &mut merged).into_iter().filter(|&node| node < size) {
+                    self.color[node as usize] = act_cluster;
+                }
+                if can_fail {
+                    self.update_clusters(n, &mut merged);
                 }
             }
         }
+        self.update_clusters(n, &mut merged);
         let mut ht = JavaHashtable::new();
-        for &c in &self.color[..size.max(0) as usize] {
+        for &c in &self.color[..n] {
             let num = ht.get(c).map_or(1, |num| num + 1);
             ht.put(c, num);
         }
@@ -98,7 +124,7 @@ impl GraphAlgorithms {
         self.ensure_color(size);
         self.color[..size.max(0) as usize].fill(WHITE);
         self.d.as_mut().unwrap()[..size.max(0) as usize].fill(-1);
-        self.bfs(g, i);
+        self.bfs(g, i, &mut []);
     }
 
     /// `b[i]` becomes the number of nodes at distance `i` from `k`. Counts every entry of `d`,
@@ -195,14 +221,26 @@ impl GraphAlgorithms {
     }
 }
 
-/// Edges among the neighbours of `i` over the possible ones: 1 for one neighbour, NaN for none.
+fn current_cluster(merged: &mut [i32], mut c: i32) -> i32 {
+    while merged[-c as usize] != c {
+        let next = merged[-merged[-c as usize] as usize];
+        merged[-c as usize] = next;
+        c = next;
+    }
+    c
+}
+
+/// Edges among the neighbours of `i` over the possible ones. With fewer than two neighbours
+/// there are no possible ones: the result is 0, as Watts and Strogatz averages are usually
+/// computed, but in 1.0.5 it is 1 for one neighbour and NaN for none.
 /// Panics on a directed graph.
-pub fn clustering<G: Graph + ?Sized>(g: &G, i: i32) -> f64 {
+pub fn clustering<G: Graph + ?Sized>(g: &G, i: i32, compat_1_0_5: bool) -> f64 {
     if g.directed() {
         panic!("IllegalArgumentException: graph is directed");
     }
     let neighbours = g.neighbours(i);
     match neighbours.len() {
+        0 | 1 if !compat_1_0_5 => 0.0,
         1 => 1.0,
         degree => {
             let connected_pairs = neighbours
