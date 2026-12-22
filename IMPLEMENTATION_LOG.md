@@ -164,3 +164,9 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Rewrote the README and benchmarked 10,000 to 1,000,000 nodes from a clean revision. Speedup ranged from 4.2 to 12.8 for the cycle-driven workload and 1.7 to 3.1 for the event-driven one. Raw results are in `bench/results/arm64-scaling`.
 - CI also runs on pushes to main so the README badge has a status.
 - Licensed the project under GPL-2.0-only. Added `LICENSE`, `CONTRIBUTING.md`, crate license metadata, a logo, and README sections for installation and documentation.
+
+## 2026-12-22 — Parity baseline and bug backlog
+
+- Froze the one-to-one baseline as tag `parity-1.0.5`. A fresh 10,000-case differential run on that revision had no divergences.
+- PeerSim has no bug tracker. Built the backlog in `docs/ROADMAP.md` from unreleased Subversion commits (r535 to r570), 61 defect-like forum threads, and the quirks found by this port.
+- Decided: fixes become the default, with `--compat 1.0.5` keeping exact behavior for the parity suite. Performance work follows and keeps separate numbers.

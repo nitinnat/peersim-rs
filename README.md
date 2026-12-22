@@ -213,6 +213,7 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results:ro -w /work peers
 - [Quirks](docs/QUIRKS.md): PeerSim behavior that is reproduced on purpose, and what is not reproduced
 - [Trace format](docs/TRACE_FORMAT.md): what traces contain and how they are compared
 - [Licensing](docs/LICENSING.md): where each part of the code comes from
+- [Roadmap](docs/ROADMAP.md): bug fixes and performance work planned next
 - [Implementation log](IMPLEMENTATION_LOG.md): how the port was built and tested
 
 ## Contributing
