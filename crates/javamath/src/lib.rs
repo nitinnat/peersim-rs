@@ -4,7 +4,7 @@
 //! Functions at the crate root are `Math`; [`strict`] is `StrictMath`. On aarch64 HotSpot has
 //! no intrinsic for `exp`, `log` and `pow` and calls its C++ copy of fdlibm, and `acos` is
 //! `StrictMath.acos`, so those four are the same function in both. `sin` and `cos` use a
-//! generated stub that differs from fdlibm; see [`trig`]. The interpreter, C1 and C2 all call
+//! generated stub that rounds differently from fdlibm; see `trig.rs`. The interpreter, C1 and C2 all call
 //! the same code, which `oracle/vectors/javamath/generate.sh` checks.
 //!
 //! `sqrt`, `abs`, `floor`, `ceil`, `rint` and the integer `min`/`max` are identical to Rust's
@@ -14,19 +14,18 @@ mod acos;
 mod bits;
 mod explog;
 mod pow;
-pub mod trig;
+mod trig;
 
 pub use acos::acos;
 pub use explog::{exp, log};
 pub use pow::pow;
-pub use trig::{hotspot_cos as cos, hotspot_sin as sin};
+pub use trig::{cos, sin};
 
-/// `java.lang.StrictMath`: fdlibm.
+/// The `java.lang.StrictMath` functions PeerSim uses: fdlibm.
 pub mod strict {
     pub use crate::acos::acos;
     pub use crate::explog::{exp, log};
     pub use crate::pow::pow;
-    pub use crate::trig::{strict_cos as cos, strict_sin as sin};
 }
 
 /// `Math.round(double)`: `floor(a + 1/2)` computed exactly, saturating, 0 for NaN.

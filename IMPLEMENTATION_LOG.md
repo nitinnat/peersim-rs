@@ -155,3 +155,9 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Traced the Cargo dependency licenses and identified separate source provenance issues in the Rust JDK collections, HotSpot and PeerSim ports. Recorded the release blockers in `docs/LICENSING.md`.
 - The unmodified Java reference completed `stock100k:59442` in 1,252.10 seconds. Full-size stdout, trace digest, generated files and exit status matched Rust.
 - Reimplemented the graph report's integer table with a Rust `BTreeMap` and the generic table with indexed entries. Both reproduce Java's enumeration order separately from value storage. The collection vectors passed after both changes, and the full Docker suite passed after the graph integration. Restored the original Sun notices for the identified fdlibm routines.
+
+## 2026-12-22 — Trig replacement and release preparation
+
+- Recovered the interrupted provenance work and passed the full Docker suite on it: 165 simulator cases and 165 CheckConfig comparisons.
+- Replaced the HotSpot-derived `Math.sin` and `Math.cos` with a version derived from Netlib fdlibm and black-box JDK outputs. It matched 313.8 million inputs per function. Removed the unused `StrictMath` sine and cosine with their vectors, and regenerated `math.txt` in four JVM modes.
+- Recorded in `docs/LICENSING.md` that restructuring source-informed code does not clear it for Apache 2.0. The license choice is open.
