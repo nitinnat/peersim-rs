@@ -386,3 +386,12 @@ fn churn_carries_fractions_of_a_node() {
     assert_eq!(sizes("1.25", false)[..5], [1001, 1003, 1004, 1005, 1006]);
     assert_eq!(sizes("3", false), sizes("3", true));
 }
+
+#[test]
+fn churn_replaces_at_most_every_node() {
+    let config = "random.seed 1\nsimulation.cycles 10\nnetwork.size 1\nprotocol.l IdleProtocol\n\
+        control.a DynamicNetwork\ncontrol.a.add 1.25\ncontrol.a.substitute\n";
+    for compat in [false, true] {
+        assert_eq!(run(config, Registry::new(), compat).0, Ok(()));
+    }
+}

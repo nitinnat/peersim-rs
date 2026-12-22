@@ -122,8 +122,9 @@ fn step_separator(stop: &str, compat_1_0_5: bool) -> Option<usize> {
     })
 }
 
-/// The relative error that floating-point arithmetic may leave in a range.
-const ROUNDING: f64 = 1e-14;
+/// The relative error that floating-point arithmetic may leave in a range. It is less than
+/// the distance between two decimals of 15 digits.
+const ROUNDING: f64 = 4.0 * f64::EPSILON;
 
 /// The number of digits after the point in the shortest decimal form.
 fn decimals(x: f64) -> usize {
@@ -197,18 +198,20 @@ fn parse_range<N: JepNumber, E>(
             }
             return Ok(());
         }
-        let slack = ROUNDING * start.abs().max(stop.abs());
         let (start_decimals, inc_decimals) = (decimals(start), decimals(inc));
         for k in 1.. {
             let next = if sum {
-                round_to(start + k as f64 * inc, start_decimals.max(inc_decimals))
+                round_to(inc.mul_add(k as f64, start), start_decimals.max(inc_decimals))
             } else {
                 round_to(i * inc, start_decimals + k * inc_decimals)
             };
+            // the error of a repeated product grows with every factor
+            let rounding = if sum { ROUNDING } else { ROUNDING.max(k as f64 * f64::EPSILON) };
+            let slack = rounding * start.abs().max(stop.abs());
             if (i - stop).abs() <= slack.min((next - i).abs() / 4.0) {
                 i = stop;
             }
-            if i.is_nan() || i > stop {
+            if i > stop || stop.is_nan() {
                 break;
             }
             push(ListItem::Double(i))?;

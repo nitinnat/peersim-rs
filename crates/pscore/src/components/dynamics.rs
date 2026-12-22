@@ -493,9 +493,12 @@ impl<R: SimRng> Control<R> for DynamicNetwork<R> {
             } else {
                 add.abs()
             };
-        let rounded = java_round(exact);
+        let mut rounded = java_round(exact);
         if !self.compat_1_0_5 {
             self.carry = exact - rounded as f64;
+            if self.substitute {
+                rounded = rounded.min(size.into());
+            }
         }
         let (mut toadd, mut toremove) = (0, 0);
         if add > 0.0 {

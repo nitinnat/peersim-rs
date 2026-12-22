@@ -190,6 +190,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 ## 2026-12-22 — Experiment setup fixes
 
 - Fixed by default: `WireScaleFreeDM` links a new node to both ends of the drawn edge, fractional ranges keep their end and print clean values, and `DynamicNetwork` carries the fraction of a node it rounds away.
-- Ranges compute each value from the start and round it to the decimals of the start and step. A value within a relative 1e-14 of the end becomes the end, so nothing goes past it.
+- Ranges compute each value from the start and round it to the decimals of the start and step. A value within a few units in the last place of the end becomes the end, so nothing goes past it.
 - Chose the carry over a warning for churn. PeerSim documents the rounding, but it makes the size drift from the configured rate at every fractional rate, not only below half a node. The first step still rounds as before, whole numbers are unaffected and no random numbers are added.
 - The full suite passed in compatibility mode, and 1,000 fresh random configurations had no divergences. With fixes on, 13 of 165 corpus cases change; the new ones are `wire_scalefree_dm` and `rep_connectivity_big` (fractional removal). The churn runs of the issue end at the expected 905, 670, 606, 246 and 202 nodes.
+- Review found that the tolerance accepted 15-digit ends that a range does not reach, that large steps overflowed, that a NaN end never stopped, and that the carry could ask `substitute` to replace more nodes than exist. Fixed all of them.
