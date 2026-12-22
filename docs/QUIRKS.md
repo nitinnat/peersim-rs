@@ -84,6 +84,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `InitVectFromFile` uses `Long.parseLong` for integer setters, so `1.5` fails, and reads only the first token of a line.
 - `PeakDistribution` with an integer setter and zero peak nodes throws "/ by zero"; `UniformDistribution` with an integer setter and `max <= min` throws only if the network is non-empty.
 - `SingleValueComparator` compares by `(int)(v1 - v2)`, so values less than 1 apart compare equal.
+- `RangeSimulator` exits 0 even when runs of the sweep fail.
 
 ## Not reproduced
 

@@ -31,6 +31,7 @@ the fixes are finished, as a second set of numbers.
 | `NextCycleEvent` | A node that is down when its cycle event fires is never scheduled again. `persistschedule` keeps it scheduled, and `persistexec` also runs it while down | Upstream r562 |
 | `IdleProtocol` | Crashes on the second neighbor when `capacity` is 0 or 1 | This port |
 | `SingleValueComparator` | Values less than 1 apart compare as equal | This port |
+| `RangeSimulator` | A sweep with failed runs exits 0. It now finishes the other runs, prints how many failed and exits 1 | This port |
 | Expressions | `&&` means OR, `\|\|` never evaluates, comparisons throw. They now give 1 or 0 | This port |
 | Config files | A continuation `\` deletes the character before it, and a line with only `\` stops the loading | This port |
 | `AvgBalance` | Never finds an underloaded peer, and all instances and experiments share the first average | This port |
