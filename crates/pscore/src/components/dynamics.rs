@@ -152,7 +152,10 @@ impl Wiring for ScaleFreeBA {
 }
 
 /// Dorogovtsev-Mendes: a clique, then every new node joins both ends of `k` random edges.
-pub struct ScaleFreeDM(i32);
+pub struct ScaleFreeDM {
+    k: i32,
+    compat_1_0_5: bool,
+}
 
 /// `links[len*2] = from; links[len*2+1] = to; len++` on an `int[size]`.
 fn push_link(links: &mut Vec<(i32, i32)>, size: usize, from: i32, to: i32) {
@@ -164,11 +167,14 @@ fn push_link(links: &mut Vec<(i32, i32)>, size: usize, from: i32, to: i32) {
 
 impl Wiring for ScaleFreeDM {
     fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
-        int(prefix, "k", sim).map(ScaleFreeDM)
+        Ok(ScaleFreeDM {
+            k: int(prefix, "k", sim)?,
+            compat_1_0_5: sim.compat_1_0_5,
+        })
     }
 
     fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
-        let k = self.0;
+        let k = self.k;
         let nodes = g.size();
         let size = 4i32.wrapping_mul(k).wrapping_mul(nodes);
         if size < 0 {
@@ -185,19 +191,35 @@ impl Wiring for ScaleFreeDM {
                 if i != j {
                     g.set_edge(i, j);
                     g.set_edge(j, i);
-                    push_link(&mut links, size, i, j);
+                    // the original records each of these edges twice
+                    if i < j || self.compat_1_0_5 {
+                        push_link(&mut links, size, i, j);
+                    }
                 }
             }
         }
         for i in clique..nodes {
+            let known = links.len();
             for _ in 0..k {
-                let (m, j) = links[rng.next_int_bound(links.len() as i32) as usize];
-                g.set_edge(i, m);
-                g.set_edge(m, i);
-                g.set_edge(j, m);
-                g.set_edge(m, j);
-                push_link(&mut links, size, i, m);
-                push_link(&mut links, size, j, m);
+                if self.compat_1_0_5 {
+                    // links j to m, which it already is, instead of to i
+                    let (m, j) = links[rng.next_int_bound(links.len() as i32) as usize];
+                    g.set_edge(i, m);
+                    g.set_edge(m, i);
+                    g.set_edge(j, m);
+                    g.set_edge(m, j);
+                    push_link(&mut links, size, i, m);
+                    push_link(&mut links, size, j, m);
+                    continue;
+                }
+                let (m, j) = links[rng.next_int_bound(known as i32) as usize];
+                for end in [m, j] {
+                    if !links[known..].contains(&(i, end)) {
+                        g.set_edge(i, end);
+                        g.set_edge(end, i);
+                        push_link(&mut links, size, i, end);
+                    }
+                }
             }
         }
         Ok(())
@@ -425,6 +447,9 @@ impl Wiring for ByMethod {
 /// Adds or removes nodes.
 pub struct DynamicNetwork<R: SimRng> {
     add: f64,
+    /// The part of a node that rounding has left out so far, negative if it added too much.
+    carry: f64,
+    compat_1_0_5: bool,
     substitute: bool,
     minsize: i32,
     maxsize: i32,
@@ -438,6 +463,8 @@ impl<R: SimRng> DynamicNetwork<R> {
         let inits = sim.new_node_initializers(&format!("{prefix}.init"))?;
         Ok(DynamicNetwork {
             add,
+            carry: 0.0,
+            compat_1_0_5: sim.compat_1_0_5,
             substitute,
             inits,
             maxsize: sim
@@ -460,13 +487,22 @@ impl<R: SimRng> Control<R> for DynamicNetwork<R> {
         {
             return Ok(false);
         }
+        let exact = self.carry
+            + if add.abs() < 1.0 {
+                add.abs() * f64::from(size)
+            } else {
+                add.abs()
+            };
+        let mut rounded = java_round(exact);
+        if !self.compat_1_0_5 {
+            self.carry = exact - rounded as f64;
+            if self.substitute {
+                rounded = rounded.min(size.into());
+            }
+        }
         let (mut toadd, mut toremove) = (0, 0);
         if add > 0.0 {
-            toadd = java_round(if add < 1.0 {
-                add * f64::from(size)
-            } else {
-                add
-            }) as i32;
+            toadd = rounded as i32;
             if !self.substitute && toadd > self.maxsize.wrapping_sub(size) {
                 toadd = self.maxsize.wrapping_sub(size);
             }
@@ -474,11 +510,7 @@ impl<R: SimRng> Control<R> for DynamicNetwork<R> {
                 toremove = toadd;
             }
         } else if add < 0.0 {
-            toremove = java_round(if add > -1.0 {
-                -add * f64::from(size)
-            } else {
-                -add
-            }) as i32;
+            toremove = rounded as i32;
             if !self.substitute && toremove > size - self.minsize {
                 toremove = size - self.minsize;
             }
