@@ -212,6 +212,15 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `Properties` records which keys were read and carries the compatibility setting. The warning covers only keys absent from the configuration files, and only successful runs outside `rangesim`, because failed runs and single sweep experiments read fewer keys.
 - Passed every property of 141 corpus configurations as an override. All reported keys were ones the 95 successful runs really did not use, such as components left out by `include`.
 
+## 2026-12-22 — Statistics and graph measurements
+
+- Fixed by default (#38, #41): `IncrementalStats` counts in 64 bits and takes the variance relative to the first item. The original variance is still printed while the two agree to one part in a million, so its last digits do not change where it was right. Five of 165 corpus cases change: the converged end of `example1`, `example3` and `edexample`, where the old variance was noise, and the two clustering cases below.
+- Fixed by default (#40): the clustering coefficient of a node with fewer than two neighbors is 0 and the node still counts in the average, as in NetworkX. Leaving such nodes out was rejected because the average would then cover a different set of nodes after each failure.
+- `weakly_connected_clusters` (#45) merges cluster indices instead of recoloring all nodes after each search, in both modes. The numbering and printed order are unchanged. One million sparse nodes, half of them failed, take 0.7 s in total.
+- `IncrementalStats::new` is the fixed version. Stock components use `with_compat`.
+- The full suite passed in compatibility mode, and 1,000 fresh random configurations had no divergences.
+- Review found that a Welford running variance rounds the mean of adjacent floats and loses history when signed counts reach zero, so sums relative to the first item replaced it. They are also faster. It also pointed at colors left by an earlier call: in compatibility mode the cached undirected graph can lead to nodes past a shrunken network, and the new cluster search panicked where Java goes on. Fixed, and added as corpus case `rep_connectivity_stale_undir`. A temporary test compared the cluster search with the old one on random graphs, including reused searches and neighbors past the size, and found no difference.
+
 ## 2026-12-22 — `checkconfig` exit codes and sweep warnings
 
 - Outside compatibility mode, `checkconfig` exits 1 whenever it reports an error. `Config` records that one was reported, because most errors do not stop the check. Errors that stop it are now printed too, and a bad `range` no longer hides the rest.
@@ -226,3 +235,13 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Both engines take the next time after each run and reject times that do not increase, which in the event queue would move the clock back. `FINAL` still comes from the configuration.
 - No stock component overrides it, so it needs no compatibility switch.
 - Review found that a time was taken after a control had stopped the run, and that a bad first time ended `checkconfig` early. Fixed both.
+
+## 2026-12-22 — Node creation and memory under churn
+
+- Added `Sim::clone_node_with`, which lets a running protocol create a node with Java's timing by passing its own column (#22). Deferring the clone until the column is back was rejected: the handler could not touch the new node's state, and would copy whatever `from` held later.
+- Dead slots are now reused (#20). A Java node lives while something refers to it, so the engines trace references from the queue and the network, and free only slots nothing reaches. A collection runs between cycles or events once as many nodes were dropped as the last one had to scan. `NodeId` stays a plain index, so hot loops pay nothing. Generation counters were rejected: they double neighbor lists and need a check on every access.
+- Reuse is on when every component is stock. `StarNI` and `DegreeStats` with `trace` keep nodes where a collection cannot see them, so they pin them. User components opt in with `reuse_slots` on `Registry` or `Sim`.
+- The issue's workload went from 349 to 12 MiB at 1,600 cycles and from 1,382 to 12 MiB at 6,400, with equal run time (12 MiB is the floor of the measurement). `cd_basic` at 1,000,000 nodes and `ed_basic` at 250,000 kept their run time and use 7 and 3 MiB more, for the ID each slot now stores.
+- `conformance/tests/churn.sh` now also replaces 100 of 400 nodes per cycle, which reuses slots several times, and compares full traces with Java.
+- Checked with a build that collects after every death: 165 corpus cases and 3,000 random configurations had no differences from Java. The release build passed the full suite and 2,000 more.
+- Review found that clones reset the fail state and index Java copies, that a node killed in a handler could be cloned before its `on_kill`, and that dropped clones and runs with `StarNI` still leaked slots. All four were fixed.

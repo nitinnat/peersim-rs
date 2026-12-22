@@ -37,6 +37,9 @@ impl<R: SimRng> Default for ClassEntry<R> {
 pub struct Registry<R: SimRng> {
     names: Vec<String>,
     entries: HashMap<String, ClassEntry<R>>,
+    /// The initial value of `Sim::reuse_slots`. Registering a component turns it off, because
+    /// its class may not meet the conditions given there.
+    pub reuse_slots: bool,
 }
 
 impl<R: SimRng> Default for Registry<R> {
@@ -47,6 +50,7 @@ impl<R: SimRng> Default for Registry<R> {
                 .map(str::to_string)
                 .collect(),
             entries: HashMap::new(),
+            reuse_slots: false,
         }
     }
 }
@@ -56,10 +60,12 @@ impl<R: SimRng> Registry<R> {
     pub fn new() -> Self {
         let mut registry = Self::default();
         crate::components::register(&mut registry);
+        registry.reuse_slots = true;
         registry
     }
 
     fn entry(&mut self, class: &str) -> &mut ClassEntry<R> {
+        self.reuse_slots = false;
         if !self.entries.contains_key(class) && !self.names.iter().any(|n| n == class) {
             self.names.push(class.to_string());
         }

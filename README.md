@@ -189,6 +189,11 @@ Where to go next:
 - The [example crate](examples/own-components) has a cycle-driven protocol, an event-driven one with a timer and messages, controls, configuration files, and the sweep and check commands.
 - The [`pscore` documentation](crates/pscore/src/lib.rs) has a table of Java concepts and their Rust equivalents. `cargo doc --open -p pscore` shows it in a browser.
 
+Two things to know when nodes come and go:
+
+- To create a node from inside a protocol, call `sim.clone_node_with(from, pid, self)`. Controls use `sim.clone_node(from)`.
+- Under churn, the stock components reuse the memory of dead nodes that nothing refers to. With your own components, memory grows with every node created until you implement `clone_into` and `node_refs` and set `registry.reuse_slots` after registering them ([conditions](crates/pscore/src/sim.rs)).
+
 ## Compatibility
 
 By default, a few [PeerSim bugs are fixed](docs/ROADMAP.md#fixed), so runs that hit one differ from Java. To reproduce PeerSim 1.0.5 exactly, bugs included:
@@ -201,8 +206,8 @@ The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JD
 
 | Check | Result |
 | --- | --- |
-| Simulator cases: trace, stdout, exit code, files | 165 of 165 match |
-| `checkconfig` output | 165 of 165 match |
+| Simulator cases: trace, stdout, exit code, files | 166 of 166 match |
+| `checkconfig` output | 166 of 166 match |
 | Stock component classes registered and checked | 69 of 69 |
 | Randomly generated configurations | 98,447 of 100,000 agreed, 4 differed and were fixed, 1,549 were excluded |
 

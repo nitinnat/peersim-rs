@@ -167,11 +167,11 @@ impl GraphObserver {
 }
 
 /// `GraphAlgorithms.clustering`, throwing what it throws.
-fn clustering(g: &dyn Graph, i: i32) -> f64 {
+fn clustering(g: &dyn Graph, i: i32, compat_1_0_5: bool) -> f64 {
     if g.directed() {
         throw(SimError::illegal_argument("graph is directed"));
     }
-    psgraph::clustering(g, i)
+    psgraph::clustering(g, i, compat_1_0_5)
 }
 
 /// Prints the degrees of nodes, or their statistics.
@@ -238,7 +238,9 @@ impl DegreeStats {
                 return Err(SimError::index_out_of_bounds(capacity as i64, capacity));
             }
             let nodes = sim.network.nodes();
-            self.traced = Some((0..count).map(|j| nodes.get(j).copied()).collect());
+            let traced: Vec<_> = (0..count).map(|j| nodes.get(j).copied()).collect();
+            traced.iter().flatten().for_each(|&node| sim.network.pin(node));
+            self.traced = Some(traced);
         }
         let traced = self.traced.as_deref().unwrap_or_default();
         let node = *traced
@@ -283,7 +285,7 @@ impl<R: SimRng> Control<R> for DegreeStats {
         };
         match self.method.as_str() {
             "stats" => {
-                let mut stats = IncrementalStats::new();
+                let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
                 for _ in 0..nn {
                     stats.add(self.next_degree(sim)?.into());
                 }
@@ -332,13 +334,13 @@ impl<R: SimRng> Control<R> for Clustering {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         self.base.update_graph(sim)?;
         let stats = catch(|| {
-            let mut stats = IncrementalStats::new();
+            let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
             // `i < n && i < g.size()`: with `n` below 1 the graph, which may be null, is
             // not looked at
             if self.n > 0 {
                 let g = self.base.graph(sim);
                 for i in 0..self.n.min(g.size()) {
-                    stats.add(clustering(&*g, i));
+                    stats.add(clustering(&*g, i, sim.compat_1_0_5));
                 }
             }
             stats
@@ -385,7 +387,7 @@ impl<R: SimRng> Control<R> for ConnectivityObserver {
         if !self.sizestats {
             sim.println(format_args!("{}: {clusters}", self.base.name));
         } else {
-            let mut stats = IncrementalStats::new();
+            let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
             for size in clusters.values() {
                 stats.add(size.into());
             }
@@ -436,7 +438,7 @@ impl<R: SimRng> Control<R> for BallExpansion {
         let size = self.base.array_len(sim)?;
         self.rp.reset(size);
         let sources = self.n.min(size as i32);
-        let mut distances = IncrementalStats::new();
+        let mut distances = IncrementalStats::with_compat(sim.compat_1_0_5);
         if !self.stats {
             sim.println("");
         }
@@ -501,9 +503,9 @@ impl<R: SimRng> Control<R> for GraphStats {
         if self.nc != 0 {
             let average = catch(|| {
                 let g = self.base.graph(sim);
-                let mut stats = IncrementalStats::new();
+                let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
                 for i in 0..limit(self.nc, g.size()) {
-                    stats.add(clustering(&*g, i));
+                    stats.add(clustering(&*g, i, sim.compat_1_0_5));
                 }
                 stats.average()
             })?;
@@ -512,7 +514,7 @@ impl<R: SimRng> Control<R> for GraphStats {
         if self.nl != 0 {
             let average = catch(|| {
                 let g = self.base.graph(sim);
-                let mut stats = IncrementalStats::new();
+                let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
                 'sources: for i in 0..limit(self.nl, g.size()) {
                     self.ga.dist(&*g, i);
                     let d = self.ga.d.as_deref().unwrap_or_default();
@@ -618,14 +620,14 @@ impl<R: SimRng> Control<R> for RandRemoval {
         self.base.update_graph(sim)?;
         sim.println(format_args!("{}:", self.base.name));
         let size = sim.network.java_size();
-        let mut max_clust: Vec<_> = (0..STEPS).map(|_| IncrementalStats::new()).collect();
-        let mut clust_num: Vec<_> = (0..STEPS).map(|_| IncrementalStats::new()).collect();
+        let mut max_clust = vec![IncrementalStats::with_compat(sim.compat_1_0_5); STEPS];
+        let mut clust_num = vec![IncrementalStats::with_compat(sim.compat_1_0_5); STEPS];
         for j in 0..self.n {
             catch(|| {
                 let g = self.base.graph(sim);
                 array_len(g.size());
                 let mut sg = PrefixSubGraph::new(&*g);
-                let mut stats = IncrementalStats::new();
+                let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
                 for i in 0..STEPS {
                     sg.set_size(size / 2 - i as i32 * (size / 100));
                     let clusters = self.ga.weakly_connected_clusters(&sg);

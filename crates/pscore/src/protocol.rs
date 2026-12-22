@@ -5,7 +5,7 @@
 //! take the node they act for. Reaching into another node's state of the same protocol is
 //! therefore plain indexing; other protocols are reached through `Sim::protocols`.
 
-use crate::error::{SimError, SimResult};
+use crate::error::{throw, SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::reflect::Method;
 use crate::sim::{Sim, SimRng, State};
@@ -21,10 +21,23 @@ pub trait Protocol<R: SimRng>: Any {
     /// Fully-qualified name of the Java class this stands for.
     fn java_class(&self) -> &'static str;
 
-    /// Java `clone()`: appends the state of a new node, copied from `from`. Called once per
-    /// new node in slot order, so the new node's slot is the column's current length. A
-    /// freshly constructed column holds one node, the prototype.
+    /// Java `clone()`: appends the state of a new node, copied from `from`. The new node's
+    /// slot is the column's current length. A freshly constructed column holds one node, the
+    /// prototype.
     fn clone_node(&mut self, from: NodeId);
+
+    /// Java `clone()` for a node that gets the slot of a dead one: overwrites the state of
+    /// `to` with a copy of `from`'s. Only called under `Sim::reuse_slots`.
+    fn clone_into(&mut self, _from: NodeId, _to: NodeId) {
+        throw(SimError::Unsupported(format!(
+            "slot reuse with {}, which has no clone_into",
+            self.java_class()
+        )))
+    }
+
+    /// Visits every node that the state of `node` refers to, so that `Sim::reuse_slots`
+    /// leaves their slots alone.
+    fn node_refs(&self, _node: NodeId, _visit: &mut dyn FnMut(NodeId)) {}
 
     /// `Cleanable.onKill`.
     fn on_kill(&mut self, _node: NodeId) {}
@@ -160,12 +173,13 @@ pub trait SingleValue {
 /// ```
 pub trait CdProtocol<R: SimRng> {
     /// While this runs the column is checked out of `sim.protocols`: reach its own state
-    /// through `self`.
+    /// through `self`, and create nodes with `sim.clone_node_with(from, pid, self)`.
     fn next_cycle(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()>;
 }
 
 /// `peersim.edsim.EDProtocol`.
 pub trait EdProtocol<R: SimRng> {
+    /// The column is checked out as in [`CdProtocol::next_cycle`].
     fn process_event(
         &mut self,
         node: NodeId,
@@ -193,6 +207,10 @@ pub trait Transport<R: SimRng> {
 pub trait Event: Any {
     /// Fully-qualified name of the Java class this stands for; traces record it.
     fn java_class(&self) -> &'static str;
+
+    /// Visits every node the event refers to, as [`Protocol::node_refs`] does. The node it
+    /// is sent to is known without it.
+    fn node_refs(&self, _visit: &mut dyn FnMut(NodeId)) {}
 }
 
 impl dyn Event {

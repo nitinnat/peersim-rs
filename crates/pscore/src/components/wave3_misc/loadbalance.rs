@@ -192,6 +192,11 @@ impl<R: SimRng> Protocol<R> for BasicBalance {
         self.quota.push(self.quota[from.slot()]);
     }
 
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.holder.clone_into(from, to);
+        self.quota[to.slot()] = self.quota[from.slot()];
+    }
+
     fn single_value(&self) -> Option<&dyn SingleValue> {
         Some(&self.holder)
     }
@@ -253,7 +258,7 @@ impl LBObserver {
 
 impl<R: SimRng> Control<R> for LBObserver {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let mut stats = IncrementalStats::new();
+        let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
         let mut zeros = 0;
         let mut shown = format!("{}: ", self.name);
         if sim.network.size() > 0 {
@@ -302,7 +307,7 @@ impl QuotaObserver {
 
 impl<R: SimRng> Control<R> for QuotaObserver {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let mut stats = IncrementalStats::new();
+        let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
         if sim.network.size() > 0 {
             let quota = &balance(&mut sim.protocols, self.pid)?.quota;
             for node in sim.network.nodes() {

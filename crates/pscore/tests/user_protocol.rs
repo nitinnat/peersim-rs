@@ -341,3 +341,175 @@ fn own_schedule_must_increase() {
         (error("control.r: schedule has negative time -3"), vec![])
     );
 }
+
+/// Every node creates one node from its handler, which starts with its creator's value.
+struct Spawner {
+    value: Vec<i64>,
+}
+
+impl Spawner {
+    fn spawn<R: SimRng>(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        let slots = sim.network.slots();
+        assert!(sim.clone_node(node).unwrap_err().to_string().contains("clone_node_with"));
+        assert!(sim.clone_node_with(node, pid + 1, self).is_err());
+        assert_eq!(sim.network.slots(), slots);
+
+        self.value[node.slot()] = 7;
+        let new = sim.clone_node_with(node, pid, self)?;
+        self.value[node.slot()] = 8;
+        assert_eq!(self.value[new.slot()], 7);
+        assert_eq!((sim.state.node, sim.network.index(new)), (new, sim.network.index(node)));
+        assert_eq!(sim.protocols.linkable(pid + 1)?.degree(new, &sim.network), 0);
+        self.value[new.slot()] = 9;
+        sim.network.add(new)?;
+        sim.println(sim.network.size());
+        Ok(())
+    }
+}
+
+struct Spawn;
+
+impl Event for Spawn {
+    fn java_class(&self) -> &'static str {
+        "user.Spawn"
+    }
+}
+
+impl<R: SimRng> Protocol<R> for Spawner {
+    fn java_class(&self) -> &'static str {
+        "user.Spawner"
+    }
+
+    fn clone_node(&mut self, from: NodeId) {
+        self.value.push(self.value[from.slot()]);
+    }
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        Some(self)
+    }
+
+    fn ed(&mut self) -> Option<&mut dyn EdProtocol<R>> {
+        Some(self)
+    }
+}
+
+impl<R: SimRng> CdProtocol<R> for Spawner {
+    fn next_cycle(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        if self.value[node.slot()] == 0 {
+            self.spawn(node, pid, sim)?;
+        }
+        Ok(())
+    }
+}
+
+impl<R: SimRng> EdProtocol<R> for Spawner {
+    fn process_event(
+        &mut self,
+        node: NodeId,
+        pid: Pid,
+        _: Box<dyn Event>,
+        sim: &mut Sim<R>,
+    ) -> SimResult<()> {
+        self.spawn(node, pid, sim)
+    }
+}
+
+/// Sends every node a `Spawn`.
+struct Post;
+
+impl<R: SimRng> Control<R> for Post {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        for node in sim.network.nodes().to_vec() {
+            sim.add_event(1, Box::new(Spawn), node, 0)?;
+        }
+        Ok(false)
+    }
+}
+
+#[test]
+fn a_running_protocol_creates_nodes() {
+    for engine in ["simulation.cycles 1\n", "simulation.endtime 5\ninit.post user.Post\n"] {
+        let mut properties = Properties::new();
+        properties
+            .load_parsed(&format!(
+                "random.seed 1\nnetwork.size 3\n{engine}\
+                 protocol.a user.Spawner\nprotocol.b IdleProtocol\n"
+            ))
+            .unwrap();
+        let mut registry = Registry::new();
+        registry.protocol("user.Spawner", |_, _| Ok(Box::new(Spawner { value: vec![0] })));
+        registry.control("user.Post", |_, _| Ok(Box::new(Post)));
+        let stdout = Captured::default();
+        let mut sim = Sim::new(
+            Config::new(properties).unwrap(),
+            registry,
+            JavaRandom::with_observer(0, TraceObserver(NullTracer)),
+            Box::new(stdout.clone()),
+            0,
+        );
+        engine::run(&mut sim).unwrap();
+        sim.finish().unwrap();
+        let text = String::from_utf8(stdout.0.borrow().clone()).unwrap();
+        assert_eq!(text.split_whitespace().collect::<Vec<_>>(), ["4", "5", "6"]);
+        let column = sim.protocols.column::<Spawner>(0).unwrap();
+        assert_eq!(column.value, [0, 8, 8, 8, 9, 9, 9]);
+    }
+}
+
+/// The state of a node is whether `on_kill` has run for it.
+struct Killed(Vec<bool>);
+
+impl<R: SimRng> Protocol<R> for Killed {
+    fn java_class(&self) -> &'static str {
+        "user.Killed"
+    }
+
+    fn clone_node(&mut self, from: NodeId) {
+        self.0.push(self.0[from.slot()]);
+    }
+
+    fn on_kill(&mut self, node: NodeId) {
+        self.0[node.slot()] = true;
+    }
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        Some(self)
+    }
+}
+
+impl<R: SimRng> CdProtocol<R> for Killed {
+    fn next_cycle(&mut self, _: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        if sim.network.size() == 3 {
+            let down = sim.network.get(1);
+            sim.network.set_up(down, false)?;
+            let clone = sim.clone_node_with(down, pid, self)?;
+            assert_eq!(sim.network.fail_state(clone), FailState::Down);
+            assert_eq!(sim.network.index(clone), 1);
+
+            let dead = sim.remove_last_node()?;
+            let clone = sim.clone_node_with(dead, pid, self)?;
+            assert!(self.0[clone.slot()]);
+            assert_eq!(sim.network.fail_state(clone), FailState::Dead);
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn a_clone_copies_the_state_its_original_has_now() {
+    let mut properties = Properties::new();
+    properties
+        .load_parsed("random.seed 1\nsimulation.cycles 1\nnetwork.size 3\nprotocol.k user.Killed\n")
+        .unwrap();
+    let mut registry = Registry::new();
+    registry.protocol("user.Killed", |_, _| Ok(Box::new(Killed(vec![false]))));
+    let mut sim = Sim::new(
+        Config::new(properties).unwrap(),
+        registry,
+        JavaRandom::with_observer(0, TraceObserver(NullTracer)),
+        Box::new(std::io::sink()),
+        0,
+    );
+    engine::run(&mut sim).unwrap();
+    assert_eq!(sim.network.size(), 2);
+}

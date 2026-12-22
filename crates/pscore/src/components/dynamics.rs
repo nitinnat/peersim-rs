@@ -427,7 +427,7 @@ impl Wiring for ByMethod {
                 if g.directed() {
                     throw(SimError::illegal_argument("graph is directed"));
                 }
-                psgraph::clustering(g, i);
+                psgraph::clustering(g, i, true);
             }
             ByMethod::HoldsLock => {}
             ByMethod::RingLattice(k) => psgraph::wire_ring_lattice(g, k),
@@ -594,6 +594,7 @@ impl<R: SimRng> NodeInitializer<R> for StarNI {
             return Ok(());
         }
         let mut i = 0;
+        let old = self.center;
         while self.center.is_none_or(|c| !sim.network.is_up(c)) && i < sim.network.size() {
             self.center = Some(sim.network.get(i));
             i += 1;
@@ -601,6 +602,10 @@ impl<R: SimRng> NodeInitializer<R> for StarNI {
         let Some(center) = self.center else {
             return Ok(());
         };
+        if old != self.center {
+            old.into_iter().for_each(|n| sim.network.unpin(n));
+            sim.network.pin(center);
+        }
         let linkable = sim.protocols.linkable_mut(self.pid)?;
         linkable.add_neighbor(node, center, &sim.network, &sim.state)?;
         if self.pack {

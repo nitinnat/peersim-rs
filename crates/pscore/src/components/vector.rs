@@ -27,6 +27,10 @@ impl SingleValueHolder {
     pub fn clone_node(&mut self, from: NodeId) {
         self.value.push(self.value[from.slot()]);
     }
+
+    pub fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.value[to.slot()] = self.value[from.slot()];
+    }
 }
 
 impl SingleValue for SingleValueHolder {
@@ -48,6 +52,10 @@ impl<R: SimRng> Protocol<R> for SingleValueHolder {
 
     fn clone_node(&mut self, from: NodeId) {
         SingleValueHolder::clone_node(self, from);
+    }
+
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        SingleValueHolder::clone_into(self, from, to);
     }
 
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
@@ -505,7 +513,7 @@ impl SingleValueObserver {
 
 /// The statistics of the values of protocol `pid` over the network.
 pub fn value_stats<R: SimRng>(sim: &Sim<R>, pid: Pid) -> SimResult<IncrementalStats> {
-    let mut stats = IncrementalStats::new();
+    let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
     if sim.network.size() > 0 {
         let values = sim.protocols.single_value(pid)?;
         for &node in sim.network.nodes() {
@@ -548,7 +556,7 @@ impl<R: SimRng> VectorObserver<R> {
 
 impl<R: SimRng> Control<R> for VectorObserver<R> {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let mut stats = IncrementalStats::new();
+        let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
         for &node in sim.network.nodes() {
             if let Some(value) = self.getter.get_if_supported(sim, node)? {
                 stats.add(value.double_value());

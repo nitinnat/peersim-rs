@@ -71,6 +71,56 @@ fn small_neighbor_lists_grow() {
     assert!(run(config, Registry::new(), true).0.is_err());
 }
 
+/// Clocks near 1.7e9 seconds, off by up to 10.
+#[test]
+fn variance_does_not_cancel() {
+    let config = "random.seed 1\nsimulation.cycles 30\nnetwork.size 1000\n\
+        protocol.lnk IdleProtocol\n\
+        protocol.avg example.aggregation.AverageFunction\nprotocol.avg.linkable lnk\n\
+        init.net WireKOut\ninit.net.protocol lnk\ninit.net.k 20\n\
+        init.clock UniformDistribution\ninit.clock.protocol avg\n\
+        init.clock.min 1700000000\ninit.clock.max 1700000010\n\
+        control.o example.aggregation.AverageObserver\ncontrol.o.protocol avg\n\
+        control.o.accuracy 0.01\n";
+    let variances = |compat| -> Vec<f64> {
+        let (result, lines) = run(config, Registry::new(), compat);
+        assert_eq!(result, Ok(()));
+        lines.iter().map(|line| line.split(' ').nth(6).unwrap().parse().unwrap()).collect()
+    };
+    let fixed = variances(false);
+    assert!((7.5..9.0).contains(&fixed[0]), "{fixed:?}");
+    assert!(fixed.windows(2).all(|pair| (0.2..0.4).contains(&(pair[1] / pair[0]))), "{fixed:?}");
+    let (last, before) = fixed.split_last().unwrap();
+    assert!(*last <= 1e-4 && before.iter().all(|&variance| variance > 1e-4), "{fixed:?}");
+    let compat = variances(true);
+    assert!(compat[0] > 1000.0 || compat[0] == 0.0, "{compat:?}");
+}
+
+#[test]
+fn clustering_is_zero_below_two_neighbors() {
+    let output = |size, wiring: &str, compat| {
+        let config = format!(
+            "random.seed 1\nsimulation.cycles 1\nnetwork.size {size}\nprotocol.l IdleProtocol\n\
+             init.w {wiring}\ninit.w.protocol l\n\
+             control.a GraphStats\ncontrol.a.protocol l\ncontrol.a.undir\ncontrol.a.nc -1\n\
+             control.b Clustering\ncontrol.b.protocol l\ncontrol.b.undir\n"
+        );
+        let (result, lines) = run(&config, Registry::new(), compat);
+        assert_eq!(result, Ok(()));
+        lines.join("\n")
+    };
+    assert_eq!(
+        output(5, "WireStar", false),
+        "control.a: 0.0 \ncontrol.b: 0.0 0.0 5 0.0 0.0 5 5"
+    );
+    assert!(output(5, "WireStar", true).starts_with("control.a: 0.8 \ncontrol.b: 0.0 1.0 5 0.8 "));
+    let isolated = "WireKOut\ninit.w.k 0";
+    assert!(output(5, isolated, false).starts_with("control.a: 0.0 "));
+    assert!(output(5, isolated, true).starts_with("control.a: NaN "));
+    let clique = "WireKOut\ninit.w.k 4";
+    assert_eq!(output(5, clique, false), output(5, clique, true));
+}
+
 /// Holds its own index, except that node 0 has no value.
 struct Partial(usize);
 

@@ -37,6 +37,13 @@ impl<R: SimRng> Protocol<R> for TestVectors {
         self.lvalue.push(self.lvalue[from.slot()]);
     }
 
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.base.clone_into(from, to);
+        self.fvalue[to.slot()] = self.fvalue[from.slot()];
+        self.ivalue[to.slot()] = self.ivalue[from.slot()];
+        self.lvalue[to.slot()] = self.lvalue[from.slot()];
+    }
+
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
         None
     }

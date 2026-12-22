@@ -146,6 +146,17 @@ impl<R: SimRng> Protocol<R> for SimpleNewscast {
         self.killed.push(false);
     }
 
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        let (range, start) = (self.range(from), self.range(to).start);
+        self.cache.copy_within(range.clone(), start);
+        self.tstamps.copy_within(range, start);
+        self.killed[to.slot()] = false;
+    }
+
+    fn node_refs(&self, node: NodeId, visit: &mut dyn FnMut(NodeId)) {
+        self.cache[self.range(node)].iter().flatten().for_each(|&n| visit(n));
+    }
+
     fn on_kill(&mut self, node: NodeId) {
         let range = self.range(node);
         self.cache[range].fill(None);

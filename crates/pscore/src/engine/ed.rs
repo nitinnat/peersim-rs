@@ -130,6 +130,7 @@ fn execute_next<R: SimRng>(
     controls: &mut [(Box<dyn Control<R>>, Schedule)],
     log: &mut Log,
 ) -> SimResult<bool> {
+    sim.free_slots();
     let Some((time, event)) = sim.next_event() else {
         eprintln!(
             "EDSimulator: queue is empty, quitting at time {}",

@@ -44,6 +44,15 @@ impl<R: SimRng> Protocol<R> for IdleProtocol {
         self.capacity.push(self.capacity[from.slot()]);
     }
 
+    fn clone_into(&mut self, from: NodeId, to: NodeId) {
+        self.neighbors[to.slot()] = self.neighbors[from.slot()].clone();
+        self.capacity[to.slot()] = self.capacity[from.slot()];
+    }
+
+    fn node_refs(&self, node: NodeId, visit: &mut dyn FnMut(NodeId)) {
+        self.neighbors[node.slot()].iter().for_each(|&n| visit(n));
+    }
+
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
         None
     }
@@ -203,6 +212,8 @@ impl<R: SimRng> Protocol<R> for OracleIdleProtocol {
     }
 
     fn clone_node(&mut self, _from: NodeId) {}
+
+    fn clone_into(&mut self, _from: NodeId, _to: NodeId) {}
 
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
         None

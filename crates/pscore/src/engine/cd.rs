@@ -55,6 +55,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
             }
             schedule.advance()?;
         }
+        sim.free_slots();
         eprintln!("CDSimulator: cycle {cycle} done");
     }
     sim.state.phase = POST_SIMULATION;

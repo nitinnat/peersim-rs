@@ -1,0 +1,22 @@
+# the last observer gets the undirected graph cached before the network shrank
+random.seed 1
+simulation.cycles 4
+network.size 40
+
+protocol.lnk IdleProtocol
+
+init.net WireKOut
+init.net.protocol lnk
+init.net.k 1
+
+control.a ConnectivityObserver
+control.a.protocol lnk
+control.a.undir
+
+control.b DynamicNetwork
+control.b.add -5
+control.b.from 1
+
+control.c ConnectivityObserver
+control.c.protocol lnk
+control.c.undir
