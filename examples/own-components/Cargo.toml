@@ -1,6 +1,6 @@
 [package]
 name = "own-components"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Example of a simulator with its own protocols and controls"
 license.workspace = true
@@ -11,5 +11,5 @@ publish = false
 #   peersim-core = { git = "https://github.com/nitinnat/peersim-rs" }
 #   peersim-range = { git = "https://github.com/nitinnat/peersim-rs" }
 [dependencies]
-peersim-core = { version = "0.1.0", path = "../../crates/peersim-core" }
-peersim-range = { version = "0.1.0", path = "../../crates/peersim-range" }
+peersim-core = { version = "0.2.0", path = "../../crates/peersim-core" }
+peersim-range = { version = "0.2.0", path = "../../crates/peersim-range" }

@@ -1,11 +1,11 @@
 [package]
 name = "peersim-graph"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Graph algorithms, generators and file formats of PeerSim"
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
-peersim-javacoll = { version = "0.1.0", path = "../peersim-javacoll" }
-peersim-javarand = { version = "0.1.0", path = "../peersim-javarand" }
+peersim-javacoll = { version = "0.2.0", path = "../peersim-javacoll" }
+peersim-javarand = { version = "0.2.0", path = "../peersim-javarand" }

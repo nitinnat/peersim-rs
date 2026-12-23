@@ -423,3 +423,4 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - `javacoll`, `javafmt`, `javamath` and `javarand` became `peersim-javacoll`, `peersim-javafmt`, `peersim-javamath` and `peersim-javarand`.
 - `psconfig`, `pscore`, `psgraph`, `pskernel`, `psrange` and `pstrace` became `peersim-config`, `peersim-core`, `peersim-graph`, `peersim-kernel`, `peersim-range` and `peersim-trace`.
 - The folders in `crates` and `oracle/vectors` have the same names. Older entries here, release v0.1.0 and tag `parity-1.0.5` use the old ones.
+- Release v0.2.0 is the first with these names.

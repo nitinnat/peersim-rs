@@ -1,6 +1,6 @@
 [package]
 name = "peersim-config"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "PeerSim configuration files, expressions and class-name lookup"
 license.workspace = true
@@ -8,6 +8,6 @@ repository.workspace = true
 
 [dependencies]
 num-bigint = "0.4"
-peersim-javacoll = { version = "0.1.0", path = "../peersim-javacoll" }
-peersim-javafmt = { version = "0.1.0", path = "../peersim-javafmt" }
-peersim-javamath = { version = "0.1.0", path = "../peersim-javamath" }
+peersim-javacoll = { version = "0.2.0", path = "../peersim-javacoll" }
+peersim-javafmt = { version = "0.2.0", path = "../peersim-javafmt" }
+peersim-javamath = { version = "0.2.0", path = "../peersim-javamath" }
