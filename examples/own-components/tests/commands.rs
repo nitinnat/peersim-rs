@@ -4,6 +4,7 @@ fn output(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_own-components"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args(args)
+        .env("PEERSIM_COMPAT", "")
         .output()
         .unwrap()
 }
@@ -16,11 +17,16 @@ fn start(args: &[&str]) -> String {
 
 #[test]
 fn both_protocols_reach_agreement() {
-    for config in ["cycle.txt", "event.txt"] {
-        let stdout = start(&["run", config]);
+    let runs: [&[&str]; 3] = [
+        &["run", "cycle.txt"],
+        &["run", "event.txt"],
+        &["run", "event.txt", "simulation.threads=1"],
+    ];
+    for config in runs {
+        let stdout = start(config);
         let mut lines = stdout.lines().filter(|line| !line.is_empty());
-        assert_eq!(lines.next(), Some("control.agree: 0 1"), "{config}");
-        assert!(lines.last().unwrap().ends_with(" 1000"), "{config}: {stdout}");
+        assert_eq!(lines.next(), Some("control.agree: 0 1"), "{config:?}");
+        assert!(lines.last().unwrap().ends_with(" 1000"), "{config:?}: {stdout}");
     }
 }
 

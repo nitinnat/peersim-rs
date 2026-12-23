@@ -1,6 +1,6 @@
 //! `peersim.cdsim.CDSimulator`.
 
-use super::{ed, run_initializers, Engine, Schedule};
+use super::{ed, run_initializers, windows, Engine, Schedule};
 use crate::cli::Components;
 use crate::components::cdsim::FullNextCycle;
 use crate::error::{SimError, SimResult};
@@ -12,6 +12,7 @@ use psconfig::Config;
 use pstrace::NullTracer;
 
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
+    windows::requested(sim, Engine::CycleDriven)?;
     let cycles = sim.config.get_int("simulation.cycles")?;
     sim.init_common_state()?;
     if sim.state.clock.end_time() < 0 {
@@ -55,7 +56,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
             }
             schedule.advance()?;
         }
-        sim.free_slots();
+        sim.free_slots(|_| {});
         eprintln!("CDSimulator: cycle {cycle} done");
     }
     sim.state.phase = POST_SIMULATION;

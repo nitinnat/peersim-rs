@@ -3,7 +3,7 @@
 use super::split_whitespace_java;
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
-use crate::protocol::{Control, NextCycleEvent, NodeInitializer, Pid};
+use crate::protocol::{Cadence, Control, NextCycleEvent, NodeInitializer, Pid};
 use crate::sim::{Queued, Sim, SimRng, WhileDown};
 
 /// Schedules the first cycle of cycle-driven protocols under the event-driven engine.
@@ -144,6 +144,10 @@ impl<R: SimRng> NextCycleEvent<R> for FixedNextCycle {
     fn next_delay(&mut self, step: i64, _sim: &mut Sim<R>) -> i64 {
         step
     }
+
+    fn cadence(&self) -> Option<Cadence> {
+        Some(Cadence::Fixed)
+    }
 }
 
 /// The next cycle starts after a uniform random delay of 1 to twice the step, less one.
@@ -160,14 +164,22 @@ impl<R: SimRng> NextCycleEvent<R> for RandNextCycle {
     }
 
     fn next_delay(&mut self, step: i64, sim: &mut Sim<R>) -> i64 {
-        1 + sim.rng.next_long_bound((step << 1) - 1)
+        Cadence::Random.next_delay(step, sim.time(), &mut sim.rng)
+    }
+
+    fn cadence(&self) -> Option<Cadence> {
+        Some(Cadence::Random)
     }
 }
 
 /// One cycle start at a random point of every interval of one step.
-#[derive(Clone, Default)]
-pub struct RegRandNextCycle {
-    window_start: Option<i64>,
+#[derive(Clone)]
+pub struct RegRandNextCycle(Cadence);
+
+impl Default for RegRandNextCycle {
+    fn default() -> Self {
+        RegRandNextCycle(Cadence::Regular(None))
+    }
 }
 
 impl<R: SimRng> NextCycleEvent<R> for RegRandNextCycle {
@@ -180,16 +192,11 @@ impl<R: SimRng> NextCycleEvent<R> for RegRandNextCycle {
     }
 
     fn next_delay(&mut self, step: i64, sim: &mut Sim<R>) -> i64 {
-        let now = sim.time();
-        let earliest = self.window_start.unwrap_or(now) + step;
-        let start = if earliest > now {
-            earliest
-        } else {
-            now - (now - earliest) % step + step
-        };
-        self.window_start = Some(start);
-        let offset = step - 1 - sim.rng.next_long_bound(step);
-        start - now + offset
+        self.0.next_delay(step, sim.time(), &mut sim.rng)
+    }
+
+    fn cadence(&self) -> Option<Cadence> {
+        Some(self.0)
     }
 }
 

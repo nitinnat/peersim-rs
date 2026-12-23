@@ -145,3 +145,24 @@ fn an_undefined_reference_still_selects_the_default() {
     assert_eq!(fixed.status.code(), Some(0));
     assert_eq!(fixed.stdout, compat.stdout);
 }
+
+#[test]
+fn time_windows_are_refused_with_the_reason() {
+    let config = |name: &str| format!("{}/../../oracle/corpus/configs/{name}", env!("CARGO_MANIFEST_DIR"));
+    let (delay, zero) = (config("ed_churn.txt"), config("ed_basic.txt"));
+    let run = |compat, args: &[&str]| {
+        let output = peersim(&[args, &["simulation.threads=1"]].concat(), compat);
+        (output.status.code(), String::from_utf8(output.stderr).unwrap())
+    };
+    assert_eq!(run("", &[&delay]).0, Some(0));
+    let trace = ["--trace-out", "/dev/null", "--trace-step", "1000", &delay];
+    for ((code, stderr), reason) in [
+        (run("1.0.5", &[&delay]), "PEERSIM_COMPAT=1.0.5"),
+        (run("", &trace), "cannot be traced"),
+        (run("", &[&zero]), "delay of 0"),
+        (run("", &[CONFIG]), "Only event-driven runs"),
+    ] {
+        assert_eq!(code, Some(1), "{stderr}");
+        assert!(stderr.contains("simulation.threads") && stderr.contains(reason), "{stderr}");
+    }
+}

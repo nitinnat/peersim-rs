@@ -15,6 +15,7 @@ pub mod wave3_vector;
 pub mod wave3_misc;
 
 use crate::error::SimResult;
+use crate::local::Local;
 use crate::protocol::Control;
 use crate::registry::Registry;
 use crate::sim::{Sim, SimRng};
@@ -163,7 +164,7 @@ pub fn register<R: SimRng>(r: &mut Registry<R>) {
         Ok(Box::new(example::PeakDistributionInitializer::new(p, s)?))
     });
     r.protocol("example.edaggregation.AverageED", |_, _| {
-        Ok(Box::new(example::AverageED::new()))
+        Ok(Box::new(Local::new(example::AverageED, 0.0)))
     });
     wave3_graph::register(r);
     wave3_vector::register(r);

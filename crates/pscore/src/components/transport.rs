@@ -2,7 +2,7 @@
 
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
-use crate::protocol::{CdProtocol, Control, Event, Pid, Protocol, Transport};
+use crate::protocol::{CdProtocol, Control, Delivery, Event, Pid, Protocol, Transport};
 use crate::reflect::{JavaType, Method};
 use crate::sim::{Sim, SimRng};
 use std::borrow::Cow;
@@ -55,6 +55,13 @@ impl<R: SimRng> Protocol<R> for UniformRandomTransport {
 
     fn transport(&mut self) -> Option<&mut dyn Transport<R>> {
         Some(self)
+    }
+
+    fn delivery(&self) -> Option<Delivery> {
+        Some(Delivery::Uniform {
+            min: self.min,
+            max: self.min.wrapping_add(self.range).wrapping_sub(1),
+        })
     }
 }
 
@@ -111,6 +118,13 @@ impl<R: SimRng> Protocol<R> for UnreliableTransport {
 
     fn detached_transport(&self) -> Option<Box<dyn Transport<R>>> {
         Some(Box::new(*self))
+    }
+
+    fn delivery(&self) -> Option<Delivery> {
+        Some(Delivery::Lossy {
+            loss: self.loss,
+            over: self.transport,
+        })
     }
 }
 
