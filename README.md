@@ -270,8 +270,8 @@ The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JD
 
 | Check | Result |
 | --- | --- |
-| Simulator cases: trace, stdout, exit code, files | 166 of 166 match |
-| `checkconfig` output | 166 of 166 match |
+| Simulator cases: trace, stdout, exit code, files | 168 of 168 match |
+| `checkconfig` output | 168 of 168 match |
 | Stock component classes registered and checked | 69 of 69 |
 | Randomly generated configurations | 98,447 of 100,000 agreed, 4 differed and were fixed, 1,549 were excluded |
 

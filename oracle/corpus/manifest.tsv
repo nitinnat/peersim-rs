@@ -60,6 +60,7 @@ rep_connectivity_big	corpus/configs/rep_connectivity_big.txt	-	-
 rep_connectivity_stale_undir	corpus/configs/rep_connectivity_stale_undir.txt	-	-
 rep_degreestats	corpus/configs/rep_degreestats.txt	-	-
 rep_degreestats_dead	corpus/configs/rep_degreestats_dead.txt	-	-
+rep_degreestats_down_nolinkable	corpus/configs/rep_degreestats_down_nolinkable.txt	-	-
 rep_graphprinter	corpus/configs/rep_graphprinter.txt	-	-
 rep_randremoval	corpus/configs/rep_randremoval.txt	-	-
 ex_hot	corpus/configs/ex_hot.txt	-	-
@@ -131,6 +132,7 @@ fuzz_two_daemons	corpus/configs/fuzz_two_daemons.txt	-	-
 fuzz_x_flag	corpus/configs/fuzz_x_flag.txt	-	-
 err_fuzz_daemon_prototype	corpus/configs/err_fuzz_daemon_prototype.txt	-	-
 err_fuzz_degreestats_nullgraph	corpus/configs/err_fuzz_degreestats_nullgraph.txt	-	-
+err_fuzz_undir_down_killed	corpus/configs/err_fuzz_undir_down_killed.txt	-	-
 err_fuzz_degreestats_trace_null	corpus/configs/err_fuzz_degreestats_trace_null.txt	-	-
 err_fuzz_inet_empty	corpus/configs/err_fuzz_inet_empty.txt	-	-
 err_fuzz_init_not_control	corpus/configs/err_fuzz_init_not_control.txt	-	-

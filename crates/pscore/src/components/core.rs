@@ -175,10 +175,11 @@ impl OverlayGraph {
     ) -> SimResult<Vec<i32>> {
         let node = network.get(i);
         let linkable = protocols.linkable(self.pid)?;
+        let degree = linkable.degree(node, network);
         if !network.is_up(node) {
             return Ok(Vec::new());
         }
-        Ok((0..linkable.degree(node, network))
+        Ok((0..degree)
             .map(|k| linkable.neighbor(node, k, network))
             .filter(|&n| network.is_up(n))
             .map(|n| network.index(n))

@@ -1,0 +1,16 @@
+# AvgBalance takes all nodes down at cycle 0. OverlayGraph.degree returns 0 for
+# a down node before it casts the protocol to Linkable, so DegreeStats works on a
+# protocol that is no Linkable.
+random.seed 1
+network.size 3
+simulation.cycles 2
+protocol.lnk IdleProtocol
+protocol.b AvgBalance
+protocol.b.linkable lnk
+control.live DegreeStats
+control.live.protocol b
+control.live.from 1
+control.dead DegreeStats
+control.dead.protocol b
+control.dead.linktype dead
+control.dead.from 1

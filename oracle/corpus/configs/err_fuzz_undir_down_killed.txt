@@ -1,0 +1,21 @@
+# Found by the fuzzer. AvgBalance takes nodes down at cycle 0 and MethodInvoker
+# clears their caches at cycle 1. OverlayGraph.getNeighbours asks for the degree
+# before it checks that the node is up, so the undirected graph cannot be built
+# and GraphStats fails, although it is asked for no statistics.
+random.seed 1
+network.size 3
+simulation.cycles 2
+protocol.lnk SimpleNewscast
+protocol.lnk.cache 2
+protocol.b AvgBalance
+protocol.b.linkable lnk
+init.w WireRingLattice
+init.w.protocol lnk
+init.w.k 2
+control.k MethodInvoker
+control.k.protocol lnk
+control.k.method onKill
+control.k.at 1
+control.s GraphStats
+control.s.protocol lnk
+control.s.undir
