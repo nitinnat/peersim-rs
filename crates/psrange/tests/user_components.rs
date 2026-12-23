@@ -3,9 +3,9 @@
 
 use pscore::cli::{self, Components};
 use pscore::{CdProtocol, Control, NodeId, Pid, Protocol, Registry, Sim, SimResult, SimRng};
-use std::io::{stdin, Read, Write};
+use std::io::{stdin, BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{abort, exit, Command, Output};
+use std::process::{abort, exit, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -30,6 +30,8 @@ impl<R: SimRng> CdProtocol<R> for Hello {
         Ok(())
     }
 }
+
+static REGISTERED: AtomicU32 = AtomicU32::new(0);
 
 struct Early;
 
@@ -60,6 +62,16 @@ impl<R: SimRng> Control<R> for Probe {
                 sim.println(format_args!("simulated {}", self.n));
                 print!("unfinished {}", self.n);
             }
+            "print much" => {
+                for line in 0..20_000 {
+                    sim.println(format_args!("line {line} of {}", self.n));
+                }
+            }
+            "registrations" => sim.println(REGISTERED.load(Ordering::Relaxed)),
+            "pause" => {
+                sim.println("before the pause");
+                await_file("resume");
+            }
             "exit" => exit(self.n - 1),
             "abort" if self.n == 2 => abort(),
             "write" => {
@@ -72,10 +84,7 @@ impl<R: SimRng> Control<R> for Probe {
             }
             "meet" => {
                 std::fs::write(format!("met{}", self.n), "").unwrap();
-                let start = Instant::now();
-                while !Path::new(&format!("met{}", 3 - self.n)).exists() {
-                    assert!(start.elapsed() < Duration::from_secs(20), "ran alone");
-                }
+                await_file(&format!("met{}", 3 - self.n));
             }
             "read" => {
                 let (sender, input) = mpsc::channel();
@@ -92,10 +101,18 @@ impl<R: SimRng> Control<R> for Probe {
     }
 }
 
+fn await_file(path: &str) {
+    let start = Instant::now();
+    while !Path::new(path).exists() {
+        assert!(start.elapsed() < Duration::from_secs(20), "no file {path}");
+    }
+}
+
 struct Mine;
 
 impl Components for Mine {
     fn register<R: SimRng>(registry: &mut Registry<R>) {
+        REGISTERED.fetch_add(1, Ordering::Relaxed);
         registry.protocol("user.Hello", |_, _| Ok(Box::new(Hello)));
         registry.control("user.Early", |_, _| Ok(Box::new(Early)));
         registry.control("user.Probe", |prefix, sim| {
@@ -129,7 +146,10 @@ fn main() {
             sweeps();
             points_run_at_once();
             only_reused_processes_keep_statics();
+            points_of_a_process_share_the_registry();
             direct_output_keeps_its_place();
+            much_output_is_complete();
+            output_shows_up_during_the_run();
             a_point_can_end_its_process();
             if cfg!(unix) {
                 stdin_is_empty();
@@ -165,15 +185,19 @@ fn sweeps() {
     }
 }
 
-fn probe(command: &str, jobs: &str, does: &str, points: &str) -> (Option<i32>, String, String) {
-    let output = Command::new(std::env::current_exe().unwrap())
+fn probe_command(command: &str, jobs: &str, does: &str, points: &str) -> Command {
+    let mut process = Command::new(std::env::current_exe().unwrap());
+    process
         .current_dir(env!("CARGO_TARGET_TMPDIR"))
         .args([command, "--jobs", jobs, "random.seed=1", "simulation.cycles=1"])
         .args(["network.size=1", "control.p=user.Probe", "control.p.at=0"])
         .args([format!("control.p.does={does}"), format!("range.n=n;{points}")])
-        .env("PEERSIM_COMPAT", "")
-        .output()
-        .unwrap();
+        .env("PEERSIM_COMPAT", "");
+    process
+}
+
+fn probe(command: &str, jobs: &str, does: &str, points: &str) -> (Option<i32>, String, String) {
+    let output = probe_command(command, jobs, does, points).output().unwrap();
     let stdout = String::from_utf8(output.stdout).unwrap();
     let stderr = String::from_utf8(output.stderr).unwrap();
     (output.status.code(), stdout, stderr)
@@ -197,6 +221,11 @@ fn only_reused_processes_keep_statics() {
     }
 }
 
+fn points_of_a_process_share_the_registry() {
+    let (_, stdout, _) = probe("sweep-reused", "1", "registrations", "1:3");
+    assert_eq!(stdout.split_whitespace().collect::<Vec<_>>(), ["1"; 3]);
+}
+
 fn direct_output_keeps_its_place() {
     let expected = probe("sweep", "1", "print", "1:40");
     assert_eq!(expected.0, Some(0));
@@ -205,6 +234,29 @@ fn direct_output_keeps_its_place() {
     for (command, jobs) in [("sweep", "8"), ("sweep-reused", "1"), ("sweep-reused", "8")] {
         assert_eq!(probe(command, jobs, "print", "1:40"), expected, "{command} {jobs}");
     }
+}
+
+fn much_output_is_complete() {
+    let expected = probe("sweep", "1", "print much", "1:6");
+    assert_eq!(expected.1.matches("line 19999 of ").count(), 6);
+    for jobs in ["1", "3"] {
+        assert!(probe("sweep-reused", jobs, "print much", "1:6") == expected, "{jobs}");
+    }
+}
+
+fn output_shows_up_during_the_run() {
+    let resume = format!("{}/resume", env!("CARGO_TARGET_TMPDIR"));
+    let _ = std::fs::remove_file(&resume);
+    let mut sweep = probe_command("sweep-reused", "1", "pause", "1,2")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(sweep.stdout.take().unwrap()).lines().map(Result::unwrap);
+    assert!(lines.any(|line| line == "before the pause"));
+    std::fs::write(&resume, "").unwrap();
+    assert!(lines.any(|line| line == "before the pause"));
+    assert!(sweep.wait().unwrap().success());
 }
 
 fn a_point_can_end_its_process() {

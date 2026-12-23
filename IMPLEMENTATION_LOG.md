@@ -274,6 +274,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Compared with the same code before the change at 250,000 nodes and degree 5, 20 and 50: `ed_basic` takes 18% to 20% less time, and 23% to 24% less on top of the event queue change. Memory is lower in all of these. It rises when many nodes have long lists and the rest have none: from 16 to 36 MiB if 13% of 100,000 nodes have 55 neighbors. A row takes at most 256 bytes.
 - Rejected by measurement: a fixed inline size gains only when the lists fit, and costs 15% to 22% in `cd_basic` at degree 50. One shared buffer with an offset per node still needs two distant reads and gained 1% to 10% in `ed_basic`. Moving the capacity next to a `Vec` alone gained nothing measurable in `ed_basic`.
 - Traces, stdout and stderr of all 166 corpus entries are the same as before in both modes. The full suite passed and 3,000 fresh random configurations had no divergences.
+
 ## 2026-12-22 — Parallel sweeps
 
 - `rangesim` runs points on all cores, or `--jobs N` at a time (#53). Output, seeds, failures and warnings are the same as one at a time. A finished point waits for the earlier ones, and at most 64 MiB of output waits in memory before the points writing it are held back.
@@ -319,6 +320,17 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - The cost is build time. A clean build of the two tools takes about 11 s instead of 5 s on 15 cores, and a rebuild after a change in `pscore` 8 s instead of 2 s. Building everything with the tests on 4 cores takes about 50 s instead of 20 s, which CI pays as well. The `peersim` binary is a fifth smaller.
 - A program that depends on the crates uses its own profile, so this does not reach it. The README does not mention that, because the gain is small.
 - `panic = "abort"` is out because panics are caught, and `target-cpu=native` because results must not depend on the machine.
+
+## 2026-12-23 — Fixed cost of a run in a sweep
+
+- The points that a worker of `rangesim` runs share one registry of components (#72). Building it, with a hash of every class name on the classpath, was the largest cost outside the simulation. `Components::register` therefore runs once per process.
+- The worker signals the end of a point on its stdin, which is now a socket on Unix. The sweep waits for that before it reads the output, a few milliseconds at most each time. Before, each of about 150 writes of a short run woke it. Output still goes through a pipe as it is printed, so its order, the last lines of a run that is killed, and the limit on waiting output stay as they were. Output of long runs still shows up at once. After a worker has printed more than half a pipe at once, its output is read without waiting.
+- A line on stderr is one write instead of one per part of its text.
+- `get_linkable` finds the first linkable without building the error of a missing one, which helps cycle-driven runs.
+- On ARM64 with 15 jobs, sweeps complete 2.25 times as many runs per second for `cd_basic` with 1,000 nodes, 1.18 times with 10,000, and 1.12 times for `ed_basic` with 1,000. What is left is nearly all simulation: 15 separate `peersim` processes with many experiments each are about as fast.
+- Every point still reads the configuration file and tries to open every argument as a file. So a file that changes during a sweep affects the later points, as in Java. Reading and parsing take about 3% of a run with 1,000 nodes together, too little to give that up or to keep a cache.
+- Also rejected: giving a worker its next point in advance gained nothing. Joining the stdout lines and the stderr lines of a point would save writes, but whoever shows both, such as a terminal or `docker logs`, would no longer see them in order.
+- Stdout, stderr, exit codes, traces and files of all 166 corpus entries are the same as before in both modes, also as sweeps. 3,000 fresh random configurations had no divergences from Java.
 
 ## 2026-12-23 — Third benchmark set
 

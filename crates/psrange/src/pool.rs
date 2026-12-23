@@ -2,8 +2,12 @@
 //! order of the points.
 //!
 //! A worker is the calling program, started again with the arguments of its first point. It
-//! reads those of further points from the pipe it got as stdin and marks in its output where a point ends. Stdout
-//! and stderr are one pipe, so the order of their lines is kept.
+//! reads those of further points from its stdin and marks in its output where a point ends.
+//! Stdout and stderr are one pipe, so the order of their lines is kept.
+//!
+//! On Unix that stdin is a socket on which the worker also signals its markers. The sweep waits
+//! for a signal before it reads the output, because waking up for every line costs more than
+//! the rest of a short run.
 //!
 //! Workers are processes and not threads because a point can end its whole process: when an
 //! allocation fails, when the system runs out of memory and when a component calls `exit`.
@@ -11,13 +15,16 @@
 
 use crate::restart;
 use pscore::cli::{self, Components, UNREAD_WARNING};
+use std::cell::OnceCell;
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::io::{self, BufRead, BufReader, PipeReader, Read, Write};
-use std::process::{exit, Child, ChildStdin, Stdio};
+use std::process::{exit, Child, Command, Stdio};
 use std::rc::Rc;
 use std::sync::{mpsc, Condvar, Mutex};
 use std::thread;
+#[cfg(unix)]
+use std::{fs::File, os::fd::OwnedFd, os::unix::net::UnixStream, time::Duration};
 
 /// The environment variable with the text that sets a worker's markers apart from its output.
 const TOKEN: &str = "PEERSIM_WORKER_TOKEN";
@@ -40,6 +47,13 @@ impl Markers {
 /// How much output of later points is kept before they have to wait for the earlier ones.
 const MAX_BUFFERED: usize = 64 << 20;
 const MAX_UNPUBLISHED: usize = 1 << 16;
+/// How much a pipe holds on Linux.
+const PIPE_SIZE: usize = 1 << 16;
+
+#[cfg(unix)]
+type WorkerStdin = UnixStream;
+#[cfg(not(unix))]
+type WorkerStdin = std::process::ChildStdin;
 
 pub struct Point {
     /// The line that announces the point.
@@ -119,7 +133,7 @@ struct Pool<'a, F> {
     /// Signals that output was printed.
     printed: Condvar,
     /// The stdin of each worker. A worker ends itself when its stdin is closed.
-    stdins: Vec<Mutex<Option<ChildStdin>>>,
+    stdins: Vec<Mutex<Option<WorkerStdin>>>,
     /// Held while a worker starts. Without it another worker started at the same time could
     /// inherit its pipes on systems that cannot create them closed on `exec`.
     starting: Mutex<()>,
@@ -128,6 +142,26 @@ struct Pool<'a, F> {
 struct Worker {
     process: Child,
     output: BufReader<PipeReader>,
+    /// Whether the signal of the next marker has arrived.
+    signaled: bool,
+    /// Whether it has printed so much at once that it may have had to wait for the reader.
+    bulky: bool,
+}
+
+/// Starts a worker. The wait for its signals ends early now and then, so that the output of a
+/// long run still shows up as it comes.
+#[cfg(unix)]
+fn spawn(command: &mut Command) -> io::Result<(Child, Option<WorkerStdin>)> {
+    let (ours, theirs) = UnixStream::pair()?;
+    ours.set_read_timeout(Some(Duration::from_millis(1)))?;
+    Ok((command.stdin(Stdio::from(OwnedFd::from(theirs))).spawn()?, Some(ours)))
+}
+
+#[cfg(not(unix))]
+fn spawn(command: &mut Command) -> io::Result<(Child, Option<WorkerStdin>)> {
+    let mut process = command.stdin(Stdio::piped()).spawn()?;
+    let stdin = process.stdin.take();
+    Ok((process, stdin))
 }
 
 impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
@@ -223,28 +257,58 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
     fn start_worker(&self, slot: usize, point: &[String]) -> io::Result<Worker> {
         let _starting = self.starting.lock().unwrap();
         let (reader, writer) = io::pipe()?;
-        let mut process = restart(self.args)?
-            .args(point)
-            .env(TOKEN, &self.token)
-            .stdin(Stdio::piped())
-            .stdout(writer.try_clone()?)
-            .stderr(writer)
-            .spawn()?;
-        *self.stdins[slot].lock().unwrap() = process.stdin.take();
+        let (process, stdin) = spawn(
+            restart(self.args)?
+                .args(point)
+                .env(TOKEN, &self.token)
+                .stdout(writer.try_clone()?)
+                .stderr(writer),
+        )?;
+        *self.stdins[slot].lock().unwrap() = stdin;
         if self.state.lock().unwrap().error.is_some() {
             self.close(slot);
         }
-        Ok(Worker { process, output: BufReader::with_capacity(1 << 16, reader) })
+        let output = BufReader::with_capacity(PIPE_SIZE, reader);
+        Ok(Worker { process, output, signaled: false, bulky: false })
+    }
+
+    /// Waits a moment for the worker to signal a marker, and returns whether it did.
+    #[cfg(unix)]
+    fn await_signal(&self, slot: usize) -> bool {
+        let mut stdin = self.stdins[slot].lock().unwrap();
+        stdin.as_mut().is_some_and(|stdin| matches!(stdin.read(&mut [0]), Ok(1)))
+    }
+
+    #[cfg(not(unix))]
+    fn await_signal(&self, _: usize) -> bool {
+        false
+    }
+
+    /// Reads more output of a worker and returns whether there is any.
+    fn fill(&self, slot: usize, worker: &mut Worker) -> io::Result<bool> {
+        if !worker.signaled && !worker.bulky {
+            worker.signaled = self.await_signal(slot);
+        }
+        let size = worker.output.fill_buf()?.len();
+        worker.bulky |= size > PIPE_SIZE / 2;
+        Ok(size > 0)
     }
 
     /// Gives an idle worker its next point, or that point to a new worker if it has died.
     fn reuse_worker(&self, mut worker: Worker, slot: usize, point: &[String]) -> io::Result<Worker> {
         self.send(slot, ([self.args, point].concat().join("\0") + "\0\0").as_bytes());
-        if worker.output.fill_buf()?.is_empty() {
+        if !self.fill(slot, &mut worker)? {
             worker.process.wait()?;
             return self.start_worker(slot, point);
         }
         Ok(worker)
+    }
+
+    /// Takes the signal of a marker that has been read. It was sent before the marker.
+    fn end_signal(&self, slot: usize, worker: &mut Worker) {
+        if !std::mem::take(&mut worker.signaled) {
+            self.await_signal(slot);
+        }
     }
 
     /// Passes on what a point prints until it ends, and returns whether the worker lives on.
@@ -254,9 +318,13 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         let mut line = Vec::new();
         let status = loop {
             let mut status = None;
+            if worker.output.buffer().is_empty() {
+                self.fill(slot, worker)?;
+            }
             let ended = worker.output.read_until(b'\n', &mut line)? == 0;
             if line.ends_with(self.markers.turn.as_bytes()) {
                 line.truncate(line.len() - self.markers.turn.len());
+                self.end_signal(slot, worker);
                 self.publish(index, &mut output)?;
                 self.await_turn(index);
                 self.send(slot, b"\0");
@@ -280,7 +348,10 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
             }
         };
         let passed = match status {
-            Some(passed) => passed,
+            Some(passed) => {
+                self.end_signal(slot, worker);
+                passed
+            }
             None => {
                 let passed = worker.process.wait()?.success();
                 self.close(slot);
@@ -410,10 +481,10 @@ fn receive(input: &mut impl BufRead) -> io::Result<Vec<String>> {
     }
 }
 
-/// Moves the pipe with the work to another descriptor, so that components find stdin empty.
+/// Moves the socket with the work to another descriptor, so that components find stdin empty.
+/// Returns it with the function that signals a marker.
 #[cfg(unix)]
-fn take_stdin() -> io::Result<impl Read> {
-    use std::fs::File;
+fn take_stdin() -> io::Result<(impl Read, impl Fn())> {
     use std::os::fd::{AsFd, AsRawFd};
 
     let work = io::stdin().as_fd().try_clone_to_owned()?;
@@ -422,12 +493,15 @@ fn take_stdin() -> io::Result<impl Read> {
     if unsafe { libc::dup2(empty.as_raw_fd(), libc::STDIN_FILENO) } == -1 {
         return Err(io::Error::last_os_error());
     }
-    Ok(File::from(work))
+    let work = File::from(work);
+    let signals = work.try_clone()?;
+    // fails if the sweep has ended, which ends the worker too
+    Ok((work, move || drop((&signals).write_all(&[0]))))
 }
 
 #[cfg(not(unix))]
-fn take_stdin() -> io::Result<impl Read> {
-    Ok(io::stdin())
+fn take_stdin() -> io::Result<(impl Read, impl Fn())> {
+    Ok((io::stdin(), || {}))
 }
 
 /// The worker's side: runs the point in `args`, then those it receives if its process may be
@@ -435,8 +509,8 @@ fn take_stdin() -> io::Result<impl Read> {
 pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
     let markers = Markers::new(&std::env::var(TOKEN).unwrap_or_default());
     std::env::remove_var(TOKEN);
-    let mut input = match take_stdin() {
-        Ok(input) => BufReader::new(input),
+    let (mut input, signal) = match take_stdin() {
+        Ok((input, signal)) => (BufReader::new(input), Rc::new(signal)),
         Err(error) => {
             eprintln!("rangesim: {error}");
             return 1;
@@ -451,17 +525,21 @@ pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
         exit(1);
     });
     let messages = Rc::new(messages);
+    let registry = OnceCell::new();
     loop {
         let turn = Rc::clone(&messages);
         let marker = markers.turn.clone();
+        let signal_turn = Rc::clone(&signal);
         let before_files = Box::new(move || {
+            signal_turn();
             print!("{marker}");
             let _ = turn.recv();
         });
-        let code = cli::run_point::<C>(args, Some(before_files));
+        let code = cli::run_point::<C>(args, Some(before_files), &registry);
         if !C::REUSE_PROCESS {
             return code;
         }
+        signal();
         print!("{}", if code == 0 { &markers.passed } else { &markers.failed });
         match messages.recv() {
             Ok(message) => args = message,
