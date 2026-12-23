@@ -1,17 +1,17 @@
 [package]
 name = "peersim-range"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Parameter sweeps and configuration checks for PeerSim simulations"
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
-peersim-config = { version = "0.1.0", path = "../peersim-config" }
-peersim-core = { version = "0.1.0", path = "../peersim-core" }
-peersim-javafmt = { version = "0.1.0", path = "../peersim-javafmt" }
-peersim-javarand = { version = "0.1.0", path = "../peersim-javarand" }
-peersim-kernel = { version = "0.1.0", path = "../peersim-kernel" }
+peersim-config = { version = "0.2.0", path = "../peersim-config" }
+peersim-core = { version = "0.2.0", path = "../peersim-core" }
+peersim-javafmt = { version = "0.2.0", path = "../peersim-javafmt" }
+peersim-javarand = { version = "0.2.0", path = "../peersim-javarand" }
+peersim-kernel = { version = "0.2.0", path = "../peersim-kernel" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

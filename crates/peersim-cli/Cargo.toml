@@ -1,13 +1,13 @@
 [package]
 name = "peersim-cli"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "The peersim command, a peer-to-peer network simulator that runs PeerSim 1.0.5 configurations"
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
-peersim-core = { version = "0.1.0", path = "../peersim-core" }
+peersim-core = { version = "0.2.0", path = "../peersim-core" }
 
 [[bin]]
 name = "peersim"

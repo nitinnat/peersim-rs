@@ -1,6 +1,6 @@
 [package]
 name = "peersim-trace"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Writer, reader and comparison of PeerSim simulation traces"
 license.workspace = true

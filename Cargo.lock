@@ -139,7 +139,7 @@ dependencies = [
 
 [[package]]
 name = "own-components"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "peersim-core",
  "peersim-range",
@@ -147,14 +147,14 @@ dependencies = [
 
 [[package]]
 name = "peersim-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "peersim-core",
 ]
 
 [[package]]
 name = "peersim-config"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "num-bigint",
  "peersim-javacoll",
@@ -164,7 +164,7 @@ dependencies = [
 
 [[package]]
 name = "peersim-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "peersim-config",
  "peersim-graph",
@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "peersim-graph"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "peersim-javacoll",
  "peersim-javarand",
@@ -185,33 +185,33 @@ dependencies = [
 
 [[package]]
 name = "peersim-javacoll"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "peersim-javafmt"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "peersim-javamath"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "peersim-javarand"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "peersim-javamath",
 ]
 
 [[package]]
 name = "peersim-kernel"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "peersim-javamath",
 ]
 
 [[package]]
 name = "peersim-range"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "peersim-config",
@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "peersim-trace"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "sha2",
