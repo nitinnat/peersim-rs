@@ -11,6 +11,7 @@
 
 use crate::restart;
 use pscore::cli::{self, Components, UNREAD_WARNING};
+use std::cell::OnceCell;
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::io::{self, BufRead, BufReader, PipeReader, Read, Write};
@@ -451,6 +452,7 @@ pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
         exit(1);
     });
     let messages = Rc::new(messages);
+    let registry = OnceCell::new();
     loop {
         let turn = Rc::clone(&messages);
         let marker = markers.turn.clone();
@@ -458,7 +460,7 @@ pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
             print!("{marker}");
             let _ = turn.recv();
         });
-        let code = cli::run_point::<C>(args, Some(before_files));
+        let code = cli::run_point::<C>(args, Some(before_files), &registry);
         if !C::REUSE_PROCESS {
             return code;
         }

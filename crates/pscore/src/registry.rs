@@ -4,6 +4,7 @@ use crate::error::SimResult;
 use crate::protocol::{Control, NextCycleEvent, NodeInitializer, Protocol};
 use crate::sim::{Sim, SimRng};
 use psconfig::ClassRegistry;
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 /// The Java constructor taking the component's configuration prefix.
@@ -36,6 +37,7 @@ impl<R: SimRng> Default for ClassEntry<R> {
 /// but no constructor is reported as unsupported when a configuration uses it.
 pub struct Registry<R: SimRng> {
     names: Vec<String>,
+    classes: OnceCell<ClassRegistry>,
     entries: HashMap<String, ClassEntry<R>>,
     /// The initial value of `Sim::reuse_slots`. Registering a component turns it off, because
     /// its class may not meet the conditions given there.
@@ -49,6 +51,7 @@ impl<R: SimRng> Default for Registry<R> {
                 .lines()
                 .map(str::to_string)
                 .collect(),
+            classes: OnceCell::new(),
             entries: HashMap::new(),
             reuse_slots: false,
         }
@@ -68,6 +71,7 @@ impl<R: SimRng> Registry<R> {
         self.reuse_slots = false;
         if !self.entries.contains_key(class) && !self.names.iter().any(|n| n == class) {
             self.names.push(class.to_string());
+            self.classes.take();
         }
         self.entries.entry(class.to_string()).or_default()
     }
@@ -96,7 +100,7 @@ impl<R: SimRng> Registry<R> {
         self.entries.get(class)
     }
 
-    pub(crate) fn class_registry(&self) -> ClassRegistry {
-        ClassRegistry::new(&self.names)
+    pub(crate) fn classes(&self) -> &ClassRegistry {
+        self.classes.get_or_init(|| ClassRegistry::new(&self.names))
     }
 }
