@@ -11,7 +11,7 @@
 use super::ed::Log;
 use super::{Engine, Schedule};
 use crate::error::{SimError, SimResult};
-use crate::local::{Local, LocalCtx, LocalProtocol};
+use crate::local::{take_message, Local, LocalCtx, LocalProtocol};
 use crate::network::{FailState, Network, NodeId};
 use crate::prefetch::prefetch;
 use crate::protocol::{Cadence, Control, Delivery, Event, Linkable, Pid};
@@ -235,8 +235,11 @@ impl<M> Calendar<M> {
     }
 
     fn recycle(&mut self, mut events: Vec<Due<M>>) {
-        events.clear();
-        self.spare = events;
+        // or in time every buffer would be as large as the fullest window needs
+        if events.capacity() <= 4 * events.len() {
+            events.clear();
+            self.spare = events;
+        }
     }
 
     /// Moves the windows after `now` from `far` to `ring`.
@@ -669,7 +672,10 @@ impl<R: SimRng, P: LocalProtocol> Lane<R> for NodeLane<P> {
                 })?;
                 (node, What::Cycle(cadence, while_down))
             }
-            Queued::Message { event, node, .. } => (node, What::Message(*event.downcast()?)),
+            Queued::Message { event, node, .. } => match take_message(event, &mut Vec::new())? {
+                Some(message) => (node, What::Message(message)),
+                None => return Ok(()),
+            },
         };
         // no node has this sender
         let order = u64::from(priority) << 32 | u64::from(u32::MAX);
@@ -788,6 +794,25 @@ mod tests {
         for parts in [1, 2, 3, 8, 1000] {
             assert_eq!(run(Some(parts)), expected, "{parts} parts");
         }
+    }
+
+    #[test]
+    fn one_full_window_does_not_enlarge_all_buffers() {
+        let mut calendar = Calendar::<()>::new(0);
+        for now in 0..3_000 {
+            for ahead in 1..100 {
+                let copies = if (now + ahead) % 97 == 0 { 100 } else { 1 };
+                for _ in 0..copies {
+                    calendar.push(Due::new((now + ahead, 0, 0), NodeId(1), What::Message(())));
+                }
+            }
+            if let Some((events, _)) = calendar.next(now + 1) {
+                calendar.recycle(events);
+            }
+        }
+        let events = calendar.events().count();
+        let capacity: usize = calendar.ring.iter().map(Vec::capacity).sum();
+        assert!(capacity < 8 * events, "{capacity} for {events}");
     }
 
     #[test]

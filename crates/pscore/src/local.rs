@@ -1,12 +1,13 @@
 //! Protocols whose handlers change only their own node.
 
 use crate::engine::windows::{Lane, NodeLane};
-use crate::error::SimResult;
+use crate::error::{SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::prefetch::prefetch;
 use crate::protocol::{CdProtocol, EdProtocol, Event, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng};
 use javarand::RandomSource;
+use std::any::Any;
 
 /// A protocol whose handlers read and change one node and reach others only by message.
 /// Wrapped in [`Local`] it runs in every engine, including event-driven runs in time windows
@@ -117,7 +118,7 @@ pub trait LocalCtx<M> {
 }
 
 /// A message in a box that is used again for later ones.
-struct Envelope<M>(Option<M>);
+pub(crate) struct Envelope<M>(Option<M>);
 
 impl<M: Event> Event for Envelope<M> {
     fn java_class(&self) -> &'static str {
@@ -128,6 +129,26 @@ impl<M: Event> Event for Envelope<M> {
         if let Some(message) = &self.0 {
             message.node_refs(visit);
         }
+    }
+}
+
+/// The message in an event, which a control may have sent without an envelope.
+#[inline(always)]
+pub(crate) fn take_message<M: Event>(
+    event: Box<dyn Event>,
+    spare: &mut Vec<Box<Envelope<M>>>,
+) -> SimResult<Option<M>> {
+    // checks one type in the usual case, and so cannot name the class of a wrong event
+    match (event as Box<dyn Any>).downcast::<Envelope<M>>() {
+        Ok(mut envelope) => {
+            let message = envelope.0.take();
+            spare.push(envelope);
+            Ok(message)
+        }
+        Err(event) => match event.downcast() {
+            Ok(message) => Ok(Some(*message)),
+            Err(_) => Err(SimError::class_cast("java.lang.Object", std::any::type_name::<M>())),
+        },
     }
 }
 
@@ -235,15 +256,7 @@ impl<R: SimRng, P: LocalProtocol> EdProtocol<R> for Local<P> {
         event: Box<dyn Event>,
         sim: &mut Sim<R>,
     ) -> SimResult<()> {
-        let message = if event.is::<Envelope<P::Message>>() {
-            let mut envelope = event.downcast::<Envelope<P::Message>>()?;
-            let message = envelope.0.take();
-            self.spare.push(envelope);
-            message
-        } else {
-            Some(*event.downcast()?)
-        };
-        let Some(message) = message else {
+        let Some(message) = take_message(event, &mut self.spare)? else {
             return Ok(());
         };
         let spare = &mut self.spare;
@@ -252,7 +265,8 @@ impl<R: SimRng, P: LocalProtocol> EdProtocol<R> for Local<P> {
     }
 }
 
-/// The context in the engines that run one event at a time.
+/// The context in the engines that run one event at a time. Calls that are not inlined take 4%
+/// of the time of small networks.
 struct SimCtx<'a, R: SimRng, M> {
     sim: &'a mut Sim<R>,
     node: NodeId,
@@ -261,7 +275,7 @@ struct SimCtx<'a, R: SimRng, M> {
 }
 
 impl<R: SimRng, M: Event> SimCtx<'_, R, M> {
-    #[inline]
+    #[inline(always)]
     fn envelope(&mut self, message: M) -> Box<dyn Event> {
         match self.spare.pop() {
             Some(mut envelope) => {
@@ -303,7 +317,7 @@ impl<R: SimRng, M: Event> LocalCtx<M> for SimCtx<'_, R, M> {
         Ok(linkable.neighbor(self.node, i, &self.sim.network))
     }
 
-    #[inline]
+    #[inline(always)]
     fn random_neighbor(&mut self) -> SimResult<Option<NodeId>> {
         let sim = &mut *self.sim;
         let linkable = sim.protocols.linkable(sim.linkable_pid(self.pid)?)?;
@@ -315,7 +329,7 @@ impl<R: SimRng, M: Event> LocalCtx<M> for SimCtx<'_, R, M> {
         Ok(Some(linkable.neighbor(self.node, i, &sim.network)))
     }
 
-    #[inline]
+    #[inline(always)]
     fn send(&mut self, to: NodeId, message: M) -> SimResult<()> {
         let message = self.envelope(message);
         self.sim

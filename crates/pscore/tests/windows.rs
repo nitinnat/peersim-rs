@@ -97,6 +97,17 @@ impl<R: SimRng> Control<R> for Nothing {
     }
 }
 
+/// Runs a cycle of the first node.
+struct ExtraCycle;
+
+impl<R: SimRng> Control<R> for ExtraCycle {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        let pid = sim.config.lookup_pid("v")? as Pid;
+        sim.next_cycle(pid, sim.network.get(0))?;
+        Ok(false)
+    }
+}
+
 const BASE: &str = "random.seed 1\nnetwork.size 300\nsimulation.endtime 10000\n\
     protocol.l IdleProtocol\nprotocol.t UniformRandomTransport\n\
     protocol.t.mindelay 10\nprotocol.t.maxdelay 100\n\
@@ -141,6 +152,7 @@ fn run_with(config: &str, compat: bool, reuse_slots: bool) -> SimResult<Ended> {
     registry.protocol("user.Failing", |prefix, sim| {
         Ok(Box::new(Local::new(Failing(sim.config.get_long(&format!("{prefix}.time"))?), ())))
     });
+    registry.control("user.ExtraCycle", |_, _| Ok(Box::new(ExtraCycle)));
     registry.control("user.Nothing", |_, _| Ok(Box::new(Nothing)));
     registry.reuse_slots = reuse_slots;
     let mut properties = Properties::new();
@@ -200,6 +212,14 @@ fn the_length_of_the_windows_does_not_matter() {
             assert_eq!(state(&run(&split).unwrap()), expected, "{cycles} step {step}");
         }
     }
+}
+
+#[test]
+fn controls_can_run_cycles() {
+    let config = in_windows(BASE) + "control.c user.ExtraCycle\ncontrol.c.step 10\ncontrol.c.until 9000\n";
+    let (_, sent, received) = state(&run(&config).unwrap());
+    // 900 more messages and their answers than the 6,000 of the regular cycles
+    assert!(sent > 7_600 && received > 7_600, "{sent} {received}");
 }
 
 #[test]
