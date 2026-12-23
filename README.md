@@ -89,7 +89,7 @@ Without one, use the Docker command above. It leaves Linux binaries in `target/r
 | --- | --- |
 | `peersim <config> [key=value ...]` | Runs a simulation, with optional property overrides. |
 | `rangesim [--jobs N] <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)) on all cores, or `N` points at a time. Exits with 1 if any run failed or a range has no values. |
-| `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. It executes no initializers or controls and leaves files alone, so it misses errors that show up only when they run. Exits with 1 if there is any error. |
+| `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. It builds and initializes the network but runs no controls, so it misses errors that show up only when they run. It leaves files alone. Exits with 1 if there is any error. |
 | `tracediff <a> <b>` | Finds the first difference between two [traces](#comparing-two-runs). |
 
 The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.

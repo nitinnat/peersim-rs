@@ -1523,7 +1523,10 @@ impl<R: SimRng> Sim<R> {
 struct NullControl;
 
 impl<R: SimRng> Control<R> for NullControl {
-    fn execute(&mut self, _: &mut Sim<R>) -> SimResult<bool> {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        if sim.is_recovering() {
+            return Ok(false);
+        }
         Err(SimError::null_pointer("Control is null"))
     }
 }

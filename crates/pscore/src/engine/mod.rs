@@ -168,8 +168,7 @@ fn network_test<R: SimRng>(sim: &Sim<R>) -> SimResult<()> {
     Ok(())
 }
 
-/// `runInitializers` of both engines: all are constructed before the first one runs. Outside
-/// compatibility mode, a configuration check only constructs them.
+/// `runInitializers` of both engines: all are constructed before the first one runs.
 fn run_initializers<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let names = sim.config.get_names("init")?;
     let mut inits = Vec::with_capacity(names.len());
@@ -183,11 +182,7 @@ fn run_initializers<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
         if !sim.config.is_checking() {
             eprintln!("- Running initializer {name}: class {}", sim.class_name(name)?);
         }
-        let result = match init {
-            Ok(_) if sim.is_recovering() => Ok(false),
-            init => init.and_then(|mut init| init.execute(sim)),
-        };
-        if let Err(error) = result {
+        if let Err(error) = init.and_then(|mut init| init.execute(sim)) {
             sim.recover(error)?;
         }
     }

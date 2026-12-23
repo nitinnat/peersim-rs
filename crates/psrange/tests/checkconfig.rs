@@ -115,6 +115,18 @@ fn every_reported_error_fails_the_check() {
 }
 
 #[test]
+fn finds_errors_that_show_up_when_an_initializer_runs() {
+    let output = Command::new(env!("CARGO_BIN_EXE_checkconfig"))
+        .env("PEERSIM_COMPAT", "")
+        .args(["simulation.cycles=1", "network.size=3", "protocol.l=IdleProtocol"])
+        .args(["init.a=LinearDistribution", "init.a.protocol=l", "init.a.max=1"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(errors(&output).len(), 1, "{output:?}");
+}
+
+#[test]
 fn runs_no_control_and_touches_no_file() {
     let directory = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("checkconfig");
     let old = ["final00000000.graph", "init00000000.graph", "init.stream"];
