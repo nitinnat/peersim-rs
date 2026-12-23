@@ -66,14 +66,8 @@ impl<'a, R: SimRng> Overlay<'a, R> {
         self.linkable().degree(node, self.network) as i32
     }
 
-    fn up_neighbours(&self, i: i32) -> impl Iterator<Item = NodeId> + 'a {
-        let (network, from) = (self.network, node(self.network, i));
-        let linkable = self.linkable();
-        let degree = if network.is_up(from) {
-            linkable.degree(from, network)
-        } else {
-            0
-        };
+    fn up_neighbours(&self, from: NodeId, degree: usize) -> impl Iterator<Item = NodeId> + 'a {
+        let (network, linkable) = (self.network, self.linkable());
         (0..degree)
             .map(move |k| linkable.neighbor(from, k, network))
             .filter(move |&n| network.is_up(n))
@@ -89,7 +83,13 @@ impl<R: SimRng> Graph for Overlay<'_, R> {
     }
 
     fn neighbours(&self, i: i32) -> Vec<i32> {
-        self.up_neighbours(i)
+        let node = node(self.network, i);
+        // the original asks for the degree of a down node too, which throws if it was killed
+        let degree = self.linkable().degree(node, self.network);
+        if !self.network.is_up(node) {
+            return Vec::new();
+        }
+        self.up_neighbours(node, degree)
             .map(|n| self.network.index(n))
             .collect()
     }
@@ -111,7 +111,11 @@ impl<R: SimRng> Graph for Overlay<'_, R> {
     }
 
     fn degree(&self, i: i32) -> i32 {
-        self.up_neighbours(i).count() as i32
+        let node = node(self.network, i);
+        if !self.network.is_up(node) {
+            return 0;
+        }
+        self.up_neighbours(node, self.linkable().degree(node, self.network)).count() as i32
     }
 }
 

@@ -38,6 +38,7 @@ err_unknown_protocol_ref	1	Parameter "protocol\.nosuch" not found
 err_wirebymethod_no_method	1	No method wire in class GraphFactory
 err_fuzz_daemon_prototype	1	NullPointerException.*Network\.prototype
 err_fuzz_degreestats_nullgraph	1	NullPointerException
+err_fuzz_undir_down_killed	1	NullPointerException: Cannot read the array length because "this\.cache" is null
 err_fuzz_degreestats_trace_null	1	NullPointerException
 err_fuzz_inet_empty	1	ArrayIndexOutOfBoundsException
 err_fuzz_init_not_control	1	ClassCastException.*Scheduler
