@@ -366,3 +366,23 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - The adapter made small networks 4% slower in the normal engine until its calls were inlined and a message needed only one type check. Now the difference is within the noise.
 - Review found two slow cases. With a step of many thousand smallest delays, all pending cycles were read again every 1,024 windows, and a control read the whole window it split: up to 50 times slower than the normal engine. Events now wait in blocks of 1,024 windows, a bitmap skips empty windows, and a split window keeps its events sorted by time. These cases now take from 30% less to 35% more time than the normal engine.
 - Review also found that an error raised with `throw` ended the run at once, so the reported one depended on the order of the nodes. It now counts like a returned one.
+
+## 2026-12-23 — Time windows on several threads (not merged)
+
+- `simulation.threads=N` splits the nodes into contiguous parts, one per thread, and gives byte-identical output for every N. This is step 2 of #60. It stays on the branch `feature/time-window-threads`, because it misses both speed limits set for it: 8 threads at least 4 times as fast as one at 250,000 nodes, and no size slower than with one.
+- One barrier per window. The last thread to arrive picks the next window, and messages go through mailboxes with two sides, so that no second barrier is needed. Threads live from one control to the next. An error, a `throw` or a panic counts by its key, and all threads finish the window first. If a thread is lost, the others stop.
+- The number of parts follows the events per window, and the split follows the pending events. Neither shows in the results. `rangesim` runs as many points at once as there are cores divided by `simulation.threads`, unless `--jobs` is given.
+- Verified with a TLA+ model (`docs/verification`): 5.4 million states with two threads, 39 million with three, and termination in a smaller configuration. Six deliberate defects in the model were all found. 3,000 random configurations with churn, loss, stopping controls and failures gave the same result for 1, 2, 3, 8 and 15 threads. ThreadSanitizer found nothing in 60 of them, nor did Miri in the barrier and the mailboxes with 32 seeds.
+- `AverageED` with 5 neighbors, 15 cycles and delays of 10 to 100, medians of 15 to 21 alternating runs (10 at 1,000,000) on a quiet 15-core ARM64 laptop with 5 fast and 10 slower cores. How many times as fast as one thread, whole runs / event loop with controls:
+
+  | Nodes | One thread | 2 | 4 | 8 | 15 |
+  | ---: | ---: | ---: | ---: | ---: | ---: |
+  | 1,000 | 2.0 ms | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 | 1.01 / 1.00 |
+  | 10,000 | 14.9 ms | 1.31 / 1.36 | 1.30 / 1.35 | 1.31 / 1.36 | 1.47 / 1.57 |
+  | 50,000 | 74.4 ms | 1.51 / 1.59 | 2.19 / 2.45 | 1.80 / 1.95 | 0.74 / 0.73 |
+  | 250,000 | 413 ms | 1.63 / 1.71 | 2.46 / 2.76 | 2.77 / 3.16 | 2.58 / 2.93 |
+  | 1,000,000 | 2,618 ms | 1.74 / 1.79 | 2.94 / 3.20 | 3.57 / 4.02 | 3.86 / 4.42 |
+
+- What limits it at 250,000 nodes: a window is only about 60 µs of work per thread, and every window waits for the slowest thread. Threads on the slower cores take about 1.5 times as long for the same number of events. Setup and controls stay on one thread and take about 50 ms.
+- What did not help: more parts than threads with work stealing, with and without a preference for the last thread, one large part per thread and small shared ones, larger parts for faster threads, a barrier without a mutex, prefetching the neighbor lists. Moving a part to another core costs more than the wait it saves. Buffers of fixed size made the first cycle faster but one thread slower.
+- What helped: spinning for about 0.2 ms before sleeping (270 to 154 ms), windows of exactly the smallest delay, and growing buffers in the memory of the thread that uses them.

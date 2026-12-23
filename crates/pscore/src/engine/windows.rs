@@ -5,12 +5,14 @@
 //! its nodes cannot affect each other before it ends. Each node runs its events in the order
 //! of their keys, whatever the order of the nodes. Controls run between two windows.
 //!
-//! One [`Shard`] runs all nodes here. It has all that a thread needs for a part of them, apart
-//! from handing over the messages to the other parts at the end of a window.
+//! The nodes are split into parts, one per thread. Within a window each part takes only what is
+//! its own, and at its end the parts exchange messages (see [`super::team`]). How many parts and
+//! threads there are never shows in the results.
 
 use super::ed::Log;
+use super::team::{Mail, Plan, Report, Team, NEVER};
 use super::{Engine, Schedule};
-use crate::error::{catch, SimError, SimResult};
+use crate::error::{SimError, SimResult};
 use crate::local::{take_message, Local, LocalCtx, LocalProtocol};
 use crate::network::{FailState, Network, NodeId};
 use crate::prefetch::prefetch;
@@ -19,16 +21,22 @@ use crate::sim::{Queued, Sim, SimRng, WhileDown};
 use crate::stream::{NodeRng, Position};
 use javarand::RandomSource;
 use pstrace::Tracer;
+use std::any::Any;
 use std::collections::BTreeMap;
+use std::ops::Range;
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::slice::from_mut;
+use std::thread;
 
 const PAR_THREADS: &str = "simulation.threads";
 const NOT_SHARED: &str = "cannot be the linkable in time windows";
 
-/// Whether the configuration asks for time windows. Fails if this run cannot use them.
-pub(super) fn requested<R: SimRng>(sim: &mut Sim<R>, engine: Engine) -> SimResult<bool> {
+/// The most threads to use, if the configuration asks for time windows. Fails if this run cannot
+/// use them.
+pub(super) fn requested<R: SimRng>(sim: &mut Sim<R>, engine: Engine) -> SimResult<Option<usize>> {
     // not through `Config`, whose lookups can be logged
     if sim.config.properties().get(PAR_THREADS).is_none() {
-        return Ok(false);
+        return Ok(None);
     }
     let refuse = |reason: &str| Err(SimError::illegal_parameter(PAR_THREADS, reason));
     if sim.compat_1_0_5 {
@@ -43,9 +51,22 @@ pub(super) fn requested<R: SimRng>(sim: &mut Sim<R>, engine: Engine) -> SimResul
         return refuse("Runs in time windows cannot be traced");
     }
     match sim.config.get_int(PAR_THREADS)? {
-        1 => Ok(true),
-        _ => refuse("This version runs time windows on one thread, so the value must be 1"),
+        threads @ 1.. => {
+            // more would only wait for each other
+            let cores = thread::available_parallelism().map_or(1, |cores| cores.get());
+            Ok(Some(cores.min(threads as usize)))
+        }
+        _ => refuse("The number of threads must be at least 1"),
     }
+}
+
+/// What a [`Lane`] has to know about the run.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub endtime: i64,
+    pub threads: usize,
+    /// How many events per window a thread is worth.
+    pub min_events: f64,
 }
 
 /// Runs the nodes of one protocol. Protocols do not see each other's events, only controls do.
@@ -66,6 +87,8 @@ pub(super) struct Windows<R: SimRng> {
     endtime: i64,
 }
 
+const MIN_EVENTS: f64 = 100.0;
+
 fn refuse<R: SimRng>(sim: &Sim<R>, pid: Pid, reason: &str) -> SimError {
     let class = sim.protocols.get(pid).map_or("?", |column| column.java_class());
     SimError::illegal_parameter(
@@ -75,17 +98,21 @@ fn refuse<R: SimRng>(sim: &Sim<R>, pid: Pid, reason: &str) -> SimError {
 }
 
 impl<R: SimRng> Windows<R> {
-    pub fn new(sim: &mut Sim<R>, endtime: i64) -> SimResult<Self> {
+    pub fn new(sim: &mut Sim<R>, endtime: i64, threads: usize) -> SimResult<Self> {
+        Self::with_limits(sim, Limits { endtime, threads, min_events: MIN_EVENTS })
+    }
+
+    fn with_limits(sim: &mut Sim<R>, limits: Limits) -> SimResult<Self> {
         let mut lanes = Vec::new();
         for pid in 0..sim.protocols.len() {
-            let lane = sim.protocols.get(pid)?.lane(pid, sim, endtime)?;
+            let lane = sim.protocols.get(pid)?.lane(pid, sim, limits)?;
             let column = sim.protocols.get_mut(pid)?;
             if lane.is_none() && (column.cd().is_some() || column.ed().is_some()) {
                 return Err(refuse(sim, pid, "cannot run in time windows, because it is not a LocalProtocol"));
             }
             lanes.push(lane);
         }
-        Ok(Windows { lanes, endtime })
+        Ok(Windows { lanes, endtime: limits.endtime })
     }
 
     pub fn run(
@@ -185,8 +212,8 @@ impl<M> Due<M> {
 
 /// Events by the window they are due in. `RING` windows in a row are a block.
 struct Calendar<M> {
-    /// Windows are `1 << shift` long.
-    shift: u32,
+    /// Of a window.
+    length: i64,
     /// No event is due in a window before this one.
     now: i64,
     /// The end of the block in `ring`.
@@ -211,9 +238,9 @@ const RING: usize = 1024;
 const AHEAD: usize = 8;
 
 impl<M> Calendar<M> {
-    fn new(shift: u32) -> Self {
+    fn new(length: i64) -> Self {
         Calendar {
-            shift,
+            length,
             now: 0,
             horizon: RING as i64,
             ring: (0..RING).map(|_| Vec::new()).collect(),
@@ -225,15 +252,26 @@ impl<M> Calendar<M> {
         }
     }
 
+    /// A calendar without events for the same windows.
+    fn empty_copy(&self) -> Self {
+        Calendar { now: self.now, horizon: self.horizon, ..Self::new(self.length) }
+    }
+
     #[inline]
     fn push(&mut self, due: Due<M>) {
-        let window = due.time >> self.shift;
+        let window = due.time / self.length;
         debug_assert!(window >= self.now);
         if window < self.horizon {
             let i = window as usize % RING;
             let events = &mut self.ring[i];
             if events.capacity() == 0 {
                 *events = std::mem::take(&mut self.spare);
+            } else if events.len() == events.capacity() {
+                // in place it would grow in the memory of the thread that made it, and all
+                // threads would wait for the lock of that
+                let mut larger = Vec::with_capacity(2 * events.len());
+                larger.append(events);
+                *events = larger;
             }
             events.push(due);
             self.filled[i / 64] |= 1 << (i % 64);
@@ -250,44 +288,41 @@ impl<M> Calendar<M> {
         }
     }
 
-    /// The first window in `ring` that has events.
-    fn first_filled(&self) -> Option<i64> {
-        let word = self.filled.iter().position(|&word| word != 0)?;
-        let i = word * 64 + self.filled[word].trailing_zeros() as usize;
-        Some(self.horizon - RING as i64 + i as i64)
+    /// No event is due in a window before this one. `NEVER` if there are no events.
+    fn first(&self) -> i64 {
+        if !self.split.is_empty() {
+            return self.now;
+        }
+        match self.filled.iter().position(|&word| word != 0) {
+            Some(word) => {
+                let i = word * 64 + self.filled[word].trailing_zeros() as usize;
+                self.horizon - RING as i64 + i as i64
+            }
+            None => self.far.first_key_value().map_or(NEVER, |(block, _)| block * RING as i64),
+        }
     }
 
-    /// Takes the events of the next window that has any before `end`, with the end of the
-    /// window. No window that is taken in part goes on after `end`.
-    fn next(&mut self, end: i64) -> Option<(Vec<Due<M>>, i64)> {
-        let window = if !self.split.is_empty() {
-            self.now
-        } else if let Some(window) = self.first_filled() {
-            window
-        } else {
-            let first = self.far.first_entry()?;
-            let start = first.key() * RING as i64;
-            if start << self.shift >= end {
-                return None;
-            }
-            let events = first.remove();
-            self.now = self.now.max(start);
-            self.horizon = start + RING as i64;
-            events.into_iter().for_each(|due| self.push(due));
-            self.first_filled()?
-        };
-        if window << self.shift >= end {
-            return None;
-        }
+    /// Goes on to `window`, before which no events are left.
+    fn enter(&mut self, window: i64) {
         self.now = window;
-        let i = window as usize % RING;
+        if window >= self.horizon {
+            let block = window / RING as i64;
+            self.horizon = (block + 1) * RING as i64;
+            for due in self.far.remove(&block).unwrap_or_default() {
+                self.push(due);
+            }
+        }
+    }
+
+    /// Takes the events of the window `now` that are due before `end`, in or after it.
+    fn take(&mut self, end: i64) -> Vec<Due<M>> {
+        let i = self.now as usize % RING;
         let mut events = std::mem::take(&mut self.ring[i]);
         self.filled[i / 64] &= !(1 << (i % 64));
-        let window_end = (window + 1) << self.shift;
-        if window_end <= end {
+        if (self.now + 1) * self.length <= end {
             self.now += 1;
             events.extend(std::mem::take(&mut self.split).into_values());
-            return Some((events, window_end));
+            return events;
         }
         for due in events.drain(..) {
             self.split.insert((due.time, self.splits), due);
@@ -296,7 +331,15 @@ impl<M> Calendar<M> {
         while let Some(first) = self.split.first_entry().filter(|first| first.key().0 < end) {
             events.push(first.remove());
         }
-        (!events.is_empty()).then_some((events, end))
+        events
+    }
+
+    /// Removes all events.
+    fn drain(&mut self) -> impl Iterator<Item = Due<M>> + '_ {
+        self.filled = [0; RING / 64];
+        let near = self.ring.iter_mut().flat_map(std::mem::take);
+        let split = std::mem::take(&mut self.split).into_values();
+        near.chain(split).chain(std::mem::take(&mut self.far).into_values().flatten())
     }
 
     fn events(&self) -> impl Iterator<Item = &Due<M>> {
@@ -352,7 +395,7 @@ impl Route {
 }
 
 /// What all nodes read during a window.
-struct Shared<'a> {
+struct Shared<'a, M> {
     network: &'a Network,
     /// The error is for a handler that needs what the configuration lacks.
     links: Result<&'a (dyn Linkable + Sync), &'a SimError>,
@@ -362,7 +405,68 @@ struct Shared<'a> {
     endtime: i64,
     /// `step` and `until` of the protocol, if it has cycles.
     schedule: Option<(i64, i64)>,
+    /// Of a window.
+    length: i64,
+    /// Windows are cut off here.
+    end: i64,
+    owners: &'a Owners,
+    mail: &'a Mail<Due<M>>,
 }
+
+/// Which part a node belongs to.
+struct Owners {
+    /// By `slot >> shift`. The last part also has all later slots.
+    parts: Vec<u16>,
+    shift: u32,
+    last: u16,
+}
+
+impl Owners {
+    const BLOCKS: usize = 4096;
+
+    /// Gives each of `parts` a range of slots with about the same number of `events`.
+    fn new(parts: usize, slots: usize, events: impl Iterator<Item = NodeId>) -> Self {
+        let shift = slots.div_ceil(Self::BLOCKS).next_power_of_two().ilog2();
+        let mut blocks = vec![0; if parts == 1 { 0 } else { slots.div_ceil(1 << shift) }];
+        if parts > 1 {
+            events.for_each(|node| blocks[node.slot() >> shift] += 1);
+        }
+        let total = blocks.iter().sum::<usize>().max(1);
+        let mut before = 0;
+        let owner = |events: usize| {
+            let middle = 2 * before + events;
+            before += events;
+            (middle * parts / (2 * total)).min(parts - 1) as u16
+        };
+        Owners {
+            parts: blocks.into_iter().map(owner).collect(),
+            shift,
+            last: parts as u16 - 1,
+        }
+    }
+
+    #[inline]
+    fn of(&self, slot: usize) -> usize {
+        self.parts.get(slot >> self.shift).copied().unwrap_or(self.last).into()
+    }
+
+    /// The end of the slots of `part`.
+    fn end(&self, part: usize, slots: usize) -> usize {
+        if part == usize::from(self.last) {
+            return slots;
+        }
+        self.parts.partition_point(|&owner| usize::from(owner) <= part) << self.shift
+    }
+}
+
+/// Why a handler ended.
+enum Fault {
+    Error(SimError),
+    /// A defect in the handler, for which the panic goes on.
+    Panic(Box<dyn Any + Send>),
+}
+
+type Failure = (Key, Fault);
 
 /// How far a window is.
 struct Progress {
@@ -372,78 +476,158 @@ struct Progress {
     key: Key,
     /// The time of the last event.
     last: i64,
-    failure: Option<(Key, SimError)>,
+    failure: Option<Failure>,
 }
 
 impl Progress {
     #[cold]
-    fn fail(&mut self, error: SimError) {
-        if self.failure.as_ref().is_none_or(|(smallest, _)| self.key < *smallest) {
-            self.failure = Some((self.key, error));
+    fn fail(&mut self, fault: Fault) {
+        self.failure = first_failure(self.failure.take(), Some((self.key, fault)));
+    }
+}
+
+fn first_failure(a: Option<Failure>, b: Option<Failure>) -> Option<Failure> {
+    a.into_iter().chain(b).min_by_key(|&(key, _)| key)
+}
+
+/// The events of some nodes. Threads change their own parts all the time, so two of them must not
+/// share a cache line.
+#[repr(align(128))]
+struct Part<M> {
+    calendar: Calendar<M>,
+    /// Messages of this window for the other parts.
+    out: Vec<Vec<Due<M>>>,
+    /// The first window that one of them is due in.
+    out_first: i64,
+    /// The slots of its nodes.
+    slots: Range<usize>,
+    /// The nodes of the events in a window, each with the place of the event below it.
+    order: Vec<u64>,
+}
+
+impl<M> Part<M> {
+    fn new(calendar: Calendar<M>, parts: usize) -> Self {
+        Part {
+            calendar,
+            out: (0..parts).map(|_| Vec::new()).collect(),
+            out_first: NEVER,
+            slots: 0..0,
+            order: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn send(&mut self, due: Due<M>, owners: &Owners) {
+        let slot = due.node.slot();
+        if self.slots.contains(&slot) {
+            self.calendar.push(due);
+        } else {
+            self.out_first = self.out_first.min(due.time / self.calendar.length);
+            self.out[owners.of(slot)].push(due);
         }
     }
 }
 
+/// All that a thread needs to run a part.
 struct Shard<'a, P: LocalProtocol> {
-    shared: Shared<'a>,
+    index: usize,
+    shared: &'a Shared<'a, P::Message>,
     protocol: &'a P,
+    /// By slot, from the first one of the part.
     nodes: &'a mut [P::Node],
     positions: &'a mut [Position],
-    calendar: &'a mut Calendar<P::Message>,
-    /// The nodes of the events in a window, each with the place of the event below it.
-    order: &'a mut Vec<u64>,
+    part: &'a mut Part<P::Message>,
+    /// The time of the last event.
+    last: i64,
+    failure: Option<Failure>,
 }
 
-/// Fails to compile if a shard cannot run on another thread.
-const _: () = {
-    fn _is_send<P: LocalProtocol>(shard: Shard<'_, P>) -> impl Send + use<'_, P> {
-        shard
+/// Runs the windows of a team for some of its parts.
+fn work<P: LocalProtocol>(shards: &mut [Shard<'_, P>], team: &Team) {
+    let _guard = team.guard();
+    let mut side = 0;
+    let mut window = team.window();
+    while let Some(now) = window {
+        let mut report = Report::EMPTY;
+        for shard in &mut *shards {
+            shard.part.calendar.enter(now);
+            shard.receive(side ^ 1);
+            report.add(shard.run_window());
+            shard.shared.mail.put(side, shard.index, &mut shard.part.out);
+        }
+        window = team.arrive(report);
+        side ^= 1;
     }
-};
+    shards.iter_mut().for_each(|shard| shard.receive(side ^ 1));
+}
 
 impl<P: LocalProtocol> Shard<'_, P> {
-    fn run(mut self, end: i64) -> Result<i64, (i64, SimError)> {
-        let mut last = 0;
-        while let Some((mut events, window_end)) = self.calendar.next(end) {
-            last = self.run_window(&mut events, window_end).map_err(|(key, error)| (key.0, error))?;
-            self.calendar.recycle(events);
-        }
-        Ok(last)
+    fn receive(&mut self, side: usize) {
+        let calendar = &mut self.part.calendar;
+        self.shared.mail.take(side, self.index, |due| calendar.push(due));
     }
 
     /// Runs every node also after an error, to report the one with the smallest key.
-    fn run_window(&mut self, events: &mut [Due<P::Message>], end: i64) -> Result<i64, (Key, SimError)> {
-        self.order.clear();
-        self.order.extend(events.iter().enumerate().map(|(i, due)| u64::from(due.node.0) << 32 | i as u64));
-        self.order.sort_unstable();
+    fn run_window(&mut self) -> Report {
+        let window_end = (self.part.calendar.now + 1) * self.shared.length;
+        let mut events = self.part.calendar.take(self.shared.end);
+        self.part.out_first = NEVER;
+        let count = events.len();
+        if count > 0 {
+            self.run_events(&mut events, window_end.min(self.shared.end));
+            self.part.calendar.recycle(events);
+        }
+        Report {
+            next: self.part.calendar.first().min(self.part.out_first),
+            events: count,
+            most: count,
+            failed: self.failure.is_some(),
+        }
+    }
+
+    fn run_events(&mut self, events: &mut [Due<P::Message>], end: i64) {
+        let mut order = std::mem::take(&mut self.part.order);
+        order.clear();
+        order.extend(events.iter().enumerate().map(|(i, due)| u64::from(due.node.0) << 32 | i as u64));
+        order.sort_unstable();
         let mut progress = Progress {
             start: 0,
             key: (0, 0, 0),
-            last: 0,
+            last: self.last,
             failure: None,
         };
-        while progress.start < self.order.len() {
+        while progress.start < order.len() {
             // a handler can also `throw`, which ends the loop over the nodes
-            if let Err(error) = catch(|| self.run_nodes(events, end, &mut progress)) {
-                progress.fail(error);
+            let run = || self.run_nodes(&mut order, events, end, &mut progress);
+            if let Err(panic) = catch_unwind(AssertUnwindSafe(run)) {
+                progress.fail(SimError::of_panic(panic).map_or_else(Fault::Panic, Fault::Error));
             }
         }
-        progress.failure.map_or(Ok(progress.last), Err)
+        self.part.order = order;
+        self.last = progress.last;
+        self.failure = progress.failure;
     }
 
-    fn run_nodes(&mut self, events: &mut [Due<P::Message>], end: i64, progress: &mut Progress) {
+    fn run_nodes(
+        &mut self,
+        order: &mut [u64],
+        events: &mut [Due<P::Message>],
+        end: i64,
+        progress: &mut Progress,
+    ) {
+        let base = self.part.slots.start;
         let mut soon = BTreeMap::new();
-        while let Some(&first) = self.order.get(progress.start) {
-            if let Some(&later) = self.order.get(progress.start + AHEAD) {
+        while let Some(&first) = order.get(progress.start) {
+            if let Some(&later) = order.get(progress.start + AHEAD) {
                 let slot = (later >> 32) as usize;
-                prefetch(self.nodes, slot);
-                prefetch(self.positions, slot);
+                prefetch(self.nodes, slot - base);
+                prefetch(self.positions, slot - base);
                 self.shared.network.prefetch(NodeId(slot as u32));
                 prefetch(events, later as u32 as usize);
             }
             let same_node = |&&event: &&u64| event >> 32 == first >> 32;
-            let count = self.order[progress.start..].iter().take_while(same_node).count();
-            let own = &mut self.order[progress.start..][..count];
+            let count = order[progress.start..].iter().take_while(same_node).count();
+            let own = &mut order[progress.start..][..count];
             progress.start += count;
             if count > 1 {
                 own.sort_unstable_by_key(|&event| events[event as u32 as usize].key());
@@ -451,15 +635,15 @@ impl<P: LocalProtocol> Shard<'_, P> {
             let mut own = own.iter().map(|&event| event as u32 as usize).peekable();
 
             let node = NodeId((first >> 32) as u32);
-            let slot = node.slot();
+            let slot = node.slot() - base;
             let state = &mut self.nodes[slot];
             let mut ctx = WindowCtx {
-                shared: &self.shared,
+                shared: self.shared,
                 node,
                 time: 0,
                 end,
                 rng: NodeRng::new(self.shared.seed, self.shared.pid, self.positions[slot]),
-                calendar: self.calendar,
+                part: self.part,
                 soon: &mut soon,
             };
             loop {
@@ -475,7 +659,7 @@ impl<P: LocalProtocol> Shard<'_, P> {
                 progress.last = progress.last.max(key.0);
                 ctx.time = key.0;
                 if let Err(error) = run_event(self.protocol, state, what, &mut ctx) {
-                    progress.fail(error);
+                    progress.fail(Fault::Error(error));
                     ctx.soon.clear();
                     break;
                 }
@@ -523,13 +707,13 @@ fn run_event<P: LocalProtocol>(
 }
 
 struct WindowCtx<'a, M> {
-    shared: &'a Shared<'a>,
+    shared: &'a Shared<'a, M>,
     node: NodeId,
     time: i64,
     /// Of the window.
     end: i64,
     rng: NodeRng,
-    calendar: &'a mut Calendar<M>,
+    part: &'a mut Part<M>,
     /// Events that the node has scheduled for itself in this window.
     soon: &'a mut BTreeMap<Key, What<M>>,
 }
@@ -552,9 +736,10 @@ impl<M: Event> WindowCtx<'_, M> {
         let Position { id, draws } = self.rng.position();
         let key = (time, order | u64::from(id as u32), draws as u32);
         if time < self.end {
+            debug_assert!(node == self.node, "a message is due before the window ends");
             self.soon.insert(key, what);
         } else {
-            self.calendar.push(Due::new(key, node, what));
+            self.part.send(Due::new(key, node, what), self.shared.owners);
         }
         Ok(())
     }
@@ -625,8 +810,11 @@ pub(crate) struct NodeLane<P: LocalProtocol> {
     /// Used only when a handler asks for a neighbor or sends a message.
     links: SimResult<Pid>,
     route: SimResult<Route>,
-    calendar: Calendar<P::Message>,
-    order: Vec<u64>,
+    length: i64,
+    parts: Vec<Part<P::Message>>,
+    owners: Owners,
+    mail: Mail<Due<P::Message>>,
+    plan: Plan,
     /// By slot.
     positions: Vec<Position>,
     /// `Network::created` when `positions` was up to date.
@@ -636,7 +824,7 @@ pub(crate) struct NodeLane<P: LocalProtocol> {
 }
 
 impl<P: LocalProtocol> NodeLane<P> {
-    pub fn new<R: SimRng>(pid: Pid, sim: &Sim<R>, endtime: i64) -> SimResult<Self> {
+    pub fn new<R: SimRng>(pid: Pid, sim: &Sim<R>, limits: Limits) -> SimResult<Self> {
         let links = sim.linkable_pid(pid);
         if let Ok(links) = links {
             if sim.protocols.get(links)?.shared_linkable().is_none() {
@@ -648,23 +836,91 @@ impl<P: LocalProtocol> NodeLane<P> {
             Err(error) => Err(error),
         };
         // without messages between nodes, one window can hold the whole run
-        let length = route.as_ref().map_or(endtime.max(1), |route| route.min);
+        let length = route.as_ref().map_or(limits.endtime.max(1), |route| route.min);
         Ok(NodeLane {
             pid,
             seed: sim.rng.last_seed(),
-            endtime,
+            endtime: limits.endtime,
             links,
             route,
-            calendar: Calendar::new(length.ilog2()),
-            order: Vec::new(),
+            length,
+            parts: vec![Part::new(Calendar::new(length), 1)],
+            owners: Owners::new(1, 0, std::iter::empty()),
+            mail: Mail::new(1),
+            plan: Plan::new(limits.threads, limits.min_events),
             positions: Vec::new(),
             created: -1,
             accepted: 0,
         })
     }
 
-    fn shard<'a, R: SimRng>(&'a mut self, column: &'a mut Local<P>, sim: &'a Sim<R>) -> SimResult<Shard<'a, P>> {
+    /// Runs all events before `end` and returns the time of the last one.
+    fn run_until<R: SimRng>(
+        &mut self,
+        column: &mut Local<P>,
+        sim: &Sim<R>,
+        end: i64,
+    ) -> SimResult<Result<i64, (i64, SimError)>> {
         self.update_positions(&sim.network);
+        let last_window = (end - 1).div_euclid(self.length);
+        let mut last = 0;
+        loop {
+            let first = self.parts.iter().map(|part| part.calendar.first()).min().unwrap_or(NEVER);
+            if first > last_window {
+                return Ok(Ok(last));
+            }
+            if self.plan.is_empty() {
+                let events = self.parts.iter().flat_map(|part| part.calendar.events());
+                let events = events.filter(|due| due.time / self.length == first).count();
+                self.plan.add(first, events, events);
+            }
+            let (threaded, parts) = self.plan.choose(first, last_window);
+            if parts != self.plan.parts || self.plan.unbalanced() {
+                self.split(parts, sim.network.slots());
+            }
+            let team = Team::new(if threaded { parts } else { 1 }, first, last_window, self.plan.clone());
+            let (time, failure) = self.run_team(column, sim, end, &team, threaded)?;
+            last = last.max(time);
+            match failure {
+                Some((key, Fault::Error(error))) => return Ok(Err((key.0, error))),
+                Some((_, Fault::Panic(panic))) => resume_unwind(panic),
+                None => {}
+            }
+            let ended;
+            (self.plan, ended) = team.into_plan();
+            if ended {
+                return Ok(Ok(last));
+            }
+        }
+    }
+
+    /// Splits the nodes by the events that are due.
+    fn split(&mut self, parts: usize, slots: usize) {
+        let events = || self.parts.iter().flat_map(|part| part.calendar.events());
+        let pending = events().count();
+        self.owners = Owners::new(parts, slots, events().map(|due| due.node));
+        let new = |_| Part::new(self.parts[0].calendar.empty_copy(), parts);
+        let mut split: Vec<Part<_>> = (0..parts).map(new).collect();
+        for part in &mut self.parts {
+            for due in part.calendar.drain() {
+                split[self.owners.of(due.node.slot())].calendar.push(due);
+            }
+        }
+        self.parts = split;
+        self.mail = Mail::new(parts);
+        self.plan.split(parts, pending);
+    }
+
+    /// Runs windows until the team stops. Returns the time of the last event and the failure
+    /// with the smallest key.
+    fn run_team<R: SimRng>(
+        &mut self,
+        column: &mut Local<P>,
+        sim: &Sim<R>,
+        end: i64,
+        team: &Team,
+        threaded: bool,
+    ) -> SimResult<(i64, Option<Failure>)> {
         let links = match &self.links {
             Ok(pid) => match sim.protocols.get(*pid)?.shared_linkable() {
                 Some(links) => Ok(links),
@@ -673,22 +929,49 @@ impl<P: LocalProtocol> NodeLane<P> {
             Err(error) => Err(error),
         };
         let schedules = sim.cd_schedules.as_ref();
-        Ok(Shard {
-            shared: Shared {
-                network: &sim.network,
-                links,
-                route: self.route.as_ref().copied(),
-                seed: self.seed,
-                pid: self.pid as u8,
-                endtime: self.endtime,
-                schedule: schedules.and_then(|all| all.get(self.pid)?.as_ref()).map(|s| (s.step, s.until)),
-            },
-            protocol: &column.protocol,
-            nodes: &mut column.nodes,
-            positions: &mut self.positions,
-            calendar: &mut self.calendar,
-            order: &mut self.order,
-        })
+        let shared = Shared {
+            network: &sim.network,
+            links,
+            route: self.route.as_ref().copied(),
+            seed: self.seed,
+            pid: self.pid as u8,
+            endtime: self.endtime,
+            schedule: schedules.and_then(|all| all.get(self.pid)?.as_ref()).map(|s| (s.step, s.until)),
+            length: self.length,
+            end,
+            owners: &self.owners,
+            mail: &self.mail,
+        };
+        let slots = sim.network.slots();
+        let mut nodes = &mut column.nodes[..];
+        let mut positions = &mut self.positions[..];
+        let mut start = 0;
+        let mut shards = Vec::with_capacity(self.parts.len());
+        for (index, part) in self.parts.iter_mut().enumerate() {
+            part.slots = start..self.owners.end(index, slots).max(start);
+            start = part.slots.end;
+            let (own_nodes, own_positions);
+            (own_nodes, nodes) = nodes.split_at_mut(part.slots.len());
+            (own_positions, positions) = positions.split_at_mut(part.slots.len());
+            shards.push(Shard {
+                index,
+                shared: &shared,
+                protocol: &column.protocol,
+                nodes: own_nodes,
+                positions: own_positions,
+                part,
+                last: 0,
+                failure: None,
+            });
+        }
+        if threaded {
+            run_threads(&mut shards, team)?;
+        } else {
+            work(&mut shards, team);
+        }
+        Ok(shards.into_iter().fold((0, None), |(last, failure), shard| {
+            (last.max(shard.last), first_failure(failure, shard.failure))
+        }))
     }
 
     fn update_positions(&mut self, network: &Network) {
@@ -704,6 +987,25 @@ impl<P: LocalProtocol> NodeLane<P> {
             }
         }
     }
+}
+
+/// One thread for each shard, this one included.
+fn run_threads<P: LocalProtocol>(shards: &mut [Shard<'_, P>], team: &Team) -> SimResult<()> {
+    let Some((own, others)) = shards.split_first_mut() else {
+        return Ok(());
+    };
+    thread::scope(|scope| {
+        for shard in others {
+            // as much stack as the main thread usually has
+            let builder = thread::Builder::new().stack_size(8 << 20);
+            if let Err(error) = builder.spawn_scoped(scope, || work(from_mut(shard), team)) {
+                team.abandon();
+                return Err(SimError::runtime(format!("{PAR_THREADS}: cannot start a thread: {error}")));
+            }
+        }
+        work(from_mut(own), team);
+        Ok(())
+    })
 }
 
 impl<R: SimRng, P: LocalProtocol> Lane<R> for NodeLane<P> {
@@ -726,17 +1028,17 @@ impl<R: SimRng, P: LocalProtocol> Lane<R> for NodeLane<P> {
         let order = u64::from(priority) << 32 | u64::from(u32::MAX);
         let key = (time, order, self.accepted);
         self.accepted = self.accepted.wrapping_add(1);
-        self.calendar.push(Due::new(key, node, what));
+        self.parts[self.owners.of(node.slot())].calendar.push(Due::new(key, node, what));
         Ok(())
     }
 
     fn run(&mut self, sim: &mut Sim<R>, end: i64) -> Result<i64, (i64, SimError)> {
-        sim.with_column(self.pid, |column: &mut Local<P>, sim| Ok(self.shard(column, sim)?.run(end)))
+        sim.with_column(self.pid, |column: &mut Local<P>, sim| self.run_until(column, sim, end))
             .unwrap_or_else(|error| Err((0, error)))
     }
 
     fn node_refs(&self, visit: &mut dyn FnMut(NodeId)) {
-        for due in self.calendar.events() {
+        for due in self.parts.iter().flat_map(|part| part.calendar.events()) {
             visit(due.node);
             if let What::Message(message) = &due.what {
                 message.node_refs(visit);
@@ -749,101 +1051,229 @@ impl<R: SimRng, P: LocalProtocol> Lane<R> for NodeLane<P> {
 mod tests {
     use super::*;
     use crate::engine::{cd, run_initializers};
-    use crate::components::example::AverageED;
-    use crate::sim::UntracedRng;
     use crate::{Config, Properties, Registry};
     use javarand::JavaRandom;
     use pskernel::Heap;
 
-    /// Runs the nodes in `parts` groups, one after the other from the last to the first. So
-    /// messages reach the calendar in another order, as they would from threads.
-    struct Parts<P: LocalProtocol> {
-        lane: NodeLane<P>,
-        parts: usize,
+    struct Hello {
+        value: u64,
+        /// Who gets the answer.
+        sender: Option<NodeId>,
     }
 
-    impl Lane<UntracedRng> for Parts<AverageED> {
-        fn accept(
-            &mut self,
-            time: i64,
-            priority: u32,
-            event: Queued<UntracedRng>,
-            sim: &Sim<UntracedRng>,
-        ) -> SimResult<()> {
-            self.lane.accept(time, priority, event, sim)
-        }
-
-        fn run(&mut self, sim: &mut Sim<UntracedRng>, end: i64) -> Result<i64, (i64, SimError)> {
-            let parts = self.parts;
-            sim.with_column(self.lane.pid, |column: &mut Local<AverageED>, sim| {
-                let mut shard = self.lane.shard(column, sim)?;
-                let mut last = 0;
-                while let Some((mut events, window_end)) = shard.calendar.next(end) {
-                    for part in (0..parts).rev() {
-                        let mut own: Vec<_> = events.extract_if(.., |due| due.node.slot() % parts == part).collect();
-                        own.reverse();
-                        last = last.max(shard.run_window(&mut own, window_end).map_err(|(_, error)| error)?);
-                    }
-                }
-                Ok(last)
-            })
-            .map_err(|error| (0, error))
+    impl Event for Hello {
+        fn java_class(&self) -> &'static str {
+            "user.Hello"
         }
 
         fn node_refs(&self, visit: &mut dyn FnMut(NodeId)) {
-            Lane::<UntracedRng>::node_refs(&self.lane, visit);
+            self.sender.into_iter().for_each(visit);
         }
     }
 
-    const CHURN: &str = "random.seed 5\nnetwork.size 200\nsimulation.endtime 3000\n\
-        protocol.l IdleProtocol\nprotocol.t UniformRandomTransport\n\
-        protocol.t.mindelay 13\nprotocol.t.maxdelay 400\n\
-        protocol.v example.edaggregation.AverageED\nprotocol.v.linkable l\n\
-        protocol.v.transport t\nprotocol.v.step 5\n\
-        init.w WireKOut\ninit.w.protocol l\ninit.w.k 5\n\
-        init.x LinearDistribution\ninit.x.protocol v\ninit.x.min 1\ninit.x.max 100\n\
-        init.y CDScheduler\ninit.y.protocol v\ninit.y.randstart\n\
-        control.a DynamicNetwork\ncontrol.a.add -20\ncontrol.a.step 70\ncontrol.a.minsize 100\n\
-        control.b DynamicNetwork\ncontrol.b.add 20\ncontrol.b.step 90\ncontrol.b.maxsize 250\n\
-        control.b.init.0 RandNI\ncontrol.b.init.0.protocol l\ncontrol.b.init.0.k 5\n\
-        control.b.init.1 CDScheduler\ncontrol.b.init.1.protocol v\n";
+    /// The state of a node depends on the order of all that it does. Fails now and then from a time
+    /// on.
+    struct Rough {
+        fails: String,
+        from: i64,
+    }
 
-    /// The ID and value of every node at the end.
-    fn run(parts: Option<usize>) -> Vec<(i64, u64)> {
-        const PID: Pid = 2;
-        let mut properties = Properties::new();
-        properties.load_parsed(CHURN).unwrap();
-        let mut sim = Sim::untraced(Config::new(properties).unwrap(), Registry::new(), Box::new(std::io::sink()));
-        sim.init_common_state().unwrap();
-        sim.open_queue(Heap::default(), 3000);
-        cd::reset_network(&mut sim).unwrap();
-        let mut windows = Windows::new(&mut sim, 3000).unwrap();
-        if let Some(parts) = parts {
-            let lane = NodeLane::new(PID, &sim, 3000).unwrap();
-            windows.lanes[PID] = Some(Box::new(Parts { lane, parts }));
+    fn mix(state: &mut u64, value: u64) {
+        *state = (*state ^ value).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(23);
+    }
+
+    impl LocalProtocol for Rough {
+        type Node = u64;
+        type Message = Hello;
+        const CYCLES: bool = true;
+
+        fn java_class(&self) -> &'static str {
+            "user.Rough"
         }
+
+        fn cycle(&self, state: &mut u64, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+            mix(state, ctx.time() as u64);
+            let sender = Some(ctx.node());
+            match ctx.random_neighbor()? {
+                Some(peer) => ctx.send(peer, Hello { value: *state, sender }),
+                None => Ok(()),
+            }
+        }
+
+        fn message(&self, state: &mut u64, message: Hello, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+            mix(state, ctx.time() as u64);
+            mix(state, message.value);
+            if self.fails != "never" && ctx.time() >= self.from && ctx.rng().next_int_bound(20) == 0 {
+                let place = format!("node {} at {}", ctx.network().id(ctx.node()), ctx.time());
+                match self.fails.as_str() {
+                    "throws" => crate::throw(SimError::runtime(place)),
+                    "panics" => resume_unwind(Box::new(place)),
+                    _ => return Err(SimError::runtime(place)),
+                }
+            }
+            if let Some(sender) = message.sender {
+                ctx.send(sender, Hello { value: *state, sender: None })?;
+                let delay = ctx.rng().next_long_bound(40);
+                ctx.send_self(delay, Hello { value: 0, sender: None })?;
+            }
+            Ok(())
+        }
+    }
+
+    struct Stop(bool);
+
+    impl<R: SimRng> Control<R> for Stop {
+        fn execute(&mut self, _: &mut Sim<R>) -> SimResult<bool> {
+            Ok(self.0)
+        }
+    }
+
+    #[derive(Debug, PartialEq)]
+    struct Outcome {
+        /// The message of a panic is an error too here.
+        result: Result<(), String>,
+        time: i64,
+        /// The ID and state of every node.
+        nodes: Vec<(i64, u64)>,
+        created: i64,
+        slots: usize,
+    }
+
+    fn run(config: &str, threads: usize, min_events: f64) -> Outcome {
+        let mut registry = Registry::new();
+        registry.protocol("user.Rough", |prefix, sim| {
+            let fails = sim.config.get_string(&format!("{prefix}.fails"))?;
+            let from = sim.config.get_long(&format!("{prefix}.from"))?;
+            Ok(Box::new(Local::new(Rough { fails, from }, 0)))
+        });
+        registry.control("user.Stop", |_, _| Ok(Box::new(Stop(true))));
+        registry.control("user.Nothing", |_, _| Ok(Box::new(Stop(false))));
+        let mut properties = Properties::new();
+        properties.load_parsed(config).unwrap();
+        let mut sim = Sim::untraced(Config::new(properties).unwrap(), registry, Box::new(std::io::sink()));
+        sim.reuse_slots = true;
+        sim.init_common_state().unwrap();
+        let endtime = sim.config.get_long("simulation.endtime").unwrap();
+        sim.open_queue(Heap::default(), endtime);
+        cd::reset_network(&mut sim).unwrap();
+        let windows = Windows::with_limits(&mut sim, Limits { endtime, threads, min_events }).unwrap();
         run_initializers(&mut sim).unwrap();
-        let mut controls: Vec<_> = ["control.a", "control.b"]
-            .map(|name| sim.scheduled_control(name, false).unwrap())
-            .into();
-        windows.run(&mut sim, &mut controls, &mut Log::new(3000, i64::MAX)).unwrap();
-        assert!(sim.network.created() > 600);
-        let values = sim.protocols.single_value(PID).unwrap();
-        let nodes = sim.network.nodes().iter();
-        nodes.map(|&node| (sim.network.id(node), values.value(node).to_bits())).collect()
+        let names = sim.config.get_names("control").unwrap();
+        let mut controls: Vec<_> = names.iter().map(|name| sim.scheduled_control(name, false).unwrap()).collect();
+        let mut log = Log::new(endtime, i64::MAX);
+        let run = || windows.run(&mut sim, &mut controls, &mut log);
+        let result = match catch_unwind(AssertUnwindSafe(run)) {
+            Ok(result) => result.map_err(|error| error.message()),
+            Err(panic) => Err(format!("panic: {}", panic.downcast::<String>().unwrap())),
+        };
+        // what the nodes of a failed run did after the first error is of no interest
+        let column = sim.protocols.column::<Local<Rough>>(sim.config.lookup_pid("v").unwrap() as Pid).unwrap();
+        let nodes = sim.network.nodes().iter().map(|&node| (sim.network.id(node), *column.node(node)));
+        Outcome {
+            nodes: if result.is_ok() { nodes.collect() } else { Vec::new() },
+            result,
+            time: sim.time(),
+            created: sim.network.created(),
+            slots: sim.network.slots(),
+        }
+    }
+
+    fn random_config(rng: &mut JavaRandom) -> String {
+        let mut below = |n: i32| rng.next_int_bound(n);
+        let scale = below(3) as usize;
+        let size = [3, 40, 400][scale] + below(100);
+        let endtime = 200 + below(1_500);
+        let mindelay = if below(2) == 0 { 1 + below(2) } else { 1 + below(60) };
+        let mut config = format!(
+            "random.seed {}\nnetwork.size {size}\nsimulation.endtime {endtime}\n\
+             protocol.l IdleProtocol\nprotocol.t UniformRandomTransport\n\
+             protocol.t.mindelay {mindelay}\nprotocol.t.maxdelay {}\n\
+             protocol.u UnreliableTransport\nprotocol.u.transport t\nprotocol.u.drop 0.{}\n\
+             protocol.v user.Rough\nprotocol.v.linkable l\nprotocol.v.transport {}\nprotocol.v.step {}\n\
+             init.w WireKOut\ninit.w.protocol l\ninit.w.k 2\n\
+             init.y CDScheduler\ninit.y.protocol v\n",
+            below(1_000_000),
+            mindelay + below(200),
+            below(5),
+            ["t", "u"][below(2) as usize],
+            5 + below(200),
+        );
+        if below(3) > 0 {
+            config += "init.y.randstart\n";
+        }
+        if below(3) == 0 {
+            config += "init.y.nextcycle RandNextCycle\n";
+        }
+        if below(2) == 0 {
+            let many = 1 + size / if below(2) == 0 { 40 } else { 4 };
+            config += &format!(
+                "control.a DynamicNetwork\ncontrol.a.add -{many}\ncontrol.a.step {}\ncontrol.a.minsize 3\n\
+                 control.b DynamicNetwork\ncontrol.b.add {many}\ncontrol.b.step {}\ncontrol.b.maxsize {}\n\
+                 control.b.init.0 RandNI\ncontrol.b.init.0.protocol l\ncontrol.b.init.0.k 2\n\
+                 control.b.init.1 CDScheduler\ncontrol.b.init.1.protocol v\n",
+                5 + below(50),
+                5 + below(50),
+                2 * size,
+            );
+        }
+        if below(3) == 0 {
+            config += &format!("control.c user.Nothing\ncontrol.c.step {}\n", 1 + below(100));
+        }
+        if below(4) == 0 {
+            config += &format!("control.d user.Stop\ncontrol.d.at {}\n", below(endtime));
+        }
+        let fails = ["never", "never", "returns", "throws", "panics"][below(5) as usize];
+        config + &format!("protocol.v.fails {fails}\nprotocol.v.from {}\n", below(endtime))
+    }
+
+    /// `WINDOWS_CASES` sets how many configurations to try.
+    #[test]
+    fn the_number_of_threads_does_not_matter() {
+        let default = if cfg!(miri) { 3 } else { 150 };
+        let cases = std::env::var("WINDOWS_CASES").map_or(default, |n| n.parse().unwrap());
+        let (mut failed, mut reused) = (0, 0);
+        for case in 0..cases {
+            let config = random_config(&mut JavaRandom::new(case));
+            let expected = run(&config, 1, 0.0);
+            failed += usize::from(expected.result.is_err());
+            reused += usize::from((expected.slots as i64) < expected.created);
+            // few events per part make the number of parts change on the way
+            for (threads, min_events) in [(1, 0.0), (2, 0.0), (3, 2.0), (8, 0.0), (8, 5.0), (15, 0.0)] {
+                let outcome = run(&config, threads, min_events);
+                assert!(outcome == expected, "case {case}, {threads} threads, {min_events}\n{config}");
+            }
+        }
+        assert!(cases < 100 || (failed > cases as usize / 10 && reused > 0), "{failed} {reused}");
     }
 
     #[test]
-    fn parts_and_their_order_do_not_matter() {
-        let expected = run(None);
-        for parts in [1, 2, 3, 8, 1000] {
-            assert_eq!(run(Some(parts)), expected, "{parts} parts");
+    fn parts_get_about_as_many_events() {
+        for slots in [10, 4_096, 4_097, 100_000] {
+            // the first nodes have most of them
+            let events: Vec<_> = (0..20_000).map(|i| NodeId((i * i / 20_000 * slots / 20_000) as u32)).collect();
+            for parts in [1, 2, 3, 15] {
+                let owners = Owners::new(parts, slots, events.iter().copied());
+                let mut counts = vec![0usize; parts];
+                events.iter().for_each(|node| counts[owners.of(node.slot())] += 1);
+                let mut start = 0;
+                for part in 0..parts {
+                    let end = owners.end(part, slots).max(start);
+                    assert!((start..end).all(|slot| owners.of(slot) == part));
+                    start = end;
+                }
+                assert_eq!(start, slots);
+                assert_eq!(owners.of(slots + 5), parts - 1);
+                if slots >= 4_096 {
+                    let most = counts.iter().max().unwrap() * parts;
+                    assert!(most < events.len() * 3 / 2, "{slots} slots: {counts:?}");
+                }
+            }
         }
     }
 
     #[test]
     fn one_full_window_does_not_enlarge_all_buffers() {
-        let mut calendar = Calendar::<()>::new(0);
+        let mut calendar = Calendar::<()>::new(1);
         for now in 0..3_000 {
             for ahead in 1..100 {
                 let copies = if (now + ahead) % 97 == 0 { 100 } else { 1 };
@@ -851,9 +1281,9 @@ mod tests {
                     calendar.push(Due::new((now + ahead, 0, 0), NodeId(1), What::Message(())));
                 }
             }
-            if let Some((events, _)) = calendar.next(now + 1) {
-                calendar.recycle(events);
-            }
+            calendar.enter(now);
+            let events = calendar.take(now + 1);
+            calendar.recycle(events);
         }
         let events = calendar.events().count();
         let capacity: usize = calendar.ring.iter().map(Vec::capacity).sum();
@@ -863,8 +1293,8 @@ mod tests {
     #[test]
     fn calendar_gives_every_event_in_its_window() {
         let mut rng = JavaRandom::new(3);
-        for shift in [0, 3, 12] {
-            let mut calendar = Calendar::<()>::new(shift);
+        for length in [1, 10, 4096] {
+            let mut calendar = Calendar::<()>::new(length);
             let (mut now, mut added, mut taken) = (0, 0, 0);
             for _ in 0..2_000 {
                 for _ in 0..rng.next_int_bound(4) {
@@ -874,13 +1304,19 @@ mod tests {
                     added += 1;
                 }
                 let end = now + rng.next_long_bound(20_000);
-                while let Some((events, window_end)) = calendar.next(end) {
-                    assert!(window_end <= end && events.iter().all(|due| (now..window_end).contains(&due.time)));
-                    let window = events[0].time >> shift;
-                    assert!(events.iter().all(|due| due.time >> shift == window));
+                while calendar.first() <= (end - 1).div_euclid(length) {
+                    let window = calendar.first();
+                    calendar.enter(window);
+                    let events = calendar.take(end);
+                    let window_end = ((window + 1) * length).min(end);
+                    assert!(events.iter().all(|due| (now..window_end).contains(&due.time)));
+                    assert!(events.iter().all(|due| due.time / length == window));
                     now = window_end;
                     taken += events.len();
                     calendar.recycle(events);
+                    if now == end {
+                        break;
+                    }
                 }
                 now = end;
                 assert!(calendar.events().all(|due| due.time >= end));

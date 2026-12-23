@@ -89,7 +89,7 @@ separately. Steps, each measured before the next:
 1. Profile the event-driven engine, whose lead over Java fell from 3.1 to 1.7 times as networks grew (done).
 2. Improve the event queue and memory layout, keeping results identical (done).
 3. Run independent simulations in a sweep on all cores (done in `rangesim`).
-4. Add an optional parallel mode within one simulation. It uses separate random streams, so its results are reproducible but differ from Java's. The first step is done: `simulation.threads=1` runs event-driven simulations in time windows on one thread. Threads may follow.
+4. Add an optional parallel mode within one simulation. It uses separate random streams, so its results are reproducible but differ from Java's. `simulation.threads` runs event-driven simulations in time windows, on one or several threads. [A TLA+ model](verification/TimeWindows.tla) describes how the threads work together.
 
 A [third benchmark set](../bench/results/arm64-after-speed-work) covers steps 1 to 3, on one
 ARM64 machine with 15 cores. [10,000 fresh random configurations](../conformance/results/after-speed-work.txt)

@@ -62,7 +62,7 @@ impl Log {
 }
 
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
-    let in_windows = windows::requested(sim, Engine::EventDriven)?;
+    let threads = windows::requested(sim, Engine::EventDriven)?;
     let heap = match new_heap(sim) {
         Err(SimError::Config(error))
             if sim.config.is_checking() && sim.compat_1_0_5 && sim.config.contains(PAR_PQ) =>
@@ -97,10 +97,9 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     sim.state.phase = PHASE_UNKNOWN;
     sim.state.clock.set_time(0);
     reset_network(sim)?;
-    let windows = if in_windows {
-        Some(Windows::new(sim, endtime)?)
-    } else {
-        None
+    let windows = match threads {
+        Some(threads) => Some(Windows::new(sim, endtime, threads)?),
+        None => None,
     };
     eprintln!("EDSimulator: running initializers");
     run_initializers(sim)?;

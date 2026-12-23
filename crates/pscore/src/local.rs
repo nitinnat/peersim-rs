@@ -1,6 +1,6 @@
 //! Protocols whose handlers change only their own node.
 
-use crate::engine::windows::{Lane, NodeLane};
+use crate::engine::windows::{Lane, Limits, NodeLane};
 use crate::error::{SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::prefetch::prefetch;
@@ -225,8 +225,8 @@ impl<R: SimRng, P: LocalProtocol> Protocol<R> for Local<P> {
         Some(self)
     }
 
-    fn lane(&self, pid: Pid, sim: &Sim<R>, endtime: i64) -> SimResult<Option<Box<dyn Lane<R>>>> {
-        Ok(Some(Box::new(NodeLane::<P>::new(pid, sim, endtime)?)))
+    fn lane(&self, pid: Pid, sim: &Sim<R>, limits: Limits) -> SimResult<Option<Box<dyn Lane<R>>>> {
+        Ok(Some(Box::new(NodeLane::<P>::new(pid, sim, limits)?)))
     }
 }
 

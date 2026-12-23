@@ -210,6 +210,23 @@ fn a_seed_fixes_the_run() {
     assert_ne!(normal.output, first.output);
 }
 
+/// Large enough for the threads to start.
+#[test]
+fn threads_do_not_change_the_output() {
+    let config = format!("{BASE}{LOSS}{CHURN}")
+        .replace("network.size 300\n", "network.size 60000\n")
+        .replace("simulation.endtime 10000\n", "simulation.endtime 3000\n")
+        .replace("add 15", "add 3000")
+        .replace("add -15", "add -3000");
+    let run = |threads| run_with(&format!("{config}simulation.threads {threads}\n"), false, true).unwrap();
+    let expected = run(1);
+    for threads in [2, 3, 8, 15] {
+        let ended = run(threads);
+        assert!(state(&ended) == state(&expected), "{threads} threads");
+        assert_eq!(ended.output, expected.output);
+    }
+}
+
 /// A control ends the window, so this splits the run into windows of any length.
 #[test]
 fn the_length_of_the_windows_does_not_matter() {
@@ -288,8 +305,8 @@ fn runs_that_cannot_use_windows_are_refused() {
         (base.clone() + "protocol.t peersim.transport.E2ETransport\n", "protocol.t (peersim.transport.E2ETransport) cannot be the transport"),
         (base.clone() + "protocol.v.linkable t\n", "protocol.t (peersim.transport.UniformRandomTransport) cannot be the linkable"),
         (base.clone() + newscast, "protocol.v (example.newscast.SimpleNewscast) cannot run in time windows"),
-        (base.clone() + "simulation.threads 2\n", "must be 1"),
-        (base.clone() + "simulation.threads 0\n", "must be 1"),
+        (base.clone() + "simulation.threads 0\n", "must be at least 1"),
+        (base.clone() + "simulation.threads -1\n", "must be at least 1"),
         (base.clone() + "simulation.cycles 5\n", "Only event-driven runs"),
     ] {
         let error = run(&config).err().unwrap_or_else(|| panic!("ran: {expected}")).to_string();

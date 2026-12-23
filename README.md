@@ -90,7 +90,7 @@ Without one, use the Docker command above. It leaves Linux binaries in `target/r
 | `rangesim [--jobs N] <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)) on all cores, or `N` points at a time. Exits with 1 if any run failed. |
 | `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. Exits with 1 if there is any error. |
 
-The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.
+The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. If the configuration sets [`simulation.threads`](#faster-event-driven-runs), the default number of jobs is the number of cores divided by that, so that both together use each core once. For a sweep, one thread per point gives the most throughput. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.
 
 `peersim` and `rangesim` warn when nothing reads a property that you set only on the command line, which usually means a typo in its name.
 
@@ -128,7 +128,7 @@ The [corpus](oracle/corpus/configs) has examples of every stock component. File 
 peersim config.txt simulation.threads=1
 ```
 
-In the [measured workload](IMPLEMENTATION_LOG.md) it took about half the time with 10,000 nodes and a third with 1,000,000, for about twice the memory. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. It still uses one thread. Results repeat exactly for a seed, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
+In the [measured workload](IMPLEMENTATION_LOG.md) it took about half the time with 10,000 nodes and a third with 1,000,000, for about twice the memory. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. A larger value is the most threads to use, up to the number of cores. Small windows get fewer threads or only one. Eight threads ran 250,000 nodes 2.8 times as fast as one. Results repeat exactly for a seed and are the same for any number of threads, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
 
 The run is refused, with the reason, in these cases:
 

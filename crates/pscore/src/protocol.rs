@@ -5,7 +5,7 @@
 //! take the node they act for. Reaching into another node's state of the same protocol is
 //! therefore plain indexing; other protocols are reached through `Sim::protocols`.
 
-use crate::engine::windows::Lane;
+use crate::engine::windows::{Lane, Limits};
 use crate::error::{throw, SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::reflect::Method;
@@ -100,7 +100,7 @@ pub trait Protocol<R: SimRng>: Any {
 
     /// Only [`Local`](crate::Local) has one.
     #[doc(hidden)]
-    fn lane(&self, _: Pid, _: &Sim<R>, _endtime: i64) -> SimResult<Option<Box<dyn Lane<R>>>> {
+    fn lane(&self, _: Pid, _: &Sim<R>, _: Limits) -> SimResult<Option<Box<dyn Lane<R>>>> {
         Ok(None)
     }
 

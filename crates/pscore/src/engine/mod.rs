@@ -2,6 +2,7 @@
 
 pub mod cd;
 pub mod ed;
+mod team;
 pub(crate) mod windows;
 
 use crate::components::wave3_graph::overlay::Overlay;

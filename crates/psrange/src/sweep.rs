@@ -17,6 +17,7 @@ const REDIRECT: &str = "simulation.stdout";
 const RANGES: &str = "simulation.stdout.ranges";
 const TAGGED: &str = "peersim.rangesim.TaggedOutputStream";
 const SEED: &str = "random.seed";
+const THREADS: &str = "simulation.threads";
 
 fn load(args: &[String], compat_1_0_5: bool) -> Result<Properties, i32> {
     eprintln!("Simulator: loading configuration");
@@ -98,7 +99,7 @@ fn point(axes: &[Axis], mut index: usize) -> Vec<(&str, &str)> {
     point
 }
 
-fn sweep(args: &[String], jobs: usize, config: &Config) -> Result<(), Box<dyn Error>> {
+fn sweep(args: &[String], jobs: Option<NonZero<usize>>, config: &Config) -> Result<(), Box<dyn Error>> {
     let axes = axes(config)?;
     if axes[0].1.is_empty() {
         return Ok(());
@@ -125,6 +126,7 @@ fn sweep(args: &[String], jobs: usize, config: &Config) -> Result<(), Box<dyn Er
         .iter()
         .fold(1usize, |runs, (_, values)| runs.saturating_mul(values.len()));
     let compat = config.properties().compat_1_0_5;
+    let jobs = jobs.map_or_else(|| default_jobs(config, &axes), NonZero::get);
     let summary = pool::run(args, jobs, runs, compat, |index| {
         let point = point(&axes, index);
         let log: String = point
@@ -170,8 +172,17 @@ fn sweep(args: &[String], jobs: usize, config: &Config) -> Result<(), Box<dyn Er
     }
 }
 
-/// Takes `--jobs N` off the front of the arguments. The default is one job per core.
-fn jobs(args: &mut Vec<String>) -> Result<usize, String> {
+/// As many points at once as there are cores for all their threads.
+fn default_jobs(config: &Config, axes: &[Axis]) -> usize {
+    let swept = axes.iter().filter(|(name, _)| name == THREADS).flat_map(|(_, values)| values);
+    let most = swept.map(String::as_str).chain(config.properties().get(THREADS));
+    let threads = most.filter_map(|value| value.trim().parse::<usize>().ok()).max();
+    let cores = available_parallelism().map_or(1, NonZero::get);
+    (cores / threads.unwrap_or(1).max(1)).max(1)
+}
+
+/// Takes `--jobs N` off the front of the arguments.
+fn jobs(args: &mut Vec<String>) -> Result<Option<NonZero<usize>>, String> {
     let mut jobs = None;
     while let Some(value) = args.first().and_then(|arg| arg.strip_prefix("--jobs")) {
         let (value, used) = match value.strip_prefix('=') {
@@ -183,7 +194,7 @@ fn jobs(args: &mut Vec<String>) -> Result<usize, String> {
         jobs = Some(number.map_err(|_| "--jobs needs a positive number")?);
         args.drain(..used);
     }
-    Ok(jobs.or(available_parallelism().ok()).map_or(1, NonZero::get))
+    Ok(jobs)
 }
 
 fn try_run(mut args: Vec<String>) -> Result<(), i32> {
@@ -223,4 +234,25 @@ pub fn run<C: Components>(args: Vec<String>) -> i32 {
         return pool::work::<C>(args);
     }
     try_run(args).err().unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jobs_leave_cores_for_the_threads_of_a_point() {
+        let cores = available_parallelism().map_or(1, NonZero::get);
+        let jobs = |text: &str| {
+            let mut properties = Properties::new();
+            properties.load_parsed(text).unwrap();
+            let config = Config::new(properties).unwrap();
+            default_jobs(&config, &axes(&config).unwrap())
+        };
+        assert_eq!(jobs(""), cores);
+        assert_eq!(jobs("simulation.threads 1\n"), cores);
+        assert_eq!(jobs("simulation.threads 2\n"), (cores / 2).max(1));
+        assert_eq!(jobs("simulation.threads 100000\n"), 1);
+        assert_eq!(jobs("simulation.threads 1\nrange.0 simulation.threads;1,3\n"), (cores / 3).max(1));
+    }
 }
