@@ -30,7 +30,10 @@ impl std::error::Error for HeapError {}
 
 /// From this length on the caches do not hold what a removal reads. Predicting the way down then
 /// saves time, because the loads of the next levels start before the comparisons are done.
-const LARGE: usize = 1 << 20;
+///
+/// A simulation that runs alone gains from it only at about four times this length. In a sweep,
+/// one simulation per core shares the caches, so it pays off sooner.
+const LARGE: usize = 1 << 18;
 
 /// Binary min-heap over keys `(time << pbits) | priority`. Entries with equal keys come out
 /// in an order that depends on where every other entry is, so the array is always the same as

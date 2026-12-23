@@ -407,3 +407,10 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - The reverse case was a difference in runs that succeed. Java's `OverlayGraph.degree` returns 0 for a down node before the cast to `Linkable`, while the port failed. `DegreeStats` on a protocol that is no `Linkable` now prints zeros for down nodes, as in Java.
 - No other built-in protocol is affected: only `SimpleNewscast` has a `degree()` that can fail.
 - Corpus cases `err_fuzz_undir_down_killed` and `rep_degreestats_down_nolinkable` fail without the change. The full suite passed with 168 entries, and 20,000 fresh random configurations (`after268a`, `after268b`) had no differences, with 280 skipped.
+
+## 2026-12-23 — Cutoff of the event queue
+
+- Removal from the event queue uses the original's loop from 2^18 entries on instead of 2^20 (#85). The old cutoff was tuned with one simulation running. In a sweep, 15 at once share the caches, so the loop pays off sooner. This is why `ed_basic` sweeps with 250,000 nodes had got slower.
+- Sweeps of 30 runs with 250,000 nodes take 5.23 s instead of 6.20 s for `ed_basic` and 8.04 s instead of 11.58 s for `ed_delay` (4 alternating rounds). Single runs of that size take 6% and 3% more time (7 rounds). Cutoffs of 2^17 and 2^16 gained nothing more.
+- The order of events does not depend on the cutoff. The longest queues of `ed_basic` and `ed_delay` have 69,475 and 155,442 entries at 50,000 nodes, so runs up to that size do not reach it. At 250,000 nodes they have 346,509 and 775,750.
+- The full suite passed and 3,000 fresh random configurations (`queuecut85`) had no differences from Java, with 51 skipped.

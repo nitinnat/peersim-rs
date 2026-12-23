@@ -165,10 +165,10 @@ fn every_length_up_to_1100() {
     }
 }
 
-/// Removal works differently from 2^20 entries on.
+/// Removal works differently from 2^18 entries on.
 #[test]
 fn large_heaps() {
-    const LARGE: usize = 1 << 20;
+    const LARGE: usize = 1 << 18;
     let small = [(1, 1), (1, 256), (3, 2), (1000, 256), (1 << 40, 256)];
     let small = small.map(|workload| (100_000, workload));
     let large = [(1, 2), (1000, 256)].map(|workload| (LARGE + 50_000, workload));
