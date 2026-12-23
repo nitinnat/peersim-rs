@@ -64,8 +64,11 @@ impl LocalProtocol for Counted {
     }
 }
 
-/// Fails when the first message arrives after its time, with the time and the node.
-struct Failing(i64);
+/// Fails at the first message from its time on, with a `throw` or an `Err`.
+struct Failing {
+    after: i64,
+    throws: bool,
+}
 
 impl LocalProtocol for Failing {
     type Node = ();
@@ -82,10 +85,15 @@ impl LocalProtocol for Failing {
     }
 
     fn message(&self, _: &mut (), _: Value, ctx: &mut impl LocalCtx<Value>) -> SimResult<()> {
-        if ctx.time() < self.0 {
+        if ctx.time() < self.after {
             return Ok(());
         }
-        Err(SimError::illegal_argument(format!("{} at {}", self.java_class(), ctx.time())))
+        let node = ctx.network().id(ctx.node());
+        let error = SimError::illegal_argument(format!("node {node} at {}", ctx.time()));
+        if self.throws {
+            throw(error);
+        }
+        Err(error)
     }
 }
 
@@ -150,7 +158,9 @@ fn run_with(config: &str, compat: bool, reuse_slots: bool) -> SimResult<Ended> {
     let mut registry = Registry::new();
     registry.protocol("user.Counted", |_, _| Ok(Box::new(Local::new(Counted::default(), 0.0))));
     registry.protocol("user.Failing", |prefix, sim| {
-        Ok(Box::new(Local::new(Failing(sim.config.get_long(&format!("{prefix}.time"))?), ())))
+        let after = sim.config.get_long(&format!("{prefix}.after"))?;
+        let throws = sim.config.contains(&format!("{prefix}.throws"));
+        Ok(Box::new(Local::new(Failing { after, throws }, ())))
     });
     registry.control("user.ExtraCycle", |_, _| Ok(Box::new(ExtraCycle)));
     registry.control("user.Nothing", |_, _| Ok(Box::new(Nothing)));
@@ -256,11 +266,15 @@ fn stock_and_two_protocols_run() {
 #[test]
 fn the_first_error_ends_the_run() {
     let config = "random.seed 3\nnetwork.size 500\nsimulation.endtime 5000\n\
-        protocol.a user.Failing\nprotocol.a.step 100\nprotocol.a.time 2030\n\
-        protocol.b user.Failing\nprotocol.b.step 100\nprotocol.b.time 2017\n\
+        protocol.a user.Failing\nprotocol.a.step 100\nprotocol.a.after 2030\n\
+        protocol.b user.Failing\nprotocol.b.step 100\nprotocol.b.after 2017\n\
         init.y CDScheduler\ninit.y.protocol a b\ninit.y.randstart\nsimulation.threads 1\n";
-    let error = run(config).err().unwrap();
-    assert_eq!(error.message(), "java.lang.IllegalArgumentException: user.Failing at 2017");
+    let error = |options: &str| run(&format!("{config}{options}")).err().unwrap().message();
+    let returned = error("");
+    assert!(returned.ends_with(" at 2017"), "{returned}");
+    for throws in ["protocol.b.throws\n", "protocol.a.throws\n", "protocol.a.throws\nprotocol.b.throws\n"] {
+        assert_eq!(error(throws), returned, "{throws}");
+    }
 }
 
 #[test]

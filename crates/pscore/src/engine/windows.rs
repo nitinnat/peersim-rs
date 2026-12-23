@@ -10,7 +10,7 @@
 
 use super::ed::Log;
 use super::{Engine, Schedule};
-use crate::error::{SimError, SimResult};
+use crate::error::{catch, SimError, SimResult};
 use crate::local::{take_message, Local, LocalCtx, LocalProtocol};
 use crate::network::{FailState, Network, NodeId};
 use crate::prefetch::prefetch;
@@ -183,19 +183,24 @@ impl<M> Due<M> {
     }
 }
 
-/// Events by the window they are due in.
+/// Events by the window they are due in. `RING` windows in a row are a block.
 struct Calendar<M> {
     /// Windows are `1 << shift` long.
     shift: u32,
-    /// The first window that has not run, as a multiple of the length.
+    /// No event is due in a window before this one.
     now: i64,
-    /// Windows from here on are in `far`. At most `RING` after `now`.
+    /// The end of the block in `ring`.
     horizon: i64,
-    /// By window, modulo `RING`.
+    /// By window in its block.
     ring: Vec<Vec<Due<M>>>,
-    /// How many events are in `ring`.
-    near: usize,
-    far: Vec<Due<M>>,
+    /// A bit for every window in `ring` that has events.
+    filled: [u64; RING / 64],
+    /// What is left of the window `now`, by time, if it has run in part. The number tells
+    /// events of the same time apart.
+    split: BTreeMap<(i64, usize), Due<M>>,
+    splits: usize,
+    /// The events of later blocks.
+    far: BTreeMap<i64, Vec<Due<M>>>,
     /// The buffer of a window that has run.
     spare: Vec<Due<M>>,
 }
@@ -212,8 +217,10 @@ impl<M> Calendar<M> {
             now: 0,
             horizon: RING as i64,
             ring: (0..RING).map(|_| Vec::new()).collect(),
-            near: 0,
-            far: Vec::new(),
+            filled: [0; RING / 64],
+            split: BTreeMap::new(),
+            splits: 0,
+            far: BTreeMap::new(),
             spare: Vec::new(),
         }
     }
@@ -223,14 +230,15 @@ impl<M> Calendar<M> {
         let window = due.time >> self.shift;
         debug_assert!(window >= self.now);
         if window < self.horizon {
-            let events = &mut self.ring[window as usize % RING];
+            let i = window as usize % RING;
+            let events = &mut self.ring[i];
             if events.capacity() == 0 {
                 *events = std::mem::take(&mut self.spare);
             }
             events.push(due);
-            self.near += 1;
+            self.filled[i / 64] |= 1 << (i % 64);
         } else {
-            self.far.push(due);
+            self.far.entry(window / RING as i64).or_default().push(due);
         }
     }
 
@@ -242,52 +250,58 @@ impl<M> Calendar<M> {
         }
     }
 
-    /// Moves the windows after `now` from `far` to `ring`.
-    fn refill(&mut self) {
-        self.horizon = self.now + RING as i64;
-        for due in std::mem::take(&mut self.far) {
-            self.push(due);
-        }
+    /// The first window in `ring` that has events.
+    fn first_filled(&self) -> Option<i64> {
+        let word = self.filled.iter().position(|&word| word != 0)?;
+        let i = word * 64 + self.filled[word].trailing_zeros() as usize;
+        Some(self.horizon - RING as i64 + i as i64)
     }
 
     /// Takes the events of the next window that has any before `end`, with the end of the
     /// window. No window that is taken in part goes on after `end`.
     fn next(&mut self, end: i64) -> Option<(Vec<Due<M>>, i64)> {
-        loop {
-            if self.near == 0 {
-                let first = self.far.iter().map(|due| due.time).min()?;
-                if first >= end {
-                    return None;
-                }
-                self.now = first >> self.shift;
-                self.refill();
-            } else if self.now == self.horizon {
-                self.refill();
-            }
-            if self.now << self.shift >= end {
+        let window = if !self.split.is_empty() {
+            self.now
+        } else if let Some(window) = self.first_filled() {
+            window
+        } else {
+            let first = self.far.first_entry()?;
+            let start = first.key() * RING as i64;
+            if start << self.shift >= end {
                 return None;
             }
-            let events = &mut self.ring[self.now as usize % RING];
-            let window_end = (self.now + 1) << self.shift;
-            let (events, window_end) = if window_end <= end {
-                self.now += 1;
-                (std::mem::take(events), window_end)
-            } else {
-                let events: Vec<_> = events.extract_if(.., |due| due.time < end).collect();
-                if events.is_empty() {
-                    return None;
-                }
-                (events, end)
-            };
-            if !events.is_empty() {
-                self.near -= events.len();
-                return Some((events, window_end));
-            }
+            let events = first.remove();
+            self.now = self.now.max(start);
+            self.horizon = start + RING as i64;
+            events.into_iter().for_each(|due| self.push(due));
+            self.first_filled()?
+        };
+        if window << self.shift >= end {
+            return None;
         }
+        self.now = window;
+        let i = window as usize % RING;
+        let mut events = std::mem::take(&mut self.ring[i]);
+        self.filled[i / 64] &= !(1 << (i % 64));
+        let window_end = (window + 1) << self.shift;
+        if window_end <= end {
+            self.now += 1;
+            events.extend(std::mem::take(&mut self.split).into_values());
+            return Some((events, window_end));
+        }
+        for due in events.drain(..) {
+            self.split.insert((due.time, self.splits), due);
+            self.splits += 1;
+        }
+        while let Some(first) = self.split.first_entry().filter(|first| first.key().0 < end) {
+            events.push(first.remove());
+        }
+        (!events.is_empty()).then_some((events, end))
     }
 
     fn events(&self) -> impl Iterator<Item = &Due<M>> {
-        self.ring.iter().flatten().chain(&self.far)
+        let near = self.ring.iter().flatten().chain(self.split.values());
+        near.chain(self.far.values().flatten())
     }
 }
 
@@ -350,6 +364,26 @@ struct Shared<'a> {
     schedule: Option<(i64, i64)>,
 }
 
+/// How far a window is.
+struct Progress {
+    /// The first event in `Shard::order` of the nodes that have not run.
+    start: usize,
+    /// Of the event that is running.
+    key: Key,
+    /// The time of the last event.
+    last: i64,
+    failure: Option<(Key, SimError)>,
+}
+
+impl Progress {
+    #[cold]
+    fn fail(&mut self, error: SimError) {
+        if self.failure.as_ref().is_none_or(|(smallest, _)| self.key < *smallest) {
+            self.failure = Some((self.key, error));
+        }
+    }
+}
+
 struct Shard<'a, P: LocalProtocol> {
     shared: Shared<'a>,
     protocol: &'a P,
@@ -382,12 +416,25 @@ impl<P: LocalProtocol> Shard<'_, P> {
         self.order.clear();
         self.order.extend(events.iter().enumerate().map(|(i, due)| u64::from(due.node.0) << 32 | i as u64));
         self.order.sort_unstable();
-        let mut last = 0;
-        let mut failure: Option<(Key, SimError)> = None;
+        let mut progress = Progress {
+            start: 0,
+            key: (0, 0, 0),
+            last: 0,
+            failure: None,
+        };
+        while progress.start < self.order.len() {
+            // a handler can also `throw`, which ends the loop over the nodes
+            if let Err(error) = catch(|| self.run_nodes(events, end, &mut progress)) {
+                progress.fail(error);
+            }
+        }
+        progress.failure.map_or(Ok(progress.last), Err)
+    }
+
+    fn run_nodes(&mut self, events: &mut [Due<P::Message>], end: i64, progress: &mut Progress) {
         let mut soon = BTreeMap::new();
-        let mut start = 0;
-        while let Some(&first) = self.order.get(start) {
-            if let Some(&later) = self.order.get(start + AHEAD) {
+        while let Some(&first) = self.order.get(progress.start) {
+            if let Some(&later) = self.order.get(progress.start + AHEAD) {
                 let slot = (later >> 32) as usize;
                 prefetch(self.nodes, slot);
                 prefetch(self.positions, slot);
@@ -395,9 +442,9 @@ impl<P: LocalProtocol> Shard<'_, P> {
                 prefetch(events, later as u32 as usize);
             }
             let same_node = |&&event: &&u64| event >> 32 == first >> 32;
-            let count = self.order[start..].iter().take_while(same_node).count();
-            let own = &mut self.order[start..start + count];
-            start += count;
+            let count = self.order[progress.start..].iter().take_while(same_node).count();
+            let own = &mut self.order[progress.start..][..count];
+            progress.start += count;
             if count > 1 {
                 own.sort_unstable_by_key(|&event| events[event as u32 as usize].key());
             }
@@ -424,19 +471,17 @@ impl<P: LocalProtocol> Shard<'_, P> {
                         None => break,
                     },
                 };
-                last = last.max(key.0);
+                progress.key = key;
+                progress.last = progress.last.max(key.0);
                 ctx.time = key.0;
                 if let Err(error) = run_event(self.protocol, state, what, &mut ctx) {
-                    if failure.as_ref().is_none_or(|(smallest, _)| key < *smallest) {
-                        failure = Some((key, error));
-                    }
+                    progress.fail(error);
                     ctx.soon.clear();
                     break;
                 }
             }
             self.positions[slot] = ctx.rng.position();
         }
-        failure.map_or(Ok(last), Err)
     }
 }
 
