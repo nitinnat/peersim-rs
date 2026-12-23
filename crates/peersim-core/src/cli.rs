@@ -11,9 +11,9 @@
 use crate::engine::{self, Engine};
 use crate::registry::Registry;
 use crate::sim::{Sim, SimRng, TraceObserver, UntracedRng};
-use javarand::JavaRandom;
-use psconfig::{Config, Properties};
-use pstrace::{Mode, NullTracer, TraceWriter, Tracer};
+use peersim_javarand::JavaRandom;
+use peersim_config::{Config, Properties};
+use peersim_trace::{Mode, NullTracer, TraceWriter, Tracer};
 use std::cell::OnceCell;
 use std::fs::File;
 use std::io::{self, BufWriter};

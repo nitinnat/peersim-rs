@@ -31,6 +31,6 @@ container=$(docker run -d --rm --user "$(id -u):$(id -g)" "${mounts[@]}" -w /wor
     -e PEERSIM_IMAGE_ID="$image_id" -e HOST_LOAD="$(uptime | sed 's/.*averages*: //')" \
     peersim-fuzz sleep infinity)
 trap 'docker stop -t 1 "$container" >/dev/null' EXIT
-docker exec "$container" cargo build --quiet --release --locked -p peersim-cli -p psrange
+docker exec "$container" cargo build --quiet --release --locked -p peersim-cli -p peersim-range
 docker exec "$container" cc -O2 -Wall -o /tmp/launch bench/launch.c
 docker exec "$container" python3 -B "bench/$script" ${args[@]+"${args[@]}"}

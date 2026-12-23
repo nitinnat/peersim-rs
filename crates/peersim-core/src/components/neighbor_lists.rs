@@ -1,5 +1,5 @@
 use crate::network::NodeId;
-use pskernel::prefetch::prefetch;
+use peersim_kernel::prefetch::prefetch;
 
 /// Words before the neighbors in a row: the length and the Java capacity.
 const HEADER: usize = 2;
@@ -207,7 +207,7 @@ impl NeighborLists {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use javarand::{JavaRandom, RandomSource};
+    use peersim_javarand::{JavaRandom, RandomSource};
 
     #[test]
     fn matches_a_vec_per_node() {

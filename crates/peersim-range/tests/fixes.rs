@@ -1,4 +1,4 @@
-use psrange::values;
+use peersim_range::values;
 
 #[test]
 fn range_ends_can_use_or() {

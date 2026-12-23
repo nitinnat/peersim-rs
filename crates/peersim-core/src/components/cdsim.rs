@@ -5,7 +5,7 @@ use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, Pid};
 use crate::sim::{KernelRng, Sim, SimRng};
-use pskernel::{RandPermutation, Scheduler};
+use peersim_kernel::{RandPermutation, Scheduler};
 
 /// Runs one cycle of the cycle-driven protocols on every node. Built with
 /// [`FullNextCycle::selected`] it is `NextCycle`, which runs a chosen list of protocols.

@@ -2,7 +2,7 @@
 # Regenerates expected/*.out from cases/*.case with the real PeerSim 1.0.5 classes.
 # Run from the project root:
 #   oracle/prepare.sh
-#   docker run --rm -v "$PWD":/work -w /work/oracle/vectors/psconfig eclipse-temurin:21-jdk sh run.sh
+#   docker run --rm -v "$PWD":/work -w /work/oracle/vectors/peersim-config eclipse-temurin:21-jdk sh run.sh
 #
 # Case file: tab-separated lines, fields escaped with \\ \t \n \r \uXXXX.
 #   arg <string>            one ParsedProperties command-line argument (file paths are relative to this directory)
@@ -15,7 +15,7 @@
 # Output: the query line, "=>", then "ok <value>" (doubles as IEEE bits, NaN canonical) or "ex <class> <short message>".
 set -e
 V=../../vendor/peersim-1.0.5
-BUILD=/tmp/psconfig-build
+BUILD=/tmp/peersim-config-build
 CP=$V/peersim-1.0.5.jar:$V/jep-2.3.0.jar:$V/djep-1.0.0.jar
 mkdir -p $BUILD/main $BUILD/a $BUILD/b $BUILD/dup expected
 javac -nowarn -cp $CP -d $BUILD/main Driver.java GenExpr.java GenFuzz.java

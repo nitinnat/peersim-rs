@@ -1,12 +1,12 @@
 //! Defects of PeerSim 1.0.5 that are fixed unless `compat_1_0_5` is set.
 
-use javarand::JavaRandom;
-use psconfig::{Config, Properties};
-use pscore::{
+use peersim_javarand::JavaRandom;
+use peersim_config::{Config, Properties};
+use peersim_core::{
     engine, throw, CdProtocol, Control, NodeId, Pid, Protocol, Registry, Sim, SimError,
     SimResult, SimRng, SingleValue, TraceObserver,
 };
-use pstrace::NullTracer;
+use peersim_trace::NullTracer;
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;
@@ -38,7 +38,7 @@ fn run(config: &str, registry: Registry<Rng>, compat: bool) -> (SimResult<()>, V
         Box::new(stdout.clone()),
         0,
     );
-    let result = pscore::catch(|| engine::run(&mut sim)).and_then(|r| r).map(|_| ());
+    let result = peersim_core::catch(|| engine::run(&mut sim)).and_then(|r| r).map(|_| ());
     sim.finish().unwrap();
     let text = String::from_utf8(stdout.0.borrow().clone()).unwrap();
     (result, text.lines().filter(|l| !l.is_empty()).map(String::from).collect())

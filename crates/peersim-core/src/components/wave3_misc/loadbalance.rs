@@ -7,8 +7,8 @@ use crate::network::NodeId;
 use crate::protocol::{CdProtocol, Control, Pid, Protocol, SingleValue};
 use crate::reflect::{JavaType, Method};
 use crate::sim::{Protocols, Sim, SimRng};
-use javafmt::JavaDouble;
-use pskernel::IncrementalStats;
+use peersim_javafmt::JavaDouble;
+use peersim_kernel::IncrementalStats;
 use std::fmt::Write as _;
 
 const BASIC: &str = "example.loadbalance.BasicBalance";
@@ -55,8 +55,8 @@ impl BasicBalance {
         let (node, neighbor) = (node.slot(), neighbor.slot());
         let value = &mut self.holder.value;
         let (mut a1, mut a2) = (value[node], value[neighbor]);
-        let trans = javamath::min(
-            javamath::min(((a1 - a2) / 2.0).abs(), self.quota[node]),
+        let trans = peersim_javamath::min(
+            peersim_javamath::min(((a1 - a2) / 2.0).abs(), self.quota[node]),
             self.quota[neighbor],
         );
         if a1 <= a2 {

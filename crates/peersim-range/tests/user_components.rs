@@ -1,8 +1,8 @@
 //! A binary that adds a protocol to the simulator, the sweep and the configuration check.
 //! Started without one of their names, it tests itself.
 
-use pscore::cli::{self, Components};
-use pscore::{CdProtocol, Control, NodeId, Pid, Protocol, Registry, Sim, SimResult, SimRng};
+use peersim_core::cli::{self, Components};
+use peersim_core::{CdProtocol, Control, NodeId, Pid, Protocol, Registry, Sim, SimResult, SimRng};
 use std::io::{stdin, BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{abort, exit, Command, Output, Stdio};
@@ -138,10 +138,10 @@ fn main() {
     let args = args.collect();
     match command.as_deref() {
         Some("run") => exit(cli::run::<Mine>(args)),
-        Some("sweep") => exit(psrange::sweep::run::<Mine>(args)),
-        Some("sweep-reused") => exit(psrange::sweep::run::<Reused>(args)),
-        Some("check") => exit(psrange::check::run::<Mine>(args)),
-        Some("sweep-fixed") => exit(psrange::sweep::run::<Mine>(CONFIG.map(String::from).into())),
+        Some("sweep") => exit(peersim_range::sweep::run::<Mine>(args)),
+        Some("sweep-reused") => exit(peersim_range::sweep::run::<Reused>(args)),
+        Some("check") => exit(peersim_range::check::run::<Mine>(args)),
+        Some("sweep-fixed") => exit(peersim_range::sweep::run::<Mine>(CONFIG.map(String::from).into())),
         _ => {
             sweeps();
             points_run_at_once();

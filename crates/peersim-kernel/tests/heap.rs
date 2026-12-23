@@ -1,6 +1,6 @@
 //! Compares the heap with a direct transcription of the original's sift loops, which swap.
 
-use pskernel::heap::{Heap, HeapError};
+use peersim_kernel::heap::{Heap, HeapError};
 use std::fmt::Write;
 use std::rc::Rc;
 

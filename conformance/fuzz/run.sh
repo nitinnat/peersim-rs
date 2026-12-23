@@ -38,5 +38,5 @@ exec docker run --rm --init --user "$(id -u):$(id -g)" -v "$root":/work -w /work
 	-e HOME=/tmp -e CARGO_HOME=/work/.cargo-home -e CARGO_TARGET_DIR=/work/target/fuzz -e FUZZ_PORT_BIN \
 	--tmpfs /tmp:exec,size=4g peersim-fuzz bash -c '
 		(cd /work && cargo build --release --quiet -p peersim-cli --bin peersim \
-			&& cargo build --release --quiet -p pstrace --bin tracediff) >&2 || { echo "fuzz: cannot build the port" >&2; exit 2; }
+			&& cargo build --release --quiet -p peersim-trace --bin tracediff) >&2 || { echo "fuzz: cannot build the port" >&2; exit 2; }
 		exec python3 -B fuzz.py "$@"' fuzz "${args[@]}"

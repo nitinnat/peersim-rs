@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Vectors for the javacoll crate. Usage: GenVectors <dir>.
+ * Vectors for the peersim-javacoll crate. Usage: GenVectors <dir>.
  *
  * coll.txt records:
  *   I int hash                               Integer.hashCode

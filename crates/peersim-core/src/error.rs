@@ -1,6 +1,6 @@
 //! What the Java original reports by throwing.
 
-use psconfig::ConfigError;
+use peersim_config::ConfigError;
 use std::any::Any;
 use std::fmt;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -63,7 +63,7 @@ impl SimError {
         Self::java("java.lang.IllegalArgumentException", message)
     }
 
-    /// The exception a panic payload stands for: a [`throw`]n error, or one of javarand's
+    /// The exception a panic payload stands for: a [`throw`]n error, or one of peersim-javarand's
     /// argument checks, which are `IllegalArgumentException`s in Java.
     pub fn of_panic(payload: Box<dyn Any + Send>) -> Result<Self, Box<dyn Any + Send>> {
         let payload = match payload.downcast::<SimError>() {

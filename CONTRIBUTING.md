@@ -16,7 +16,7 @@ Bug reports, fixes and new test configurations are welcome.
 
 1. Branch from `main`.
 2. Make the change. With `PEERSIM_COMPAT=1.0.5`, behavior must stay identical to PeerSim 1.0.5, including its [quirks](docs/QUIRKS.md). Fixes for PeerSim bugs apply only outside that mode.
-3. For a difference from PeerSim, add a configuration to `oracle/corpus/configs` that fails without your change. For a PeerSim bug, add a test to `crates/pscore/tests/fixes.rs` that shows both behaviors.
+3. For a difference from PeerSim, add a configuration to `oracle/corpus/configs` that fails without your change. For a PeerSim bug, add a test to `crates/peersim-core/tests/fixes.rs` that shows both behaviors.
 4. Run the full suite. It needs Docker, Bash, curl, unzip and shasum.
 
    ```sh

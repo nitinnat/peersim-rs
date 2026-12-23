@@ -1,13 +1,13 @@
 //! The PeerSim 1.0.5 simulator: core model, both engines and the stock components.
 //!
 //! To use your own protocols and controls, build a program that adds them to the stock ones
-//! and runs a configuration file. It needs this crate, and `psrange` if it should also run
+//! and runs a configuration file. It needs this crate, and `peersim-range` if it should also run
 //! parameter sweeps and check configurations:
 //!
 //! ```toml
 //! [dependencies]
-//! pscore = { git = "https://github.com/nitinnat/peersim-rs" }
-//! psrange = { git = "https://github.com/nitinnat/peersim-rs" }
+//! peersim-core = { git = "https://github.com/nitinnat/peersim-rs" }
+//! peersim-range = { git = "https://github.com/nitinnat/peersim-rs" }
 //! ```
 //!
 //! # An event-driven protocol with a timer
@@ -16,8 +16,8 @@
 //! 10 time units, and a control sets the first timers.
 //!
 //! ```
-//! use pscore::cli::{self, Components};
-//! use pscore::*;
+//! use peersim_core::cli::{self, Components};
+//! use peersim_core::*;
 //!
 //! struct Timer;
 //!
@@ -109,7 +109,7 @@
 //! assert_eq!(status, 0);
 //! ```
 //!
-//! `psrange::sweep::run` and `psrange::check::run` take the same `Mine`. The `own-components`
+//! `peersim_range::sweep::run` and `peersim_range::check::run` take the same `Mine`. The `own-components`
 //! crate under `examples/` in the repository uses all three, with a cycle-driven protocol,
 //! an event-driven one that sends messages through a transport, and configuration files.
 //!
@@ -192,8 +192,8 @@ pub use sim::{
     POST_SIMULATION,
 };
 
-pub use javarand::{JavaRandom, RandomSource};
-pub use psconfig::{Config, ConfigError, LoadError, Properties};
-pub use pskernel::prefetch::prefetch;
-pub use pskernel::IncrementalStats;
-pub use pstrace::NullTracer;
+pub use peersim_javarand::{JavaRandom, RandomSource};
+pub use peersim_config::{Config, ConfigError, LoadError, Properties};
+pub use peersim_kernel::prefetch::prefetch;
+pub use peersim_kernel::IncrementalStats;
+pub use peersim_trace::NullTracer;

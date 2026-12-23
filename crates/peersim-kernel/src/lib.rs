@@ -1,6 +1,6 @@
 //! Exact ports of the small, pure pieces of PeerSim 1.0.5 whose behaviour must match the
 //! original operation for operation. Vectors generated from the original classes live in
-//! `oracle/vectors/pskernel`.
+//! `oracle/vectors/peersim-kernel`.
 
 pub mod freq;
 pub mod heap;

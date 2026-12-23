@@ -16,8 +16,8 @@ mod max_push;
 use agreement::Agreement;
 use max_gossip::MaxGossip;
 use max_push::{MaxPush, StartTimers};
-use pscore::cli::{self, Components};
-use pscore::{Local, Registry, SimRng};
+use peersim_core::cli::{self, Components};
+use peersim_core::{Local, Registry, SimRng};
 
 struct Mine;
 
@@ -44,8 +44,8 @@ fn main() {
     let args = args.collect();
     std::process::exit(match command.as_deref() {
         Some("run") => cli::run::<Mine>(args),
-        Some("sweep") => psrange::sweep::run::<Mine>(args),
-        Some("check") => psrange::check::run::<Mine>(args),
+        Some("sweep") => peersim_range::sweep::run::<Mine>(args),
+        Some("check") => peersim_range::check::run::<Mine>(args),
         _ => {
             eprintln!("usage: own-components run|sweep|check <config> [key=value ...]");
             2

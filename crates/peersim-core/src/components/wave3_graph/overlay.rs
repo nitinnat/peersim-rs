@@ -1,4 +1,4 @@
-//! `peersim.core.OverlayGraph` as a [`psgraph::Graph`], and the undirected views
+//! `peersim.core.OverlayGraph` as a [`peersim_graph::Graph`], and the undirected views
 //! `GraphObserver` builds on it.
 //!
 //! `Graph` methods cannot return errors, so what Java throws from inside one travels as an
@@ -9,7 +9,7 @@ use crate::error::SimError;
 use crate::network::{Network, NodeId};
 use crate::protocol::{Linkable, Pid};
 use crate::sim::{Protocols, Sim, SimRng, State};
-use psgraph::Graph;
+use peersim_graph::Graph;
 
 fn null_pointer() -> SimError {
     SimError::Java {

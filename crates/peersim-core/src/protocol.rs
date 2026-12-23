@@ -10,7 +10,7 @@ use crate::error::{throw, SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::reflect::Method;
 use crate::sim::{Sim, SimRng, State};
-use javarand::RandomSource;
+use peersim_javarand::RandomSource;
 use std::any::Any;
 
 /// A protocol id: the position of the protocol in the configuration's protocol order.
@@ -148,8 +148,8 @@ impl std::fmt::Display for Num {
         match *self {
             Num::Int(v) => write!(f, "{v}"),
             Num::Long(v) => write!(f, "{v}"),
-            Num::Float(v) => write!(f, "{}", javafmt::JavaFloat(v)),
-            Num::Double(v) => write!(f, "{}", javafmt::JavaDouble(v)),
+            Num::Float(v) => write!(f, "{}", peersim_javafmt::JavaFloat(v)),
+            Num::Double(v) => write!(f, "{}", peersim_javafmt::JavaDouble(v)),
         }
     }
 }
@@ -182,7 +182,7 @@ pub trait SingleValue {
 /// `Some(self)`. Leaving `cd` out does not compile:
 ///
 /// ```compile_fail,E0046
-/// use pscore::*;
+/// use peersim_core::*;
 ///
 /// struct Gossip;
 ///
@@ -287,7 +287,7 @@ pub trait Control<R: SimRng> {
     /// Initializers run once and never call this.
     ///
     /// ```
-    /// use pscore::*;
+    /// use peersim_core::*;
     ///
     /// struct Leave {
     ///     times: Vec<i64>,

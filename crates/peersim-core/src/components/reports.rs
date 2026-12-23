@@ -6,9 +6,9 @@ use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, Pid};
 use crate::sim::{KernelRng, Sim, SimRng};
-use javafmt::double_to_string;
-use psgraph::{Graph, GraphAlgorithms, PrefixSubGraph};
-use pskernel::{IncrementalFreq, IncrementalStats, RandPermutation};
+use peersim_javafmt::double_to_string;
+use peersim_graph::{Graph, GraphAlgorithms, PrefixSubGraph};
+use peersim_kernel::{IncrementalFreq, IncrementalStats, RandPermutation};
 use std::rc::Rc;
 
 /// Linux memory in bytes. Rust has no JVM heap, so use the container's memory budget.
@@ -171,7 +171,7 @@ fn clustering(g: &dyn Graph, i: i32, compat_1_0_5: bool) -> f64 {
     if g.directed() {
         throw(SimError::illegal_argument("graph is directed"));
     }
-    psgraph::clustering(g, i, compat_1_0_5)
+    peersim_graph::clustering(g, i, compat_1_0_5)
 }
 
 /// Prints the degrees of nodes, or their statistics.
@@ -568,12 +568,12 @@ impl<R: SimRng> Control<R> for GraphPrinter {
             None
         };
         let write = match self.format.as_str() {
-            "neighborlist" => psgraph::write_neighbor_list,
-            "edgelist" => psgraph::write_edge_list,
-            "chaco" => psgraph::write_chaco,
-            "netmeter" => psgraph::write_netmeter,
-            "gml" => psgraph::write_gml,
-            "dot" => psgraph::write_dot,
+            "neighborlist" => peersim_graph::write_neighbor_list,
+            "edgelist" => peersim_graph::write_edge_list,
+            "chaco" => peersim_graph::write_chaco,
+            "netmeter" => peersim_graph::write_netmeter,
+            "gml" => peersim_graph::write_gml,
+            "dot" => peersim_graph::write_dot,
             format => {
                 eprintln!("{}: unsupported format {format}", self.base.name);
                 return Ok(false);

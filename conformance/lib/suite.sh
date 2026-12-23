@@ -52,7 +52,7 @@ done
 build() { # <package> <binary>
 	(cd $root && cargo build --release --quiet -p "$1" --bin "$2") >&2 || die "cannot build $2"
 }
-build pstrace tracediff
+build peersim-trace tracediff
 tracediff=$CARGO_TARGET_DIR/release/tracediff
 if [[ -z $bin ]]; then
 	build peersim-cli peersim

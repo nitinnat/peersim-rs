@@ -3,15 +3,15 @@
 //! [`sweep::run`] and [`check::run`] start the calling program again with its own arguments,
 //! so its `main` has to reach the same call whenever it is given the same arguments. A sweep
 //! runs several points at once, each in a process of its own unless
-//! [`Components::REUSE_PROCESS`](pscore::cli::Components::REUSE_PROCESS) is set. Components
-//! that write a file should create it with [`Sim::create_file`](pscore::Sim::create_file).
+//! [`Components::REUSE_PROCESS`](peersim_core::cli::Components::REUSE_PROCESS) is set. Components
+//! that write a file should create it with [`Sim::create_file`](peersim_core::Sim::create_file).
 
 pub mod check;
 mod pool;
 pub mod sweep;
 
-use psconfig::{constant_number, ConfigError, Number};
-use pskernel::list_parser::{parse_list, JepNumber, ListError, ListItem};
+use peersim_config::{constant_number, ConfigError, Number};
+use peersim_kernel::list_parser::{parse_list, JepNumber, ListError, ListItem};
 use std::io;
 use std::process::Command;
 
@@ -98,7 +98,7 @@ pub fn values(list: &str, compat_1_0_5: bool) -> Result<Vec<String>, ListError<C
     .map(|item| match item {
         ListItem::Literal(value) => value,
         ListItem::Long(value) => value.to_string(),
-        ListItem::Double(value) => javafmt::double_to_string(value),
+        ListItem::Double(value) => peersim_javafmt::double_to_string(value),
     })
     .collect())
 }

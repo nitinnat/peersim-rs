@@ -1,7 +1,8 @@
 [package]
-name = "javamath"
+name = "peersim-javamath"
 version = "0.1.0"
 edition = "2021"
+description = "Bit-exact java.lang.Math and StrictMath functions of JDK 21 on ARM64"
 license.workspace = true
 repository.workspace = true
 

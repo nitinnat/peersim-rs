@@ -16,9 +16,9 @@ use crate::network::{FailState, Network, NodeId};
 use crate::protocol::{Cadence, Control, Delivery, Event, Linkable, Pid};
 use crate::sim::{Queued, Sim, SimRng, WhileDown};
 use crate::stream::{NodeRng, Position};
-use javarand::RandomSource;
-use pskernel::prefetch::prefetch;
-use pstrace::Tracer;
+use peersim_javarand::RandomSource;
+use peersim_kernel::prefetch::prefetch;
+use peersim_trace::Tracer;
 use std::collections::BTreeMap;
 
 const PAR_THREADS: &str = "simulation.threads";
@@ -752,8 +752,8 @@ mod tests {
     use crate::components::example::AverageED;
     use crate::sim::UntracedRng;
     use crate::{Config, Properties, Registry};
-    use javarand::JavaRandom;
-    use pskernel::Heap;
+    use peersim_javarand::JavaRandom;
+    use peersim_kernel::Heap;
 
     /// Runs the nodes in `parts` groups, one after the other from the last to the first. So
     /// messages reach the calendar in another order, as they would from threads.

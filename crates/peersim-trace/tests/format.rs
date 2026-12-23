@@ -1,7 +1,7 @@
 mod common;
 
 use common::{build, hex, seal, Variant};
-use pstrace::{
+use peersim_trace::{
     diff_digests, diff_full, Checkpoint, DigestDiff, DigestTrace, Event, FailState, Mode,
     NullTracer, ProtocolState, Record, StdoutLines, TraceError, TraceKind, TraceReader,
     TraceWriter, Tracer,
@@ -672,7 +672,7 @@ fn full_diff_reports_the_malformed_side() {
     let mut a = TraceReader::new(&good[..]).unwrap();
     let mut b = TraceReader::new(&bad[..]).unwrap();
     let error = diff_full(&mut a, &mut b, 3).unwrap_err();
-    assert_eq!(error.side, pstrace::Side::B);
+    assert_eq!(error.side, peersim_trace::Side::B);
     assert!(error
         .error
         .to_string()

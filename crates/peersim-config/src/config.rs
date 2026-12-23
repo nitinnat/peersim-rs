@@ -3,7 +3,7 @@
 use crate::class::{short_class_name, ClassRegistry};
 use crate::jep::{self, Number, Value};
 use crate::props::{java_trim, Properties};
-use javafmt::JavaDouble;
+use peersim_javafmt::JavaDouble;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt;

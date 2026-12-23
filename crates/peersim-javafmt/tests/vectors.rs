@@ -1,10 +1,10 @@
-//! Checks every vector generated from the JDK by oracle/vectors/javafmt/GenVectors.java.
+//! Checks every vector generated from the JDK by oracle/vectors/peersim-javafmt/GenVectors.java.
 
-use javafmt::{double_to_string, float_to_string, parse_double, JavaDouble, JavaFloat};
+use peersim_javafmt::{double_to_string, float_to_string, parse_double, JavaDouble, JavaFloat};
 use std::fs;
 
 fn vectors(name: &str) -> String {
-    let path = format!("{}/../../oracle/vectors/javafmt/{name}", env!("CARGO_MANIFEST_DIR"));
+    let path = format!("{}/../../oracle/vectors/peersim-javafmt/{name}", env!("CARGO_MANIFEST_DIR"));
     fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
@@ -131,14 +131,14 @@ fn float_random() {
     println!("float_random.txt: {} values", check_digests("float_random.txt", format_float));
 }
 
-/// 500 million doubles. Run with `cargo test --release -p javafmt -- --ignored`.
+/// 500 million doubles. Run with `cargo test --release -p peersim-javafmt -- --ignored`.
 #[test]
 #[ignore]
 fn double_bulk() {
     println!("double_bulk.txt: {} values", check_digests("double_bulk.txt", format_double));
 }
 
-/// Every one of the 2^32 floats. Run with `cargo test --release -p javafmt -- --ignored`.
+/// Every one of the 2^32 floats. Run with `cargo test --release -p peersim-javafmt -- --ignored`.
 #[test]
 #[ignore]
 fn float_exhaustive() {

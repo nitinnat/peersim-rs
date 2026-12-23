@@ -14,7 +14,7 @@
 //! That has to remain the failure of one point.
 
 use crate::restart;
-use pscore::cli::{self, Components, UNREAD_WARNING};
+use peersim_core::cli::{self, Components, UNREAD_WARNING};
 use std::cell::OnceCell;
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};

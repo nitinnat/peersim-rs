@@ -5,8 +5,8 @@ use crate::error::{SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::protocol::{CdProtocol, EdProtocol, Event, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng};
-use javarand::RandomSource;
-use pskernel::prefetch::prefetch;
+use peersim_javarand::RandomSource;
+use peersim_kernel::prefetch::prefetch;
 use std::any::Any;
 
 /// A protocol whose handlers read and change one node and reach others only by message.
@@ -16,7 +16,7 @@ use std::any::Any;
 /// Here every node counts the messages it gets, and sends one per cycle:
 ///
 /// ```
-/// use pscore::*;
+/// use peersim_core::*;
 ///
 /// struct Count;
 ///

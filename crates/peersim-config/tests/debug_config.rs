@@ -1,4 +1,4 @@
-use psconfig::{Config, Properties};
+use peersim_config::{Config, Properties};
 use std::process::Command;
 
 #[test]
@@ -58,7 +58,7 @@ fn debug_config() {
                     assert!(lines
                         .next()
                         .unwrap()
-                        .starts_with("  at crates/psconfig/tests/debug_config.rs:"));
+                        .starts_with("  at crates/peersim-config/tests/debug_config.rs:"));
                 }
                 assert_eq!(lines.next(), None);
             }

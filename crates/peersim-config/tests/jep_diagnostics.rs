@@ -1,4 +1,4 @@
-use psconfig::{Config, Properties};
+use peersim_config::{Config, Properties};
 use std::path::Path;
 use std::process::Command;
 

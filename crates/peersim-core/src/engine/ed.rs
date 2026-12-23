@@ -7,7 +7,7 @@ use crate::error::{SimError, SimResult};
 use crate::network::{FailState, NodeId};
 use crate::protocol::Control;
 use crate::sim::{Queued, Sim, SimRng, WhileDown, PHASE_UNKNOWN, POST_SIMULATION};
-use pskernel::Heap;
+use peersim_kernel::Heap;
 
 const PAR_PQ: &str = "simulation.eventqueue";
 

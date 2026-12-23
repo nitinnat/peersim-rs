@@ -53,7 +53,7 @@ to_digest() { # <full trace>
 case $fault in
 	hang) exec sleep 3600 ;;
 	crash)
-		echo "thread 'main' panicked at crates/pscore/src/network.rs:42:9:" >&2
+		echo "thread 'main' panicked at crates/peersim-core/src/network.rs:42:9:" >&2
 		echo "index out of bounds: the len is 10 but the index is 10" >&2
 		exit 101 ;;
 	missing)

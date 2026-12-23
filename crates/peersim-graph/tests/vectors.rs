@@ -1,4 +1,4 @@
-//! Replays the vectors in `oracle/vectors/psgraph/data`, produced by `GenVectors.java` from the
+//! Replays the vectors in `oracle/vectors/peersim-graph/data`, produced by `GenVectors.java` from the
 //! real PeerSim classes on JDK 21. Each case is an input line and a result line; see that file.
 
 use std::cell::Cell;
@@ -6,8 +6,8 @@ use std::fmt::Write as _;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::Once;
 
-use javarand::{JavaRandom, RandomSource};
-use psgraph::*;
+use peersim_javarand::{JavaRandom, RandomSource};
+use peersim_graph::*;
 
 thread_local! {
     static QUIET: Cell<bool> = const { Cell::new(false) };
@@ -48,7 +48,7 @@ fn emit(s: &str) -> String {
 /// Calls `run` on every case's input and compares with the expected line. Returns the case count.
 fn replay(name: &str, mut run: impl FnMut(&str) -> String) -> usize {
     let path = format!(
-        "{}/../../oracle/vectors/psgraph/data/{name}",
+        "{}/../../oracle/vectors/peersim-graph/data/{name}",
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -758,7 +758,7 @@ fn newscast_reader() {
 
 #[test]
 fn newscast_reader_from_file() {
-    let path = std::env::temp_dir().join("psgraph_newscast_test.bin");
+    let path = std::env::temp_dir().join("peersim_graph_newscast_test.bin");
     let mut bytes = b"NCG".to_vec();
     for x in [1i32, 1, 2] {
         bytes.extend(x.to_be_bytes());
@@ -772,5 +772,5 @@ fn newscast_reader_from_file() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(dump(&g), "3 d;1:1;1:2;0:;M010.001.000.");
     assert_eq!((g.node(0), g.node(2)), (Some(&1), Some(&0)));
-    assert!(read_newscast_graph_file("/nonexistent/psgraph", 0).is_err());
+    assert!(read_newscast_graph_file("/nonexistent/peersim-graph", 0).is_err());
 }

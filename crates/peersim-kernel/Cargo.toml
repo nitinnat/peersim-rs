@@ -1,9 +1,10 @@
 [package]
-name = "pskernel"
+name = "peersim-kernel"
 version = "0.1.0"
 edition = "2021"
+description = "Event queue, scheduling, permutations and statistics of PeerSim"
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
-javamath = { path = "../javamath" }
+peersim-javamath = { version = "0.1.0", path = "../peersim-javamath" }

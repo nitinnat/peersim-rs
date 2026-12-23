@@ -1,15 +1,16 @@
 [package]
-name = "pscore"
+name = "peersim-core"
 version = "0.1.0"
 edition = "2021"
+description = "The PeerSim simulation engines, network, protocol traits and stock components"
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
-javafmt = { path = "../javafmt" }
-javamath = { path = "../javamath" }
-javarand = { path = "../javarand" }
-psconfig = { path = "../psconfig" }
-psgraph = { path = "../psgraph" }
-pskernel = { path = "../pskernel" }
-pstrace = { path = "../pstrace" }
+peersim-config = { version = "0.1.0", path = "../peersim-config" }
+peersim-graph = { version = "0.1.0", path = "../peersim-graph" }
+peersim-javafmt = { version = "0.1.0", path = "../peersim-javafmt" }
+peersim-javamath = { version = "0.1.0", path = "../peersim-javamath" }
+peersim-javarand = { version = "0.1.0", path = "../peersim-javarand" }
+peersim-kernel = { version = "0.1.0", path = "../peersim-kernel" }
+peersim-trace = { version = "0.1.0", path = "../peersim-trace" }

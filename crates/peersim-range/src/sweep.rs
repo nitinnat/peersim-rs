@@ -1,12 +1,12 @@
 use crate::pool::{self, Point};
 use crate::{child_args, range_parts, usage, values, NO_VALUES};
-use javarand::{JavaRandom, RandomSource};
-use psconfig::{Config, ConfigError, Properties};
-use pscore::{
+use peersim_javarand::{JavaRandom, RandomSource};
+use peersim_config::{Config, ConfigError, Properties};
+use peersim_core::{
     cli::{self, Components},
     SimError, SimResult,
 };
-use pskernel::list_parser::ListError;
+use peersim_kernel::list_parser::ListError;
 use std::error::Error;
 use std::num::NonZero;
 use std::thread::available_parallelism;

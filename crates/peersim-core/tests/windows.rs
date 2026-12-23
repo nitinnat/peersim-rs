@@ -1,6 +1,6 @@
 //! Event-driven runs in time windows (`simulation.threads`).
 
-use pscore::*;
+use peersim_core::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};

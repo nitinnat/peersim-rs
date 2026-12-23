@@ -3,7 +3,7 @@ import java.util.*;
 import peersim.graph.*;
 
 /**
- * Writes the psgraph test vectors by running the real peersim.graph classes. Every file holds
+ * Writes the peersim-graph test vectors by running the real peersim.graph classes. Every file holds
  * cases of two lines: the inputs, then the result ("=" + text, or "#" + FNV-1a 64 hash + length
  * when the text is long). The Rust tests replay the inputs and compare. hashset.txt gives only
  * the case number as input: the Rust test regenerates the operations with the same generator.

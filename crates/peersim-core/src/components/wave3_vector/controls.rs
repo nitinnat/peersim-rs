@@ -3,7 +3,7 @@ use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, NodeInitializer};
 use crate::sim::{Sim, SimRng};
-use javafmt::JavaDouble;
+use peersim_javafmt::JavaDouble;
 
 /// `peersim.vector.Normalizer`: scales the values so that they add up to `l1`.
 pub struct Normalizer<R: SimRng> {
@@ -124,7 +124,7 @@ impl<R: SimRng> Control<R> for VectAngle<R> {
             JavaDouble(cos),
             JavaDouble(sqrsum1.sqrt()),
             JavaDouble(sqrsum2.sqrt()),
-            JavaDouble(javamath::acos(cos))
+            JavaDouble(peersim_javamath::acos(cos))
         ));
         Ok(false)
     }
@@ -181,7 +181,7 @@ impl<R: SimRng> Control<R> for InitVectFromFile<R> {
                 let value = token.parse().map_err(|_| number_format(token))?;
                 self.setter.set_long(sim, node, value)?;
             } else {
-                let value = javafmt::parse_double(token).map_err(|_| number_format(token))?;
+                let value = peersim_javafmt::parse_double(token).map_err(|_| number_format(token))?;
                 self.setter.set_double(sim, node, value)?;
             }
             i += 1;

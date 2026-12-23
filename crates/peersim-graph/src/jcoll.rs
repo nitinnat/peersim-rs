@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, fmt};
 
 #[derive(Clone, Debug, Default)]
-pub struct JavaHashSet(javacoll::JavaHashSet<i32>);
+pub struct JavaHashSet(peersim_javacoll::JavaHashSet<i32>);
 
 impl JavaHashSet {
     pub fn new() -> Self {

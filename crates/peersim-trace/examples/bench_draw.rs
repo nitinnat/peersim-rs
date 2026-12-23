@@ -1,7 +1,7 @@
 //! Cost of one `draw` record per tracer design and mode:
-//! `cargo run --release -p pstrace --example bench_draw [draws]`
+//! `cargo run --release -p peersim-trace --example bench_draw [draws]`
 
-use pstrace::{Mode, NullTracer, TraceWriter, Tracer};
+use peersim_trace::{Mode, NullTracer, TraceWriter, Tracer};
 use std::fs::File;
 use std::hint::black_box;
 use std::io::{self, Write};
@@ -97,7 +97,7 @@ fn main() {
     time("full to io::sink: dyn TraceWriter", n, &mut |n| {
         dynamic(&mut writer(Mode::Full), n)
     });
-    let path = std::env::temp_dir().join("pstrace_bench_draw.trace");
+    let path = std::env::temp_dir().join("peersim_trace_bench_draw.trace");
     time("full to a file: generic TraceWriter", n, &mut |n| {
         let mut tracer = TraceWriter::new(File::create(&path).unwrap(), Mode::Full);
         let sum = generic(&mut tracer, n);

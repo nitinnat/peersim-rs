@@ -1,7 +1,7 @@
 //! A protocol and a control written outside the crate, registered under their own class
 //! names and run in-process.
 
-use pscore::*;
+use peersim_core::*;
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;

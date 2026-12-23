@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Vectors for the javamath crate. Usage: GenVectors <dir> [blocks].
+ * Vectors for the peersim-javamath crate. Usage: GenVectors <dir> [blocks].
  *
  * math.txt records:
  *   S bits                      one special input; the list is reused by the P records

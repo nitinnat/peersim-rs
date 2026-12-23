@@ -6,7 +6,7 @@ use crate::network::NodeId;
 use crate::protocol::{CdProtocol, Control, NodeInitializer, Num, Pid, Protocol, SingleValue};
 use crate::reflect::{self, GetFn, JavaType, SetFn};
 use crate::sim::{Sim, SimRng};
-use pskernel::IncrementalStats;
+use peersim_kernel::IncrementalStats;
 use std::io::Write;
 
 /// `SingleValueHolder`: one `f64` per node. Protocols that extend the Java class embed this

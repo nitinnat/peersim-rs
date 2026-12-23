@@ -14,8 +14,8 @@ root=$(cd "$here/../../.." && pwd)
 
 if [[ -z "${CONFORMANCE_IN_CONTAINER:-}" ]]; then
 	exec docker run --rm -v "$root":/work -w /work -e CARGO_HOME=/work/.cargo-home \
-		-e CARGO_TARGET_DIR=/work/target/pscore -e CONFORMANCE_IN_CONTAINER=1 rust:1 \
-		bash -c 'cargo build -q --release -p peersim-cli && crates/pscore/tests/conformance.sh "$@"' -- "$@"
+		-e CARGO_TARGET_DIR=/work/target/peersim-core -e CONFORMANCE_IN_CONTAINER=1 rust:1 \
+		bash -c 'cargo build -q --release -p peersim-cli && crates/peersim-core/tests/conformance.sh "$@"' -- "$@"
 fi
 
 bin=${CARGO_TARGET_DIR:-$root/target}/release/peersim

@@ -8,8 +8,8 @@ use crate::network::NodeId;
 use crate::protocol::{CdProtocol, Control, Pid, Protocol};
 use crate::reflect::Method;
 use crate::sim::{Sim, SimRng};
-use javafmt::double_to_string;
-use psgraph::Graph;
+use peersim_javafmt::double_to_string;
+use peersim_graph::Graph;
 use std::any::Any;
 use std::io::Write;
 

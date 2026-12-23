@@ -1,7 +1,7 @@
 //! `AverageED` sends its messages in boxes that it has used before. Alone in its file,
 //! because it counts the allocations of the whole process.
 
-use pscore::*;
+use peersim_core::*;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 

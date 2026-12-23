@@ -1,9 +1,9 @@
-use javarand::JavaRandom;
-use pscore::{Registry, TraceObserver};
+use peersim_javarand::JavaRandom;
+use peersim_core::{Registry, TraceObserver};
 use std::io::{self, BufRead};
 
 fn main() -> io::Result<()> {
-    let registry = Registry::<JavaRandom<TraceObserver<pstrace::NullTracer>>>::new();
+    let registry = Registry::<JavaRandom<TraceObserver<peersim_trace::NullTracer>>>::new();
     let classpath = include_str!("../src/classpath.txt");
     let no_string = include_str!(
         "../src/components/wave3_misc/no_string_constructor.txt"

@@ -8,7 +8,7 @@
 //!
 //! `Display` gives `toString`. It uses the `Display` of keys and values, which equals Java's
 //! `toString` for integers, booleans and strings; wrap floats in a type that formats them
-//! with `javafmt`.
+//! with `peersim-javafmt`.
 
 mod hash;
 mod hashmap;

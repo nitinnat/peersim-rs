@@ -1,10 +1,11 @@
 [package]
-name = "psgraph"
+name = "peersim-graph"
 version = "0.1.0"
 edition = "2021"
+description = "Graph algorithms, generators and file formats of PeerSim"
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
-javacoll = { path = "../javacoll" }
-javarand = { path = "../javarand" }
+peersim-javacoll = { version = "0.1.0", path = "../peersim-javacoll" }
+peersim-javarand = { version = "0.1.0", path = "../peersim-javarand" }

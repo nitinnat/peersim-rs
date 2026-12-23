@@ -8,8 +8,8 @@ use crate::components::wave3_graph::overlay::Overlay;
 use crate::error::{catch, SimError, SimResult};
 use crate::protocol::Control;
 use crate::sim::{Sim, SimRng};
-use pskernel::Scheduler;
-use pstrace::Tracer;
+use peersim_kernel::Scheduler;
+use peersim_trace::Tracer;
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,7 +161,7 @@ fn network_test<R: SimRng>(sim: &Sim<R>) -> SimResult<()> {
     }
     for pid in 0..sim.protocols.len() {
         if sim.protocols.get(pid)?.linkable().is_some() {
-            catch(|| psgraph::write_ucinet_dl(&Overlay::new(sim, pid), &mut std::io::sink()))?
+            catch(|| peersim_graph::write_ucinet_dl(&Overlay::new(sim, pid), &mut std::io::sink()))?
                 .map_err(|e| SimError::runtime(e.to_string()))?;
         }
     }

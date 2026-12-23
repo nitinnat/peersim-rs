@@ -1,7 +1,7 @@
 //! How a protocol column leaves `sim.protocols` while its code runs, and comes back.
 
-use pscore::*;
-use pskernel::RandPermutation;
+use peersim_core::*;
+use peersim_kernel::RandPermutation;
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;

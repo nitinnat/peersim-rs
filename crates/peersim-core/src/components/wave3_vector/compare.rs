@@ -74,9 +74,9 @@ mod tests {
     use super::*;
     use crate::components::vector::SingleValueHolder;
     use crate::{Registry, TraceObserver};
-    use javarand::JavaRandom;
-    use psconfig::{Config, Properties};
-    use pstrace::NullTracer;
+    use peersim_javarand::JavaRandom;
+    use peersim_config::{Config, Properties};
+    use peersim_trace::NullTracer;
 
     #[test]
     fn close_values_are_ordered() {

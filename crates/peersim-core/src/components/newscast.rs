@@ -249,9 +249,9 @@ impl<R: SimRng> CdProtocol<R> for SimpleNewscast {
 mod tests {
     use super::*;
     use crate::{Registry, TraceObserver};
-    use javarand::{JavaRandom, RandomSource};
-    use psconfig::{Config, Properties};
-    use pstrace::NullTracer;
+    use peersim_javarand::{JavaRandom, RandomSource};
+    use peersim_config::{Config, Properties};
+    use peersim_trace::NullTracer;
 
     #[test]
     fn rejected_ties_still_alternate_before_deduplication_and_capacity() {

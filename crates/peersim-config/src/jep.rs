@@ -775,7 +775,7 @@ pub(crate) fn parse(input: &str) -> Expression {
 }
 
 fn hashtable_order(keys: Vec<String>) -> Vec<String> {
-    let mut symbols = javacoll::JavaHashtable::new();
+    let mut symbols = peersim_javacoll::JavaHashtable::new();
     for key in keys {
         symbols.insert(key, ());
     }
@@ -815,7 +815,7 @@ fn arithmetic(op: Op, a: &Number, b: &Number) -> Option<Number> {
         Op::Mul => a * b,
         Op::Div => a / b,
         Op::Mod => a % b,
-        Op::Pow => javamath::pow(a, b),
+        Op::Pow => peersim_javamath::pow(a, b),
         _ => return None,
     }))
 }

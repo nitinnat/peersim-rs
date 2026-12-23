@@ -9,7 +9,7 @@ trap 'rm -rf "$scratch"' EXIT
 java conformance/tests/StockComponents.java /oracle/lib/peersim-1.0.5.jar |
     LC_ALL=C sort >"$scratch/stock.tsv"
 test -s "$scratch/stock.tsv"
-cargo run --locked --offline --quiet --release -p pscore --example stock_registry <"$scratch/stock.tsv"
+cargo run --locked --offline --quiet --release -p peersim-core --example stock_registry <"$scratch/stock.tsv"
 
 cd "$scratch"
 compare() {
@@ -96,8 +96,8 @@ done
 
 java_status=0
 rust_status=0
-java peersim.rangesim.RangeSimulator /work/crates/psrange/tests/sweep.conf random=ExtendedRandom >java.stdout 2>java.stderr || java_status=$?
-"$bin/rangesim" /work/crates/psrange/tests/sweep.conf random=ExtendedRandom >rust.stdout 2>rust.stderr || rust_status=$?
+java peersim.rangesim.RangeSimulator /work/crates/peersim-range/tests/sweep.conf random=ExtendedRandom >java.stdout 2>java.stderr || java_status=$?
+"$bin/rangesim" /work/crates/peersim-range/tests/sweep.conf random=ExtendedRandom >rust.stdout 2>rust.stderr || rust_status=$?
 test "$java_status" -eq 1
 test "$rust_status" -eq 1
 diff -u java.stdout rust.stdout

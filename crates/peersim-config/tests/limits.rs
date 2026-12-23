@@ -1,7 +1,7 @@
 //! Inputs Java answers with a `StackOverflowError`, whose exact threshold depends on
 //! the JVM stack. The port must stay within its own stack and fail the same way.
 
-use psconfig::{BigInt, Config, ConfigError, Number, Properties};
+use peersim_config::{BigInt, Config, ConfigError, Number, Properties};
 
 fn config(text: &str) -> Config {
     let mut properties = Properties::new();

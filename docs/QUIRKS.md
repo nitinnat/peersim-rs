@@ -11,9 +11,9 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `nextGaussian` uses `StrictMath.log` and caches its second value; `setSeed` clears the cache. (done)
 - `ExtendedRandom.nextPoisson` never returns for a mean above about 745. (done)
 - A Java `float` printed in a string uses `Float.toString`, which differs from widening to double. `ValueDumper` on a float getter and `UnreliableTransport`'s `nextFloat() >= loss` comparison depend on this.
-- Never format a float with Rust's own formatter in output; use `javafmt`.
+- Never format a float with Rust's own formatter in output; use `peersim-javafmt`.
 
-## Config files (done in `psconfig`)
+## Config files (done in `peersim-config`)
 
 - A continuation `\` also deletes the character before it and adds a space. A line that is only `\` throws and stops loading that file.
 - `#` starts a comment anywhere, including inside values.
@@ -36,7 +36,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - `at -1` plus `FINAL` gives a control that runs only after the end.
 - Event engine: controls have no default `step`. Events at or past the end time are never enqueued, so the "reached end time" branch does not run in practice.
 - Event engine: the default heap reads `.pbits` and `.size` under the empty prefix; a configured queue reads them under `simulation.eventqueue`. The legacy `simulation.timebits` conflicts with `pbits`.
-- Event engine: the priority draw happens before the heap's overflow check, so the draw is consumed even when the add fails. (done in `pskernel::Heap::add`)
+- Event engine: the priority draw happens before the heap's overflow check, so the draw is consumed even when the add fails. (done in `peersim_kernel::Heap::add`)
 - Event engine: at most 127 protocols; a control count above `max_priority + 1` is an error.
 - An undefined name in `include.protocol` throws outside the simulator's try block. A missing `step` on a protocol used by `CDScheduler` surfaces as `ExceptionInInitializerError`.
 - `Network.remove(i)` swaps node `i` with the last node. A dead `GeneralNode` has index -1 and keeps its protocol array, but `Cleanable` protocols have been cleared by `onKill` (a killed `SimpleNewscast` has a null cache), so the trace dumps no `P` lines for dead nodes.

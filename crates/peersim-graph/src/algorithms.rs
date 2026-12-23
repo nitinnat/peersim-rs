@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use javarand::RandomSource;
+use peersim_javarand::RandomSource;
 
 use crate::jcoll::{JavaHashSet, JavaHashtable};
 use crate::Graph;

@@ -7,9 +7,9 @@ use crate::error::{SimError, SimResult};
 use crate::protocol::Control;
 use crate::sim::{Sim, SimRng, TraceObserver, PHASE_UNKNOWN, POST_SIMULATION};
 use crate::Registry;
-use javarand::JavaRandom;
-use psconfig::Config;
-use pstrace::NullTracer;
+use peersim_javarand::JavaRandom;
+use peersim_config::Config;
+use peersim_trace::NullTracer;
 
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     windows::requested(sim, Engine::CycleDriven)?;
@@ -124,8 +124,8 @@ pub(super) fn reset_network<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     }
     if sim.config.is_checking() && sim.compat_1_0_5 {
         if let Err(SimError::Config(
-            error @ (psconfig::ConfigError::Illegal { name, .. }
-            | psconfig::ConfigError::Missing { name, .. }),
+            error @ (peersim_config::ConfigError::Illegal { name, .. }
+            | peersim_config::ConfigError::Missing { name, .. }),
         )) = &result
         {
             if name == "network.node" || name.starts_with("protocol.") {

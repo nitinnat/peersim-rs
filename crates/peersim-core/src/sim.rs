@@ -9,11 +9,11 @@ use crate::protocol::{
     Control, Event, Linkable, NextCycleEvent, NodeInitializer, Pid, Protocol, SingleValue,
 };
 use crate::registry::{ClassEntry, Ctor, Registry};
-use javarand::{JavaRandom, Observer, RandomSource};
-use psconfig::{Config, ConfigError, FastConfig, LoadError, Properties};
-use pskernel::prefetch::prefetch_ref;
-use pskernel::{Clock, Heap, HeapError, Scheduler, SchedulerError, SchedulerParams};
-use pstrace::{NullTracer, StdoutLines, Tracer};
+use peersim_javarand::{JavaRandom, Observer, RandomSource};
+use peersim_config::{Config, ConfigError, FastConfig, LoadError, Properties};
+use peersim_kernel::prefetch::prefetch_ref;
+use peersim_kernel::{Clock, Heap, HeapError, Scheduler, SchedulerError, SchedulerParams};
+use peersim_trace::{NullTracer, StdoutLines, Tracer};
 use std::any::{Any, TypeId};
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -24,7 +24,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 /// The global generator together with the tracer that sees its draws. A simulation is
-/// generic over this one type, so with [`pstrace::NullTracer`] no tracing code is left.
+/// generic over this one type, so with [`peersim_trace::NullTracer`] no tracing code is left.
 pub trait SimRng: RandomSource + Sized + 'static {
     type Tracer: Tracer;
     fn tracer(&mut self) -> &mut Self::Tracer;
@@ -56,10 +56,10 @@ impl<T: Tracer + 'static> SimRng for JavaRandom<TraceObserver<T>> {
 /// The generator of [`Sim::untraced`].
 pub type UntracedRng = JavaRandom<TraceObserver<NullTracer>>;
 
-/// Lets `pskernel` draw from the simulation's generator.
+/// Lets `peersim-kernel` draw from the simulation's generator.
 pub struct KernelRng<'a, R>(pub &'a mut R);
 
-impl<R: RandomSource> pskernel::RandomSource for KernelRng<'_, R> {
+impl<R: RandomSource> peersim_kernel::RandomSource for KernelRng<'_, R> {
     #[inline]
     fn next_int(&mut self, bound: i32) -> i32 {
         self.0.next_int_bound(bound)
@@ -893,7 +893,7 @@ impl<R: SimRng> Sim<R> {
             }
             pbits
         };
-        pskernel::heap::validate_pbits(pbits)
+        peersim_kernel::heap::validate_pbits(pbits)
             .map_err(|e| SimError::illegal_parameter(pbits_name, e.to_string()))?;
         let size = usize::try_from(size)
             .map_err(|_| SimError::java("java.lang.NegativeArraySizeException", size.to_string()))?;

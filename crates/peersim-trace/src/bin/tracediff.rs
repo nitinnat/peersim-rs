@@ -1,4 +1,4 @@
-use pstrace::{
+use peersim_trace::{
     diff_digests, diff_full, open, Checkpoint, DigestDiff, DigestTrace, FullDiff, Input, Side,
     TraceKind, TraceReader,
 };

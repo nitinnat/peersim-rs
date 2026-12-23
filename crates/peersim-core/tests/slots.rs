@@ -1,12 +1,12 @@
 //! Slots of dead nodes are reused once nothing refers to them, which no result shows.
 
-use javarand::JavaRandom;
-use psconfig::{Config, Properties};
-use pscore::{
+use peersim_javarand::JavaRandom;
+use peersim_config::{Config, Properties};
+use peersim_core::{
     engine, CdProtocol, Control, NodeId, Pid, Protocol, Registry, Sim, SimResult, SimRng,
     TraceObserver,
 };
-use pstrace::NullTracer;
+use peersim_trace::NullTracer;
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;

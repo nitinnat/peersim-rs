@@ -1,9 +1,9 @@
-//! Heap throughput; the same workload as `oracle/vectors/pskernel/src/HeapBench.java`.
-//! `cargo run --release -p pskernel --example heap_bench`
+//! Heap throughput; the same workload as `oracle/vectors/peersim-kernel/src/HeapBench.java`.
+//! `cargo run --release -p peersim-kernel --example heap_bench`
 
 use std::time::Instant;
 
-use pskernel::Heap;
+use peersim_kernel::Heap;
 
 struct SplitMix(u64);
 

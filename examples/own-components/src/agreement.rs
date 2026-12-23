@@ -1,4 +1,4 @@
-use pscore::*;
+use peersim_core::*;
 
 /// Prints how many nodes hold the largest value, and stops the run once all of them do.
 pub struct Agreement {

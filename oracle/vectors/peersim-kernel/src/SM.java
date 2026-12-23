@@ -1,4 +1,4 @@
-/** splitmix64, mirrored in crates/pskernel/tests/common. */
+/** splitmix64, mirrored in crates/peersim-kernel/tests/common. */
 final class SM {
 	static final long FNV0 = 0xcbf29ce484222325L;
 	long s;

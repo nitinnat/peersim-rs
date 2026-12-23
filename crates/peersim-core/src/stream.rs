@@ -1,7 +1,7 @@
 //! Random numbers that belong to one node, so that they do not depend on what others draw.
 
 use crate::error::{throw, SimError};
-use javarand::{fdlibm, RandomSource};
+use peersim_javarand::{fdlibm, RandomSource};
 
 /// Philox4x32-10 of Salmon et al., "Parallel random numbers: as easy as 1, 2, 3" (2011).
 #[inline]

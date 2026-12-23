@@ -1,12 +1,12 @@
 //! Checks every module against vectors recorded from PeerSim 1.0.5 on JDK 21
-//! (`oracle/vectors/pskernel/generate.sh`).
+//! (`oracle/vectors/peersim-kernel/generate.sh`).
 
-use pskernel::list_parser::{parse_list, ListError, ListItem, Number};
-use pskernel::*;
+use peersim_kernel::list_parser::{parse_list, ListError, ListItem, Number};
+use peersim_kernel::*;
 
 fn data(name: &str) -> String {
     let path = format!(
-        "{}/../../oracle/vectors/pskernel/data/{name}",
+        "{}/../../oracle/vectors/peersim-kernel/data/{name}",
         env!("CARGO_MANIFEST_DIR")
     );
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))

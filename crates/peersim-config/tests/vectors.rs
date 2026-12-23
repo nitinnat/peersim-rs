@@ -1,7 +1,7 @@
-//! Replays oracle/vectors/psconfig/cases/*.case and compares with the outputs
+//! Replays oracle/vectors/peersim-config/cases/*.case and compares with the outputs
 //! Driver.java produced from the real PeerSim classes (see run.sh there for the format).
 
-use psconfig::{expression_symbols, ClassRegistry, Config, ConfigError, FastConfig, Properties};
+use peersim_config::{expression_symbols, ClassRegistry, Config, ConfigError, FastConfig, Properties};
 use std::fmt::Write;
 use std::path::Path;
 
@@ -241,7 +241,7 @@ fn run_case(case: &str) -> String {
 
 #[test]
 fn matches_java_oracle() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/vectors/psconfig");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/vectors/peersim-config");
     // config file arguments in the cases are relative to the vector directory
     std::env::set_current_dir(&dir).unwrap();
     let mut cases: Vec<_> = std::fs::read_dir("cases")

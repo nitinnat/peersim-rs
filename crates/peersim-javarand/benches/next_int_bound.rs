@@ -1,7 +1,7 @@
 //! Cost of one `next_int_bound` draw: untraced, with a counting observer, and with an
 //! observer that formats the trace's `R <bits> <value>` record into a buffer.
 
-use javarand::{JavaRandom, Observer, RandomSource};
+use peersim_javarand::{JavaRandom, Observer, RandomSource};
 use std::hint::black_box;
 use std::io::Write;
 use std::time::Instant;

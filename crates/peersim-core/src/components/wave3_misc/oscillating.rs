@@ -36,7 +36,7 @@ impl<R: SimRng> Control<R> for OscillatingNetwork<R> {
         let amplitude = self.maxsize.wrapping_sub(self.minsize) / 2;
         let phase = sim.time() as f64 / f64::from(self.period) * PI;
         let newsize = (self.maxsize.wrapping_add(self.minsize) / 2)
-            .wrapping_add((javamath::sin(phase) * f64::from(amplitude)) as i32);
+            .wrapping_add((peersim_javamath::sin(phase) * f64::from(amplitude)) as i32);
         let diff = newsize.wrapping_sub(sim.network.java_size());
         if diff < 0 {
             for _ in 0..diff.wrapping_neg() {

@@ -2,7 +2,7 @@ import java.util.Properties;
 import peersim.config.Configuration;
 import peersim.edsim.Heap;
 
-/** Same workload as crates/pskernel/examples/heap_bench.rs. Run with BENCH=1 ./generate.sh. */
+/** Same workload as crates/peersim-kernel/examples/heap_bench.rs. Run with BENCH=1 ./generate.sh. */
 public class HeapBench {
 
 public static void main(String[] a) {

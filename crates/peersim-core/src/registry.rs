@@ -3,7 +3,7 @@
 use crate::error::SimResult;
 use crate::protocol::{Control, NextCycleEvent, NodeInitializer, Protocol};
 use crate::sim::{Sim, SimRng};
-use psconfig::ClassRegistry;
+use peersim_config::ClassRegistry;
 use std::cell::OnceCell;
 use std::collections::HashMap;
 

@@ -1,3 +1,3 @@
-//! `Math.pow` as the oracle JVM computes it, now provided by `javamath`.
+//! `Math.pow` as the oracle JVM computes it, now provided by `peersim-javamath`.
 
-pub use javamath::pow;
+pub use peersim_javamath::pow;

@@ -471,7 +471,7 @@ impl<R: SimRng> Control<R> for KingParser {
             };
             let n1 = parse_router(n1)?.wrapping_sub(1);
             let n2 = parse_router(n2)?.wrapping_sub(1);
-            let latency = javafmt::parse_double(latency).map_err(|_| number_format(latency))?;
+            let latency = peersim_javafmt::parse_double(latency).map_err(|_| number_format(latency))?;
             network.set_latency(n1, n2, (latency * self.ratio) as i32)?;
             lc += 1;
         }

@@ -1,9 +1,9 @@
 use crate::{child_args, range_parts, restart, usage, values, NO_VALUES};
-use psconfig::{Config, ConfigError, Properties};
-use pscore::cli::{compat_from_env, Components};
-use pscore::engine::{cd, Engine};
-use pscore::SimError;
-use pskernel::{list_parser::ListError, SchedulerError};
+use peersim_config::{Config, ConfigError, Properties};
+use peersim_core::cli::{compat_from_env, Components};
+use peersim_core::engine::{cd, Engine};
+use peersim_core::SimError;
+use peersim_kernel::{list_parser::ListError, SchedulerError};
 use std::process::Stdio;
 
 /// Whether the configuration has no errors, or the error that stopped the check.

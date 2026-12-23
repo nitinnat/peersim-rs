@@ -9,7 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.stream.IntStream;
 
 /**
- * Emits the javafmt test vectors from the JDK's Double.toString, Float.toString and
+ * Emits the peersim-javafmt test vectors from the JDK's Double.toString, Float.toString and
  * Double.parseDouble.
  *
  * double_special.txt, float_special.txt: "rawBitsHex string" for hand-picked classes of values.

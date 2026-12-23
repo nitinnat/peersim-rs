@@ -10,7 +10,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
         cargo build --release --locked --workspace
         cargo test --release --locked --workspace --quiet >conformance/out/tests.log || { cat conformance/out/tests.log; exit 1; }
         bash conformance/tests/checkconfig.sh
-        cargo test --release --locked -p psconfig --test jep_diagnostics -- --ignored
+        cargo test --release --locked -p peersim-config --test jep_diagnostics -- --ignored
         bash conformance/tests/stock-components.sh
         bash conformance/tests/file-output.sh 2>conformance/out/file-output.log
         bash conformance/tests/inet.sh

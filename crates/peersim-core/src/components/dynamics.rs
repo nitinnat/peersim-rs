@@ -6,7 +6,7 @@ use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, NodeInitializer, Pid};
 use crate::sim::{Sim, SimRng};
-use psgraph::Graph;
+use peersim_graph::Graph;
 
 /// The parameters every `WireGraph` subclass reads.
 pub struct WireGraph {
@@ -98,7 +98,7 @@ impl Wiring for KOut {
     }
 
     fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
-        psgraph::wire_k_out(g, self.0, rng);
+        peersim_graph::wire_k_out(g, self.0, rng);
         Ok(())
     }
 }
@@ -111,7 +111,7 @@ impl Wiring for RingLattice {
     }
 
     fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, _: &mut R) -> SimResult<()> {
-        psgraph::wire_ring_lattice(g, self.0);
+        peersim_graph::wire_ring_lattice(g, self.0);
         Ok(())
     }
 }
@@ -131,7 +131,7 @@ impl Wiring for Ws {
     }
 
     fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
-        psgraph::wire_ws(g, self.k, self.beta, rng);
+        peersim_graph::wire_ws(g, self.k, self.beta, rng);
         Ok(())
     }
 }
@@ -145,7 +145,7 @@ impl Wiring for ScaleFreeBA {
     }
 
     fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
-        psgraph::try_wire_scale_free_ba(g, self.0, rng).map_err(|size| {
+        peersim_graph::try_wire_scale_free_ba(g, self.0, rng).map_err(|size| {
             SimError::java("java.lang.NegativeArraySizeException", size.to_string())
         })
     }
@@ -234,7 +234,7 @@ impl Wiring for Star {
     }
 
     fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, _: &mut R) -> SimResult<()> {
-        psgraph::wire_star(g);
+        peersim_graph::wire_star(g);
         Ok(())
     }
 }
@@ -247,7 +247,7 @@ impl Wiring for RegRootedTree {
     }
 
     fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, _: &mut R) -> SimResult<()> {
-        psgraph::wire_reg_rooted_tree(g, self.0);
+        peersim_graph::wire_reg_rooted_tree(g, self.0);
         Ok(())
     }
 }
@@ -427,15 +427,15 @@ impl Wiring for ByMethod {
                 if g.directed() {
                     throw(SimError::illegal_argument("graph is directed"));
                 }
-                psgraph::clustering(g, i, true);
+                peersim_graph::clustering(g, i, true);
             }
             ByMethod::HoldsLock => {}
-            ByMethod::RingLattice(k) => psgraph::wire_ring_lattice(g, k),
-            ByMethod::Ws(k, p) => psgraph::wire_ws(g, k, p, rng),
-            ByMethod::KOut(k) => psgraph::wire_k_out(g, k, rng),
-            ByMethod::Star => psgraph::wire_star(g),
-            ByMethod::RegRootedTree(k) => psgraph::wire_reg_rooted_tree(g, k),
-            ByMethod::Hypercube => psgraph::wire_hypercube(g),
+            ByMethod::RingLattice(k) => peersim_graph::wire_ring_lattice(g, k),
+            ByMethod::Ws(k, p) => peersim_graph::wire_ws(g, k, p, rng),
+            ByMethod::KOut(k) => peersim_graph::wire_k_out(g, k, rng),
+            ByMethod::Star => peersim_graph::wire_star(g),
+            ByMethod::RegRootedTree(k) => peersim_graph::wire_reg_rooted_tree(g, k),
+            ByMethod::Hypercube => peersim_graph::wire_hypercube(g),
             ByMethod::ScaleFreeBA(k) => {
                 if let Err(error) = ScaleFreeBA(k).wire(g, rng) {
                     throw(error);

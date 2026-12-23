@@ -2,7 +2,7 @@ mod common;
 
 use common::{build, Variant};
 use flate2::{write::GzEncoder, Compression};
-use pstrace::Mode;
+use peersim_trace::Mode;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;

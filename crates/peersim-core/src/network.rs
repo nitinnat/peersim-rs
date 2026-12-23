@@ -1,9 +1,9 @@
 //! `peersim.core.Network` and the node part of `GeneralNode`.
 
 use crate::error::{SimError, SimResult};
-use javarand::RandomSource;
-use pskernel::prefetch::prefetch;
-pub use pstrace::FailState;
+use peersim_javarand::RandomSource;
+use peersim_kernel::prefetch::prefetch;
+pub use peersim_trace::FailState;
 
 /// A node. It stays valid, and keeps naming the same node, while the node moves around in
 /// the [`Network`] and after the node is removed, like a Java `Node` reference. Protocol

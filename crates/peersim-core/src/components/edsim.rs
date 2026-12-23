@@ -204,9 +204,9 @@ impl<R: SimRng> NextCycleEvent<R> for RegRandNextCycle {
 mod tests {
     use super::*;
     use crate::{Registry, TraceObserver};
-    use javarand::{JavaRandom, RandomSource};
-    use psconfig::{Config, Properties};
-    use pstrace::NullTracer;
+    use peersim_javarand::{JavaRandom, RandomSource};
+    use peersim_config::{Config, Properties};
+    use peersim_trace::NullTracer;
 
     #[test]
     fn regular_random_windows_keep_their_phase_after_skipped_cycles() {

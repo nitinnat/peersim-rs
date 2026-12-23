@@ -1,10 +1,10 @@
-//! Replays the vectors generated from the JDK and PeerSim by oracle/vectors/javarand/GenVectors.java.
+//! Replays the vectors generated from the JDK and PeerSim by oracle/vectors/peersim-javarand/GenVectors.java.
 
-use javarand::{fdlibm, JavaRandom, Observer, RandomSource};
+use peersim_javarand::{fdlibm, JavaRandom, Observer, RandomSource};
 use std::fs;
 
 fn vectors(name: &str) -> String {
-    let path = format!("{}/../../oracle/vectors/javarand/{name}", env!("CARGO_MANIFEST_DIR"));
+    let path = format!("{}/../../oracle/vectors/peersim-javarand/{name}", env!("CARGO_MANIFEST_DIR"));
     fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 

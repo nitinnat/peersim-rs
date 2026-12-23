@@ -5,7 +5,7 @@
 //! no intrinsic for `exp`, `log` and `pow` and calls its C++ copy of fdlibm, and `acos` is
 //! `StrictMath.acos`, so those four are the same function in both. `sin` and `cos` use a
 //! generated stub that rounds differently from fdlibm; see `trig.rs`. The interpreter, C1 and C2 all call
-//! the same code, which `oracle/vectors/javamath/generate.sh` checks.
+//! the same code, which `oracle/vectors/peersim-javamath/generate.sh` checks.
 //!
 //! `sqrt`, `abs`, `floor`, `ceil`, `rint` and the integer `min`/`max` are identical to Rust's
 //! and have no wrapper here. A Java `(int)` or `(long)` cast of a double is Rust's `as`.

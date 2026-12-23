@@ -19,7 +19,7 @@ use crate::local::Local;
 use crate::protocol::Control;
 use crate::registry::Registry;
 use crate::sim::{Sim, SimRng};
-use pskernel::StatField;
+use peersim_kernel::StatField;
 
 pub(crate) struct OutputFiles {
     base: String,
@@ -27,7 +27,7 @@ pub(crate) struct OutputFiles {
 }
 
 impl OutputFiles {
-    fn new(config: &psconfig::Config, prefix: &str) -> Option<Self> {
+    fn new(config: &peersim_config::Config, prefix: &str) -> Option<Self> {
         let base = config.get_optional_string(&format!("{prefix}.outf"))?;
         Some(Self { base, counter: 0 })
     }
@@ -189,7 +189,7 @@ pub fn stats_string(fields: &[StatField]) -> String {
             text.push(' ');
         }
         match field {
-            StatField::Double(v) => text.push_str(&javafmt::double_to_string(*v)),
+            StatField::Double(v) => text.push_str(&peersim_javafmt::double_to_string(*v)),
             StatField::Int(v) => text.push_str(&v.to_string()),
         }
     }

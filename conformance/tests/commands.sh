@@ -17,7 +17,7 @@ sweep() {
     diff -u java.stderr rust.stderr
 }
 
-sweep_config=/work/crates/psrange/tests/sweep.conf
+sweep_config=/work/crates/peersim-range/tests/sweep.conf
 cycle_config=/work/oracle/corpus/configs/cd_basic.txt
 sed -e '/^simulation.experiments /d' -e '/^range.b /d' -e '/^order.range /d' \
     "$sweep_config" >empty-range.conf

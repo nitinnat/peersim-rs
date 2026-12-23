@@ -1,8 +1,8 @@
 //! Bit-exact `java.util.Random` (JDK 21) and PeerSim's `ExtendedRandom`.
 
-/// `StrictMath.log` and `StrictMath.exp`, now provided by `javamath`.
+/// `StrictMath.log` and `StrictMath.exp`, now provided by `peersim-javamath`.
 pub mod fdlibm {
-    pub use javamath::strict::{exp, log};
+    pub use peersim_javamath::strict::{exp, log};
 }
 
 /// The draws a simulation needs, so another generator can replace [`JavaRandom`].
@@ -24,7 +24,7 @@ pub trait RandomSource {
     /// `ExtendedRandom.nextPoisson`. Like the original it never returns once
     /// `exp(-mean)` underflows to zero (`mean` above about 745).
     fn next_poisson(&mut self, mean: f64) -> i32 {
-        let emean = javamath::exp(-1.0 * mean);
+        let emean = peersim_javamath::exp(-1.0 * mean);
         let mut product = 1.0;
         let mut count = 0;
         let mut result = 0;
@@ -186,7 +186,7 @@ impl<O: Observer> RandomSource for JavaRandom<O> {
             let v2 = 2.0 * self.next_double() - 1.0;
             let s = v1 * v1 + v2 * v2;
             if s < 1.0 && s != 0.0 {
-                let multiplier = (-2.0 * javamath::strict::log(s) / s).sqrt();
+                let multiplier = (-2.0 * peersim_javamath::strict::log(s) / s).sqrt();
                 self.next_next_gaussian = Some(v2 * multiplier);
                 return v1 * multiplier;
             }

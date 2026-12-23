@@ -6,7 +6,7 @@ import java.nio.file.Path;
 import peersim.util.ExtendedRandom;
 
 /**
- * Emits the javarand test vectors from the real java.util.Random and PeerSim ExtendedRandom.
+ * Emits the peersim-javarand test vectors from the real java.util.Random and PeerSim ExtendedRandom.
  *
  * Literal files (mixed.txt, bounds.txt, special.txt), one record per line:
  *   S seed          new ExtendedRandom(seed)

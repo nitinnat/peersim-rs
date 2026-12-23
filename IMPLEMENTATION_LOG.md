@@ -8,11 +8,11 @@ Goal: a Rust port of the PeerSim 1.0.5 P2P simulator. Stage 1 is a faithful port
 - `oracle/src/trace`: Java plug-ins that make the original emit traces.
 - `oracle/corpus`: configs and `manifest.tsv`. `oracle/golden`: golden digest traces.
 - `oracle/vectors`: Java generators for unit-test vectors used by the Rust crates.
-- `crates/javarand`: `java.util.Random` and PeerSim's `ExtendedRandom`, bit-exact.
-- `crates/javafmt`: Java number-to-string formatting (JDK 21).
-- `crates/psconfig`: PeerSim config language.
-- `crates/pstrace`: trace writer and trace diff tool.
-- `crates/pskernel`: event heap and scheduler.
+- `crates/peersim-javarand`: `java.util.Random` and PeerSim's `ExtendedRandom`, bit-exact.
+- `crates/peersim-javafmt`: Java number-to-string formatting (JDK 21).
+- `crates/peersim-config`: PeerSim config language.
+- `crates/peersim-trace`: trace writer and trace diff tool.
+- `crates/peersim-kernel`: event heap and scheduler.
 - `docs/TRACE_FORMAT.md`: the trace contract both sides implement.
 
 Everything runs in Docker: `eclipse-temurin:21-jdk` for the oracle, `rust:1` for the port.
@@ -416,3 +416,10 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - The full suite passed and 3,000 fresh random configurations (`queuecut85`) had no differences from Java, with 51 skipped.
 - The sweeps and the single runs at 250,000 and 1,000,000 nodes in `bench/results/arm64-final` were recorded again at 6339108, with this cutoff. The files for 1,000, 10,000 and 50,000 nodes are still from abe1786, because those runs do not reach it.
 - `ed_basic` sweeps with 250,000 nodes went from 4.8 to 5.7 runs per second, and single runs of that size from 0.925 s to 0.979 s. Sweeps now reach 27 to 1,718 times `RangeSimulator` and 3.4 to 276 times 15 Java runs at once.
+
+## 2026-12-23 — Crate names
+
+- All crates now start with `peersim-`, so that they can be published later (#88). Nothing is published yet. Only names changed, not behavior. Commands and environment variables kept their names.
+- `javacoll`, `javafmt`, `javamath` and `javarand` became `peersim-javacoll`, `peersim-javafmt`, `peersim-javamath` and `peersim-javarand`.
+- `psconfig`, `pscore`, `psgraph`, `pskernel`, `psrange` and `pstrace` became `peersim-config`, `peersim-core`, `peersim-graph`, `peersim-kernel`, `peersim-range` and `peersim-trace`.
+- The folders in `crates` and `oracle/vectors` have the same names. Older entries here, release v0.1.0 and tag `parity-1.0.5` use the old ones.

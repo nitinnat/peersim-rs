@@ -1,7 +1,7 @@
 //! `peersim.graph.GraphFactory`. Every function adds edges to any graph, ignores what `set_edge`
 //! returns, and makes the same random draws in the same order as the original.
 
-use javarand::RandomSource;
+use peersim_javarand::RandomSource;
 
 use crate::Graph;
 
