@@ -19,8 +19,14 @@ PEERSIM_COMPAT=1.0.5 peersim config.txt
 ```
 
 The parity suite, fuzzer and benchmarks run in that mode, so the baseline stays
-checked. Each fix has a test showing both behaviors. Benchmarks are repeated once
-the fixes are finished, as a second set of numbers.
+checked. Each fix has a test showing both behaviors.
+
+A [second benchmark set](../bench/results/arm64-scaling-fixes) runs with the fixes on, at the
+same sizes as the parity baseline. The lead over Java is 4.3 to 15.1 times for the cycle-driven
+workload and 1.7 to 2.9 times for the event-driven one. In the same runs, compatibility mode
+and tag `parity-1.0.5` were as fast within the noise, so neither the fixes nor the other
+changes since the tag cost measurable time. Peak memory at 1,000,000 nodes grew by 8 MiB,
+for the ID each node slot stores.
 
 ### Fixed
 

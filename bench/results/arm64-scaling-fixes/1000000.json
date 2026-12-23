@@ -1,0 +1,914 @@
+{
+  "parameters": {
+    "nodes": 1000000,
+    "runs": 5,
+    "output": true,
+    "fixes_since": "target/parity/release/peersim"
+  },
+  "platform": {
+    "system": "Linux",
+    "architecture": "aarch64",
+    "python": "3.13.5"
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS\nOpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)\nOpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+  },
+  "container": {
+    "image_id": "sha256:74143f88cacc7334933e7273ca7f06a5ee1b4723289d1540a4ff5f0e7ae30a7b",
+    "memory_limit": null,
+    "cpu_quota": "max 100000",
+    "cpu_set": "0-14"
+  },
+  "source": {
+    "revision": "2d90b6a6253e05b003b481d899e64b8156176ac3",
+    "dirty": false,
+    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_files_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "rust_sources_sha256": "93b2592c2212e949feefc599753af2143be14164509d576b7a4e069a2929de49",
+    "inputs_sha256": {
+      "/oracle/lib/djep-1.0.0.jar": "693557e888d8dc9e2f945c23f9fbb916698ae0e41377c0c5bb75d3494b677deb",
+      "/oracle/lib/jep-2.3.0.jar": "9ad94c3787e845b9ea78f06825291ab0f466e85e312191674ac9680028ce83da",
+      "/oracle/lib/peersim-1.0.5.jar": "3a00f7310d1ec03e119a5728bc54fdac8c68b4e1820b3177a9a57c485dc6afa7",
+      "/oracle/lib/peersim-doclet.jar": "4150c86b92bfdf1ac04326b1faff9d94f8d10ce6cf1afdc0e24da63b95021976",
+      "Cargo.lock": "49ff2815bb30bf5705a67293c7748f090f5eb6b95ca42efaa8c14d0e89e3b16b",
+      "Cargo.toml": "e8467b1d459fa19a1f277e9249baefa2973dad2e1862e9aad3a3caf71973ed53",
+      "bench/compare.py": "b6ab073935cd485582cb0c7af42e39681262dd57249e24c37d428eb0d6f44cf9",
+      "bench/run.sh": "bba8e76eb21f11ea023395c52ab5c64fde02cfbdd2bb7f840b827e061cf164dc",
+      "oracle/corpus/configs/cd_basic.txt": "e60c295aea0b97cba75cba8824cbd9778c35c575b63377272020bb1a46a8c575",
+      "oracle/corpus/configs/ed_basic.txt": "debbbad8520a7b020da9cc4974b947aebc1dcdafceb6af33f20664e29ba62c63",
+      "target/conformance/release/peersim": "0d15ac81b7b150b7a89dacf80312d1444afb707e0714ce5fdfc92f79a6767115",
+      "target/parity/release/peersim": "f2217f47ba168fb6129a493f197c61c494c13248553b6e460c0a1788f7edd90c"
+    }
+  },
+  "modes": {
+    "rust": "default",
+    "rust_compat": "1.0.5",
+    "rust_parity": "1.0.5"
+  },
+  "load_average": {
+    "host_before": "3.63 3.74 5.91",
+    "container_before": [
+      3.75634765625,
+      5.359375,
+      7.779296875
+    ],
+    "container_after": [
+      2.53759765625,
+      2.86962890625,
+      5.4482421875
+    ]
+  },
+  "trace_sha256": {
+    "cd_basic": "88b07c583efa4e4639f4c4b01302e28d6165aa942bc8001d5d2368c94f407789",
+    "ed_basic": "abade1c3915564e97daa13d40ed87810f10dbdf3107b512bcf74935bfa6d7c31"
+  },
+  "runs": [
+    {
+      "config": "cd_basic",
+      "engine": "java",
+      "run": 0,
+      "warmup": true,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 2.1599219179988722,
+      "peak_mib": 292.5703125,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust",
+      "run": 0,
+      "warmup": true,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.4340764999979001,
+      "peak_mib": 115.12890625,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_compat",
+      "run": 0,
+      "warmup": true,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.38051624999934575,
+      "peak_mib": 114.59765625,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_parity",
+      "run": 0,
+      "warmup": true,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.39773629199771676,
+      "peak_mib": 106.828125,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_parity",
+      "run": 1,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.4008585830015363,
+      "peak_mib": 107.48046875,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_compat",
+      "run": 1,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.4070672089983418,
+      "peak_mib": 116.0859375,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust",
+      "run": 1,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.4130216660014412,
+      "peak_mib": 116.5859375,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "java",
+      "run": 1,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 2.1421939589999965,
+      "peak_mib": 291.734375,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "java",
+      "run": 2,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 2.141604959997494,
+      "peak_mib": 289.61328125,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust",
+      "run": 2,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.3813849170001049,
+      "peak_mib": 116.58984375,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_compat",
+      "run": 2,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.38089850000324077,
+      "peak_mib": 116.2734375,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_parity",
+      "run": 2,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.4064602910002577,
+      "peak_mib": 107.1875,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_parity",
+      "run": 3,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.385077333998197,
+      "peak_mib": 107.9140625,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_compat",
+      "run": 3,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.3781417079990206,
+      "peak_mib": 114.3828125,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust",
+      "run": 3,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.3803237089996401,
+      "peak_mib": 115.296875,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "java",
+      "run": 3,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 2.15512987600232,
+      "peak_mib": 288.328125,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "java",
+      "run": 4,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 2.1260141259990633,
+      "peak_mib": 289.02734375,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust",
+      "run": 4,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.3834698339996976,
+      "peak_mib": 115.57421875,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_compat",
+      "run": 4,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.39542849999998,
+      "peak_mib": 114.37890625,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_parity",
+      "run": 4,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.38844662500196137,
+      "peak_mib": 106.95703125,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_parity",
+      "run": 5,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.38251087499884306,
+      "peak_mib": 107.10546875,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust_compat",
+      "run": 5,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.38334225099970354,
+      "peak_mib": 115.77734375,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "rust",
+      "run": 5,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 0.39658049999707146,
+      "peak_mib": 114.44921875,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "cd_basic",
+      "engine": "java",
+      "run": 5,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/cd_basic.txt",
+        "network.size=1000000"
+      ],
+      "exit": 0,
+      "seconds": 2.1392792089973227,
+      "peak_mib": 292.1484375,
+      "stdout_sha256": "7d68f96db3dfecb5c6cba040edd6f05a72ead01f9c19d5d4c1c6f2afc3b79058",
+      "stderr_sha256": "d18388c9b1949dadd6f8d9f39b18d63c377398326121017892b0eb6a87c6eb32"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "java",
+      "run": 0,
+      "warmup": true,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 21.56658234400311,
+      "peak_mib": 855.65625,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust",
+      "run": 0,
+      "warmup": true,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.590562296998542,
+      "peak_mib": 186.80078125,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_compat",
+      "run": 0,
+      "warmup": true,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.548933631002,
+      "peak_mib": 186.61328125,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_parity",
+      "run": 0,
+      "warmup": true,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.558061756000825,
+      "peak_mib": 180.671875,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_parity",
+      "run": 1,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.6205892149992,
+      "peak_mib": 178.93359375,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_compat",
+      "run": 1,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.617049380998651,
+      "peak_mib": 186.90625,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust",
+      "run": 1,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.758955589000834,
+      "peak_mib": 187.09765625,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "java",
+      "run": 1,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 22.520894385001156,
+      "peak_mib": 868.328125,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "java",
+      "run": 2,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 21.69441184400057,
+      "peak_mib": 860.4609375,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust",
+      "run": 2,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.577702630998829,
+      "peak_mib": 186.61328125,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_compat",
+      "run": 2,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.646372213999712,
+      "peak_mib": 187.28515625,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_parity",
+      "run": 2,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.526765963997605,
+      "peak_mib": 178.95703125,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_parity",
+      "run": 3,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.619352338999306,
+      "peak_mib": 180.6328125,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_compat",
+      "run": 3,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.697677340001974,
+      "peak_mib": 187.64453125,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust",
+      "run": 3,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.544703962998028,
+      "peak_mib": 188.5,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "java",
+      "run": 3,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 21.789899384999444,
+      "peak_mib": 858.109375,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "java",
+      "run": 4,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 23.880879677999474,
+      "peak_mib": 856.12890625,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust",
+      "run": 4,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.960311881000962,
+      "peak_mib": 187.77734375,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_compat",
+      "run": 4,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.665497505997337,
+      "peak_mib": 187.3984375,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_parity",
+      "run": 4,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 13.443958129999373,
+      "peak_mib": 179.96875,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_parity",
+      "run": 5,
+      "warmup": false,
+      "command": [
+        "target/parity/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.680707423001877,
+      "peak_mib": 179.12890625,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust_compat",
+      "run": 5,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.519116005001706,
+      "peak_mib": 187.16796875,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "rust",
+      "run": 5,
+      "warmup": false,
+      "command": [
+        "target/conformance/release/peersim",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 12.66616946400245,
+      "peak_mib": 187.44140625,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    },
+    {
+      "config": "ed_basic",
+      "engine": "java",
+      "run": 5,
+      "warmup": false,
+      "command": [
+        "java",
+        "peersim.Simulator",
+        "oracle/corpus/configs/ed_basic.txt",
+        "SIZE=1000000"
+      ],
+      "exit": 0,
+      "seconds": 21.436146926997026,
+      "peak_mib": 857.83984375,
+      "stdout_sha256": "242eed170872f8d05201bafc1cc690ba415bb087fdb3e867fee74301529e79a8",
+      "stderr_sha256": "0e5ba311a67b2e0fd2a1f92244f48cc36bee24762c2af69fb04fa24b926a6fc6"
+    }
+  ],
+  "summary": [
+    {
+      "config": "cd_basic",
+      "nodes": 1000000,
+      "engine": "java",
+      "runs": 5,
+      "median_seconds": 2.141604959997494,
+      "median_peak_mib": 289.61328125
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000000,
+      "engine": "rust",
+      "runs": 5,
+      "median_seconds": 0.3834698339996976,
+      "median_peak_mib": 115.57421875
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000000,
+      "engine": "rust_compat",
+      "runs": 5,
+      "median_seconds": 0.38334225099970354,
+      "median_peak_mib": 115.77734375
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000000,
+      "engine": "rust_parity",
+      "runs": 5,
+      "median_seconds": 0.38844662500196137,
+      "median_peak_mib": 107.1875
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000000,
+      "engine": "java",
+      "runs": 5,
+      "median_seconds": 21.789899384999444,
+      "median_peak_mib": 858.109375
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000000,
+      "engine": "rust",
+      "runs": 5,
+      "median_seconds": 12.66616946400245,
+      "median_peak_mib": 187.44140625
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000000,
+      "engine": "rust_compat",
+      "runs": 5,
+      "median_seconds": 12.646372213999712,
+      "median_peak_mib": 187.28515625
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000000,
+      "engine": "rust_parity",
+      "runs": 5,
+      "median_seconds": 12.6205892149992,
+      "median_peak_mib": 179.12890625
+    }
+  ]
+}

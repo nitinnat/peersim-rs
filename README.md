@@ -244,7 +244,28 @@ Both workloads average a value by gossip: the [cycle-driven](oracle/corpus/confi
 - Rust figures near 19 MiB are the floor of the measurement, not the simulator's own use.
 - These are two workloads on one machine that was also running a few light containers. Your protocols may see different ratios.
 
-The [raw results](bench/results/arm64-scaling) include every run, hashes and toolchain versions. To measure on your machine and redraw the chart:
+The [raw results](bench/results/arm64-scaling) include every run, hashes and toolchain versions.
+
+### With bug fixes on
+
+The table above is the one-to-one comparison, with PeerSim's bugs reproduced. A second set times the default mode against Java. Neither workload hits a fixed bug, so the traces and output are still identical to Java's.
+
+| Engine | Nodes | Java time | Rust time | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| Cycle-driven | 10,000 | 0.069 s | 0.005 s | 15.1× |
+| Cycle-driven | 50,000 | 0.102 s | 0.018 s | 5.8× |
+| Cycle-driven | 250,000 | 0.385 s | 0.090 s | 4.3× |
+| Cycle-driven | 1,000,000 | 2.142 s | 0.384 s | 5.6× |
+| Event-driven | 10,000 | 0.129 s | 0.045 s | 2.9× |
+| Event-driven | 50,000 | 0.587 s | 0.257 s | 2.3× |
+| Event-driven | 250,000 | 4.432 s | 2.303 s | 1.9× |
+| Event-driven | 1,000,000 | 21.790 s | 12.666 s | 1.7× |
+
+The same runs timed compatibility mode and the `parity-1.0.5` version. All three take the same time within about 5%, which is the noise of the measurement, so the fixes cost nothing measurable here. The [raw results](bench/results/arm64-scaling-fixes) have every run.
+
+### Run them yourself
+
+To measure on your machine and redraw the chart:
 
 ```sh
 bench/run.sh --nodes 1000000 --runs 5 --output /tmp/peersim-bench
@@ -254,6 +275,8 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results:ro -w /work peers
   python3 bench/plot.py /results/benchmark.json docs/assets
 '
 ```
+
+Add `--fixes-since BINARY`, with an older `peersim` binary inside the clone, to run Rust in default mode and also time compatibility mode and that binary.
 
 ## Project layout
 
