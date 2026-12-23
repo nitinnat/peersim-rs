@@ -252,6 +252,13 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Results are in `bench/results/arm64-scaling-fixes`, with Rust in default mode at the four sizes of the baseline. Traces and output match Java in all three Rust variants, because neither workload hits a fixed defect.
 - Default mode, compatibility mode and `parity-1.0.5` differ by less than 5% at every size and by less than 2% at 1,000,000 nodes. The fixes have no measurable cost.
 
+## 2026-12-22 — Event queue
+
+- The heap of the event-driven engine keeps siblings in one cache line, moves entries into a hole instead of swapping them, and uses 32-byte entries instead of 48 (#54). The target of an event moved into the variants of `Queued` for that. The array is the same as Java's after every operation, so equal keys come out in the same order.
+- Below 8,192 entries a removal goes down to a leaf without comparing the moved entry, then back up. It is a third faster there, and slower in larger heaps, where predicting the comparison starts the next loads early.
+- The moves need `unsafe`, in `pskernel/src/heap/sift.rs`. `ed_basic` takes 20%, 26% and 23% less time at 1,000, 10,000 and 250,000 nodes. The two best safe versions took 8%, 20% and 13% (payloads taken out of an `Option`) and 7%, 13% and 16% (16-byte entries with the payloads in a slab), because of extra stores or an extra cache miss. Checking the bounds at each step cost much of the gain too.
+- `pskernel/tests/heap.rs` compares the arrays, the removed events and the ownership of payloads with the old swapping loops, for every `pbits`. It also runs under Miri: `cargo +nightly miri test -p pskernel --test heap`.
+
 ## 2026-12-22 — Column checkout
 
 - `FullNextCycle` checks a column out once per cycle when only one active protocol has a cycle (#58). With more than one, each must be reachable while another runs, so they still go in and out per node. `DaemonProtocol` still runs without a checkout.
@@ -267,3 +274,16 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Compared with the same code before the change at 250,000 nodes and degree 5, 20 and 50: `ed_basic` takes 16% to 21% less time. Memory is lower in all of these.
 - Rejected by measurement: a fixed inline size gains only when the lists fit, and costs 15% to 22% in `cd_basic` at degree 50. One shared buffer with an offset per node still needs two distant reads and gained 3% to 9% in `ed_basic`. Moving the capacity next to a `Vec` alone gained nothing measurable in `ed_basic`.
 - Traces, stdout and stderr of all 166 corpus entries are the same as before in both modes. The full suite passed and 3,000 fresh random configurations had no divergences.
+## 2026-12-22 — Parallel sweeps
+
+- `rangesim` runs points on all cores, or `--jobs N` at a time (#53). Output, seeds, failures and warnings are the same as one at a time. A finished point waits for the earlier ones, and at most 64 MiB of output waits in memory before the points writing it are held back.
+- Points run in one process per job, used again for the next point. Threads were rejected as the default although stock components have no statics: a failed allocation or the system running out of memory (`network.size=2147483647`) ends the process, which one point at a time counts as one failed run. Threads would also need every `eprintln!` of the crates replaced to keep the output in order. A prototype on threads, which did not order its output, was not measurably faster.
+- `Components::REUSE_PROCESS` is off for a program's own components, which may use a `static` or print directly. They run in parallel with a new process per point.
+- The first file a point creates waits until all earlier points have ended, through `Sim::create_file`, so numbered graph files and dumps end up as before.
+- Workers end when their stdin closes, so none is left after Ctrl-C, a closed stdout or a killed `rangesim`.
+- The first version printed from the workers' threads while holding the shared lock, which capped short runs at two thirds of the final speed. The main thread now prints.
+
+## 2026-12-22 — Empty stdin in sweeps
+
+- A component that reads stdin in a sweep gets an end of file at once again, not a wait for work that is meant for the worker (#65). A worker moves the pipe with its work to another descriptor and opens `/dev/null` as stdin before it runs its first point.
+- This needs one call of `dup2`, through `libc`, which the lock file already had. The standard library has no stable way to replace stdin. Outside Unix the worker still reads its work from stdin.

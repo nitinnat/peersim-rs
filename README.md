@@ -87,8 +87,10 @@ Without one, use the Docker command above. It leaves Linux binaries in `target/r
 | Command | What it does |
 | --- | --- |
 | `peersim <config> [key=value ...]` | Runs a simulation, with optional property overrides. |
-| `rangesim <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)). Exits with 1 if any run failed. |
+| `rangesim [--jobs N] <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)) on all cores, or `N` points at a time. Exits with 1 if any run failed. |
 | `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. Exits with 1 if there is any error. |
+
+The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.
 
 `peersim` and `rangesim` warn when nothing reads a property that you set only on the command line, which usually means a typo in its name.
 
@@ -188,6 +190,12 @@ Where to go next:
 
 - The [example crate](examples/own-components) has a cycle-driven protocol, an event-driven one with a timer and messages, controls, configuration files, and the sweep and check commands.
 - The [`pscore` documentation](crates/pscore/src/lib.rs) has a table of Java concepts and their Rust equivalents. `cargo doc --open -p pscore` shows it in a browser.
+
+For parameter sweeps with your own components:
+
+- Create files with `sim.create_file(path)`. With `File::create`, points that run at the same time overwrite each other's file.
+- Each point gets a new process. If your components keep nothing in a `static`, set `const REUSE_PROCESS: bool = true` in `impl Components` so that short runs do not spend their time starting processes.
+- Components must not read standard input. It is empty on Linux and macOS, but on Windows a read waits forever.
 
 Two things to know when nodes come and go:
 

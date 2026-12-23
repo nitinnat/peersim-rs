@@ -20,6 +20,11 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// The components a binary adds to the stock ones.
 pub trait Components {
+    /// Whether one process may run many points of a sweep, which saves starting one for each.
+    /// That needs components that keep nothing between runs outside of [`Sim`], such as in a
+    /// `static`, and a `main` that prints nothing itself.
+    const REUSE_PROCESS: bool = false;
+
     fn register<R: SimRng>(registry: &mut Registry<R>);
 }
 
@@ -27,6 +32,8 @@ pub trait Components {
 pub struct Stock;
 
 impl Components for Stock {
+    const REUSE_PROCESS: bool = true;
+
     fn register<R: SimRng>(_: &mut Registry<R>) {}
 }
 
@@ -87,6 +94,15 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
 /// Runs the simulator on command-line arguments (without the program name) and returns the
 /// exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
+    run_point::<C>(args, None)
+}
+
+/// [`run`] for one point of a sweep. `before_files` is called before the simulator creates its
+/// first file, and returns once the points before this one have ended.
+pub fn run_point<C: Components>(
+    args: Vec<String>,
+    before_files: Option<Box<dyn FnOnce()>>,
+) -> i32 {
     let compat_1_0_5 = match compat_from_env() {
         Ok(compat) => compat,
         Err(message) => {
@@ -130,7 +146,7 @@ pub fn run<C: Components>(args: Vec<String>) -> i32 {
     };
     let Some(path) = options.trace_out else {
         let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
-        return simulate::<C, _>(properties, rng, 0);
+        return simulate::<C, _>(properties, rng, 0, before_files);
     };
 
     let engine = Engine::of(|name| properties.contains_key(name));
@@ -159,7 +175,7 @@ pub fn run<C: Components>(args: Vec<String>) -> i32 {
     };
     let tracer = TraceWriter::new(BufWriter::new(file), options.mode);
     let rng = JavaRandom::with_observer(0, TraceObserver(tracer));
-    simulate::<C, _>(properties, rng, options.step)
+    simulate::<C, _>(properties, rng, options.step, before_files)
 }
 
 /// The value of [`Properties::compat_1_0_5`] that `PEERSIM_COMPAT` asks for.
@@ -171,7 +187,12 @@ pub fn compat_from_env() -> Result<bool, String> {
     }
 }
 
-fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_step: i64) -> i32 {
+fn simulate<C: Components, R: SimRng>(
+    properties: Properties,
+    mut rng: R,
+    trace_step: i64,
+    before_files: Option<Box<dyn FnOnce()>>,
+) -> i32 {
     let config = match Config::new(properties) {
         Ok(config) => config,
         Err(e) => {
@@ -188,6 +209,7 @@ fn simulate<C: Components, R: SimRng>(properties: Properties, mut rng: R, trace_
         Box::new(io::stdout())
     };
     let mut sim = Sim::new(config, registry, rng, stdout, trace_step);
+    sim.before_files = before_files;
     let run = |sim: &mut Sim<R>| match engine::run(sim)? {
         Some(_) => sim.final_checkpoint(),
         None => Ok(()),

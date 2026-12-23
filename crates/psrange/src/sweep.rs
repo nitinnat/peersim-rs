@@ -1,15 +1,15 @@
-use crate::{child_args, range_parts, restart, usage, values};
+use crate::pool::{self, Point};
+use crate::{child_args, range_parts, usage, values};
 use javarand::{JavaRandom, RandomSource};
 use psconfig::{Config, ConfigError, Properties};
 use pscore::{
-    cli::{self, Components, UNREAD_WARNING},
+    cli::{self, Components},
     SimError, SimResult,
 };
 use pskernel::list_parser::ListError;
-use std::collections::HashSet;
 use std::error::Error;
-use std::io::{self, BufRead, BufReader, Write};
-use std::process::Stdio;
+use std::num::NonZero;
+use std::thread::available_parallelism;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const EXPERIMENTS: &str = "simulation.experiments";
@@ -83,35 +83,6 @@ fn axes(config: &Config) -> SimResult<Vec<Axis>> {
     Ok(axes)
 }
 
-/// Passes on what a run prints, except its warnings about unread properties, which it returns.
-fn route_output(mut child: impl BufRead, compat_1_0_5: bool) -> io::Result<HashSet<String>> {
-    let mut stdout = io::stdout().lock();
-    let mut stderr = io::stderr().lock();
-    let mut line = String::new();
-    let mut warnings = HashSet::new();
-    while child.read_line(&mut line)? != 0 {
-        let contents = line.strip_suffix('\n').unwrap_or(&line);
-        let contents = contents.strip_suffix('\r').unwrap_or(contents);
-        if let Some(warning) = contents
-            .strip_prefix("peersim: ")
-            .filter(|text| !compat_1_0_5 && text.starts_with(UNREAD_WARNING))
-        {
-            warnings.insert(warning.to_string());
-            line.clear();
-            continue;
-        }
-        for contents in contents.split('\r') {
-            match contents.strip_suffix('\x01') {
-                Some(text) => writeln!(stdout, "{text}")?,
-                None if contents.is_empty() => writeln!(stdout)?,
-                None => writeln!(stderr, "{contents}")?,
-            }
-        }
-        line.clear();
-    }
-    Ok(warnings)
-}
-
 /// The values of sweep point `index`. The last axis varies fastest.
 fn point(axes: &[Axis], mut index: usize) -> Vec<(&str, &str)> {
     let mut point: Vec<_> = axes
@@ -127,33 +98,7 @@ fn point(axes: &[Axis], mut index: usize) -> Vec<(&str, &str)> {
     point
 }
 
-/// Runs the simulator in a new process and returns its warnings about unread properties,
-/// or `None` if it failed.
-fn run_point(
-    args: &[String],
-    point: &[(&str, &str)],
-    log: &str,
-    seed: i64,
-    compat_1_0_5: bool,
-) -> io::Result<Option<HashSet<String>>> {
-    let (reader, writer) = io::pipe()?;
-    let mut child = restart(args)?
-        .args([
-            format!("{EXPERIMENTS}=1"),
-            format!("{REDIRECT}={TAGGED}"),
-            format!("{RANGES}={log}"),
-            format!("{SEED}={seed}"),
-        ])
-        .args(point.iter().map(|(name, value)| format!("{name}={value}")))
-        .stdin(Stdio::null())
-        .stdout(writer.try_clone()?)
-        .stderr(writer)
-        .spawn()?;
-    let warnings = route_output(BufReader::new(reader), compat_1_0_5)?;
-    Ok(child.wait()?.success().then_some(warnings))
-}
-
-fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
+fn sweep(args: &[String], jobs: usize, config: &Config) -> Result<(), Box<dyn Error>> {
     let axes = axes(config)?;
     if axes[0].1.is_empty() {
         return Ok(());
@@ -180,50 +125,73 @@ fn sweep(args: &[String], config: &Config) -> Result<(), Box<dyn Error>> {
         .iter()
         .fold(1usize, |runs, (_, values)| runs.saturating_mul(values.len()));
     let compat = config.properties().compat_1_0_5;
-    let mut failed = Vec::new();
-    let mut unread: Vec<_> = config
-        .properties()
-        .unread_overrides()
-        .into_iter()
-        .map(cli::unread_warning)
-        .collect();
-    for index in 0..runs {
+    let summary = pool::run(args, jobs, runs, compat, |index| {
         let point = point(&axes, index);
         let log: String = point
             .iter()
             .map(|(name, value)| format!("{name} {value} "))
             .collect();
-        eprintln!("Experiment: {log}");
-        match run_point(args, &point, &log, rng.next_long(), compat)? {
-            Some(warnings) => unread.retain(|warning| warnings.contains(warning)),
-            None => failed.push(index),
+        let mut args = vec![
+            format!("{EXPERIMENTS}=1"),
+            format!("{REDIRECT}={TAGGED}"),
+            format!("{RANGES}={log}"),
+            format!("{SEED}={}", rng.next_long()),
+        ];
+        args.extend(point.iter().map(|(name, value)| format!("{name}={value}")));
+        Point {
+            header: format!("Experiment: {log}"),
+            args,
         }
-    }
-    match failed.first() {
-        Some(&first) if !compat => {
+    })?;
+    match summary.first_failed {
+        Some(first) if !compat => {
             let first: Vec<_> = point(&axes, first)
                 .iter()
                 .map(|(name, value)| format!("{name} {value}"))
                 .collect();
             Err(format!(
                 "{} of {runs} runs failed, the first at {}",
-                failed.len(),
+                summary.failed,
                 first.join(" ")
             )
             .into())
         }
         Some(_) => Ok(()),
         None => {
-            for warning in unread {
-                eprintln!("rangesim: {warning}");
+            let unread = summary.unread.unwrap_or_default();
+            for name in config.properties().unread_overrides() {
+                let warning = cli::unread_warning(name);
+                if unread.contains(&warning) {
+                    eprintln!("rangesim: {warning}");
+                }
             }
             Ok(())
         }
     }
 }
 
-fn try_run(args: &[String]) -> Result<(), i32> {
+/// Takes `--jobs N` off the front of the arguments. The default is one job per core.
+fn jobs(args: &mut Vec<String>) -> Result<usize, String> {
+    let mut jobs = None;
+    while let Some(value) = args.first().and_then(|arg| arg.strip_prefix("--jobs")) {
+        let (value, used) = match value.strip_prefix('=') {
+            Some(value) => (value, 1),
+            None if value.is_empty() => (args.get(1).map_or("", String::as_str), 2),
+            None => break,
+        };
+        let number = value.parse::<NonZero<usize>>();
+        jobs = Some(number.map_err(|_| "--jobs needs a positive number")?);
+        args.drain(..used);
+    }
+    Ok(jobs.or(available_parallelism().ok()).map_or(1, NonZero::get))
+}
+
+fn try_run(mut args: Vec<String>) -> Result<(), i32> {
     let compat_1_0_5 = cli::compat_from_env().map_err(|message| {
+        eprintln!("rangesim: {message}");
+        2
+    })?;
+    let jobs = jobs(&mut args).map_err(|message| {
         eprintln!("rangesim: {message}");
         2
     })?;
@@ -231,14 +199,14 @@ fn try_run(args: &[String]) -> Result<(), i32> {
         eprintln!("Usage:\n  peersim.RangeSimulator <configfile> [property]*");
         return Err(101);
     }
-    if let Some(code) = usage("rangesim", args, compat_1_0_5) {
+    if let Some(code) = usage("rangesim [--jobs N]", &args, compat_1_0_5) {
         return Err(code);
     }
-    let config = Config::new(load(args, compat_1_0_5)?).map_err(|error| {
+    let config = Config::new(load(&args, compat_1_0_5)?).map_err(|error| {
         eprintln!("{}", SimError::Config(error));
         1
     })?;
-    sweep(args, &config).map_err(|error| {
+    sweep(&args, jobs, &config).map_err(|error| {
         if error.is::<SimError>() {
             eprintln!("{error}");
         } else {
@@ -249,10 +217,10 @@ fn try_run(args: &[String]) -> Result<(), i32> {
 }
 
 /// `peersim.rangesim.RangeSimulator` on command-line arguments (without the program name).
-/// Returns the exit status.
+/// `--jobs N` before them sets how many points run at once. Returns the exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
     if let Some(args) = child_args() {
-        return cli::run::<C>(args);
+        return pool::work::<C>(args);
     }
-    try_run(&args).err().unwrap_or(0)
+    try_run(args).err().unwrap_or(0)
 }

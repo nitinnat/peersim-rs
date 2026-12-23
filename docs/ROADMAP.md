@@ -88,5 +88,5 @@ separately. Steps, each measured before the next:
 
 1. Profile the event-driven engine, whose lead over Java falls from 3.1 to 1.7 times as networks grow.
 2. Improve the event queue and memory layout, keeping results identical.
-3. Run independent simulations in a sweep on all cores.
+3. Run independent simulations in a sweep on all cores (done in `rangesim`).
 4. Add an optional parallel mode within one simulation. It uses separate random streams, so its results are reproducible but differ from Java's.

@@ -560,7 +560,7 @@ impl<R: SimRng> Control<R> for GraphPrinter {
         sim.print(format_args!("{}: ", self.base.name));
         let mut file = if let Some(files) = &mut self.files {
             let path = files.next("graph");
-            let file = OutputFiles::create(&path).map_err(SimError::runtime)?;
+            let file = OutputFiles::create(sim, &path).map_err(SimError::runtime)?;
             sim.println(format_args!("writing to file {path}"));
             Some(file)
         } else {

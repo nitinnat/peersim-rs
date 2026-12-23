@@ -1,4 +1,5 @@
-use std::process::{Command, Output};
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Output, Stdio};
 
 fn sweep(overrides: &[&str]) -> Output {
     sweep_in_mode("", overrides)
@@ -137,4 +138,52 @@ fn reports_overrides_that_no_run_reads() {
     assert_eq!(warnings("1.0.5", &[]), (Some(0), String::new()));
     let failing = ["include.range=c e", "range.e=simulation.endtime;-1,2"];
     assert_eq!(warnings("", &failing), (Some(1), String::new()));
+}
+
+#[test]
+fn the_number_of_jobs_does_not_change_the_output() {
+    let overrides = [
+        "simulation.experiments=20",
+        "include.range=c",
+        "range.c=N;500,-1,3,40",
+        "network.sise=5",
+    ];
+    for compat in ["", "1.0.5"] {
+        let run = |jobs| {
+            let result = Command::new(env!("CARGO_BIN_EXE_rangesim"))
+                .env("PEERSIM_COMPAT", compat)
+                .args([jobs, concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sweep.conf")])
+                .args(overrides)
+                .output()
+                .unwrap();
+            (result.status.code(), result.stdout, result.stderr)
+        };
+        let expected = run("--jobs=1");
+        assert_eq!(expected.0, Some(compat.is_empty().into()));
+        assert!(run("--jobs=7") == expected);
+    }
+}
+
+#[test]
+fn jobs_must_be_a_positive_number() {
+    for jobs in ["--jobs=0", "--jobs=x", "--jobs"] {
+        let result = Command::new(env!("CARGO_BIN_EXE_rangesim")).arg(jobs).output().unwrap();
+        assert_eq!(result.status.code(), Some(2));
+        assert_eq!(result.stderr, b"rangesim: --jobs needs a positive number\n");
+    }
+}
+
+#[test]
+fn a_closed_stdout_stops_the_sweep() {
+    let mut sweep = Command::new(env!("CARGO_BIN_EXE_rangesim"))
+        .args(["--jobs=3", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sweep.conf")])
+        .args(["simulation.experiments=1000000000", "N=2"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(sweep.stdout.take().unwrap());
+    stdout.read_line(&mut String::new()).unwrap();
+    drop(stdout);
+    assert_eq!(sweep.wait().unwrap().code(), Some(1));
 }
