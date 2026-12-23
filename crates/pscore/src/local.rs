@@ -3,10 +3,10 @@
 use crate::engine::windows::{Lane, Limits, NodeLane};
 use crate::error::{SimError, SimResult};
 use crate::network::{Network, NodeId};
-use crate::prefetch::prefetch;
 use crate::protocol::{CdProtocol, EdProtocol, Event, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng};
 use javarand::RandomSource;
+use pskernel::prefetch::prefetch;
 use std::any::Any;
 
 /// A protocol whose handlers read and change one node and reach others only by message.

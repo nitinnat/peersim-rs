@@ -2,7 +2,7 @@
 //! that the program can see, and an invalid address has no effect.
 
 /// Starts loading `values[index]` into the cache. Does nothing past the end, or on processors
-/// other than ARM64 and x86-64. For [`Protocol::prefetch`](crate::Protocol::prefetch).
+/// other than ARM64 and x86-64. For `Protocol::prefetch`.
 #[inline]
 pub fn prefetch<T>(values: &[T], index: usize) {
     if let Some(value) = values.get(index) {
@@ -11,7 +11,7 @@ pub fn prefetch<T>(values: &[T], index: usize) {
 }
 
 #[inline(always)]
-pub(crate) fn prefetch_ref<T: ?Sized>(value: &T) {
+pub fn prefetch_ref<T: ?Sized>(value: &T) {
     let _address: *const u8 = std::ptr::from_ref(value).cast();
     // SAFETY: neither instruction can fault or change memory, registers or flags.
     #[cfg(all(target_arch = "aarch64", not(miri)))]

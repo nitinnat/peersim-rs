@@ -1,8 +1,8 @@
 //! `peersim.core.Network` and the node part of `GeneralNode`.
 
 use crate::error::{SimError, SimResult};
-use crate::prefetch::prefetch;
 use javarand::RandomSource;
+use pskernel::prefetch::prefetch;
 pub use pstrace::FailState;
 
 /// A node. It stays valid, and keeps naming the same node, while the node moves around in

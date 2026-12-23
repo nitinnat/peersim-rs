@@ -128,7 +128,7 @@ The [corpus](oracle/corpus/configs) has examples of every stock component. File 
 peersim config.txt simulation.threads=1
 ```
 
-In the [measured workload](IMPLEMENTATION_LOG.md) it took about half the time with 10,000 nodes and a third with 1,000,000, for about twice the memory. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. A larger value is the most threads to use, up to the number of cores. Small windows get fewer threads or only one. Eight threads ran 250,000 nodes 2.8 times as fast as one. Results repeat exactly for a seed and are the same for any number of threads, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
+In the [measured workload](IMPLEMENTATION_LOG.md) it took about a third less time with 10,000 nodes and nearly two thirds less with 1,000,000, for about twice the memory. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. A larger value is the most threads to use, up to the number of cores. Small windows get fewer threads or only one. Eight threads ran 250,000 nodes 2.8 times as fast as one. Results repeat exactly for a seed and are the same for any number of threads, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
 
 The run is refused, with the reason, in these cases:
 
