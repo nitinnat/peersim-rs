@@ -7,27 +7,23 @@ import shutil
 import statistics
 import subprocess
 import tempfile
-import time
 from pathlib import Path
 
 CASES = {"cd_basic": "network.size", "ed_basic": "SIZE", "ed_delay": "SIZE"}
+LAUNCHER = "/tmp/launch"  # built by run.sh
 WINDOWS = "simulation.threads=1"
 WINDOWS_CASE = "ed_delay"  # the transport of ed_basic can deliver at once, which time windows do not allow
 
 
 def measure(command, env):
-    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-        start = time.perf_counter()
-        with subprocess.Popen(command, stdout=stdout, stderr=stderr, env=env) as process:
-            _, status, usage = os.wait4(process.pid, 0)
-            elapsed = time.perf_counter() - start
-            process.returncode = os.waitstatus_to_exitcode(status)
-            if process.returncode:
-                stderr.seek(0)
-                raise SystemExit(stderr.read().decode())
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr, tempfile.NamedTemporaryFile() as report:
+        code = subprocess.run([LAUNCHER, report.name, *command], stdout=stdout, stderr=stderr, env=env).returncode
         stdout.seek(0)
         stderr.seek(0)
-        return stdout.read(), stderr.read(), elapsed, usage.ru_maxrss / 1024
+        if code:
+            raise SystemExit(f"{command} failed with {code}\n{stderr.read().decode()}")
+        seconds, kib = report.read().split()
+        return stdout.read(), stderr.read(), float(seconds), int(kib) / 1024
 
 
 def command_output(command):
@@ -52,7 +48,7 @@ def provenance(files, cases):
         untracked_hash.update(name)
         untracked_hash.update(Path(os.fsdecode(name)).read_bytes())
     inputs = [
-        Path("Cargo.lock"), Path("Cargo.toml"), Path("bench/compare.py"), Path("bench/run.sh"),
+        Path("Cargo.lock"), Path("Cargo.toml"), Path("bench/compare.py"), Path("bench/run.sh"), Path("bench/launch.c"),
         *files, *Path("/oracle/lib").glob("*.jar"),
     ]
     inputs.extend(Path(f"oracle/corpus/configs/{case}.txt") for case in cases)

@@ -32,4 +32,5 @@ container=$(docker run -d --rm --user "$(id -u):$(id -g)" "${mounts[@]}" -w /wor
     peersim-fuzz sleep infinity)
 trap 'docker stop -t 1 "$container" >/dev/null' EXIT
 docker exec "$container" cargo build --quiet --release --locked -p peersim-cli -p psrange
+docker exec "$container" cc -O2 -Wall -o /tmp/launch bench/launch.c
 docker exec "$container" python3 -B "bench/$script" ${args[@]+"${args[@]}"}
