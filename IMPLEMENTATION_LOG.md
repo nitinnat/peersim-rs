@@ -329,6 +329,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - The heap no longer needs `unsafe`, so `sift.rs` and the Miri settings of its tests are gone. `prefetch` moved to `pskernel`.
 - A calendar or radix queue in front of the heap was rejected. Equal keys are common with the default 8 priority bits: in a model of the two workloads, 39% to 42% of the events of `ed_basic` share their key with the one before or after, and 1%, 11% and 42% of those of `ed_delay` at 1,000, 10,000 and 50,000 nodes. Their order depends on where all other entries are, even ones long removed (`other_events_change_the_order_of_equal_keys`). Falling back to the exact heap would need its array at that moment, so it would have to be kept up to date all along.
 - Also rejected by measurement: one bit per entry for the smaller child, payloads that move with the keys, 16-byte entries, keys aligned to cache lines, prefetching the keys, and class names read only on errors in dispatch. The rest of the time is spread over dispatch, handlers and random numbers, with no other large part.
+- Traces, stdout and stderr of all 166 corpus entries are the same as before in both modes, and so are digest traces up to 250,000 nodes. The full suite passed and 3,000 fresh random configurations had no divergences.
 
 ## 2026-12-23 — Fixed cost of a run in a sweep
 
