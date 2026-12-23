@@ -303,3 +303,10 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Without the size limit, runs at 10,000 to 100,000 nodes changed by -2% to +4%, depending on the message delays. With it, the code must also stay out of line: inlined but never executed, it cost 4% to 8%.
 - Review found that the hook also sees nodes whose event is then dropped. Its documentation now says so.
 - `IdleProtocol` does not prefetch its neighbor lists yet. In an experiment that saved another 5% in `ed_basic` with 250,000 and 1,000,000 nodes, and nothing clear with long delays.
+
+## 2026-12-23 — Prefetching the neighbor lists
+
+- When the next event is a cycle, the engine also prefetches the linkables of its protocol, and `IdleProtocol` prefetches its row of the neighbor table (#68). Messages do not, because handling them reads no neighbors. The limit of 200,000 slots is the same.
+- On ARM64 at 250,000 and 1,000,000 nodes, `ed_basic` takes 12% and 9% less time. With 50 neighbors per node instead of 5 it is 17% and 11%, with message delays 8% and 2% to 5%. Smaller networks and `cd_basic` stay within 1.5%, which is noise.
+- All cache lines of a row are prefetched. Only the first one was 3% slower at 20 neighbors and 7% slower at 50. Lists outside the table are not prefetched, because finding them needs the row first.
+- The linkables come from the configuration that the first cycle reads. The prefetch never reads it earlier, because an error in it must appear where Java reports it.

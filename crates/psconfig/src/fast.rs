@@ -52,6 +52,11 @@ impl FastConfig {
         self.links[pid as usize].len()
     }
 
+    /// The linkables of a protocol, none for an unknown pid.
+    pub fn linkables(&self, pid: i32) -> &[i32] {
+        self.links.get(pid as usize).map_or(&[], Vec::as_slice)
+    }
+
     pub fn get_linkable_at(&self, pid: i32, link_index: usize) -> Result<i32, ConfigError> {
         self.links[pid as usize]
             .get(link_index)
