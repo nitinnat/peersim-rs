@@ -2,7 +2,6 @@ import argparse
 import json
 import math
 import os
-import shutil
 import statistics
 import subprocess
 import tempfile
@@ -10,7 +9,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from compare import environment, measure
+from compare import enter_local_copy, environment, measure
 
 RANGESIM = "target/conformance/release/rangesim"
 CASES = {"cd_basic": "network.size", "ed_basic": "SIZE"}
@@ -61,11 +60,7 @@ def main():
     }
     if args.output:
         args.output = args.output.resolve()
-    # A sweep opens files for every run, and a folder shared with the host is slow enough at that to leave most cores idle.
-    directory = tempfile.TemporaryDirectory()
-    for path in [RANGESIM, *(f"oracle/corpus/configs/{case}.txt" for case in CASES)]:
-        shutil.copy(path, directory.name)
-    os.chdir(directory.name)
+    directory = enter_local_copy({RANGESIM: "rangesim"} | {f"oracle/corpus/configs/{case}.txt": f"{case}.txt" for case in CASES})
     print("config\tnodes\tengine\tpoints\tmedian_runs_per_second")
     for case, key in CASES.items():
         for nodes in args.nodes:
