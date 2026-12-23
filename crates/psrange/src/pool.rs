@@ -2,7 +2,7 @@
 //! order of the points.
 //!
 //! A worker is the calling program, started again with the arguments of its first point. It
-//! reads those of further points from stdin and marks in its output where a point ends. Stdout
+//! reads those of further points from the pipe it got as stdin and marks in its output where a point ends. Stdout
 //! and stderr are one pipe, so the order of their lines is kept.
 //!
 //! Workers are processes and not threads because a point can end its whole process: when an
@@ -13,7 +13,7 @@ use crate::restart;
 use pscore::cli::{self, Components, UNREAD_WARNING};
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
-use std::io::{self, BufRead, BufReader, PipeReader, Write};
+use std::io::{self, BufRead, BufReader, PipeReader, Read, Write};
 use std::process::{exit, Child, ChildStdin, Stdio};
 use std::rc::Rc;
 use std::sync::{mpsc, Condvar, Mutex};
@@ -410,16 +410,42 @@ fn receive(input: &mut impl BufRead) -> io::Result<Vec<String>> {
     }
 }
 
-/// The worker's side: runs the point in `args`, then those it reads from stdin if its process
-/// may be used again, and returns the exit status.
+/// Moves the pipe with the work to another descriptor, so that components find stdin empty.
+#[cfg(unix)]
+fn take_stdin() -> io::Result<impl Read> {
+    use std::fs::File;
+    use std::os::fd::{AsFd, AsRawFd};
+
+    let work = io::stdin().as_fd().try_clone_to_owned()?;
+    let empty = File::open("/dev/null")?;
+    // SAFETY: `empty` is open, and no object owns the descriptor of stdin.
+    if unsafe { libc::dup2(empty.as_raw_fd(), libc::STDIN_FILENO) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(File::from(work))
+}
+
+#[cfg(not(unix))]
+fn take_stdin() -> io::Result<impl Read> {
+    Ok(io::stdin())
+}
+
+/// The worker's side: runs the point in `args`, then those it receives if its process may be
+/// used again, and returns the exit status.
 pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
     let markers = Markers::new(&std::env::var(TOKEN).unwrap_or_default());
     std::env::remove_var(TOKEN);
+    let mut input = match take_stdin() {
+        Ok(input) => BufReader::new(input),
+        Err(error) => {
+            eprintln!("rangesim: {error}");
+            return 1;
+        }
+    };
     let (sender, messages) = mpsc::channel();
     // reads during a run too, so that the worker ends as soon as the sweep does
     thread::spawn(move || {
-        let mut stdin = io::stdin().lock();
-        while let Ok(message) = receive(&mut stdin) {
+        while let Ok(message) = receive(&mut input) {
             let _ = sender.send(message);
         }
         exit(1);

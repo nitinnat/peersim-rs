@@ -276,3 +276,8 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - The first file a point creates waits until all earlier points have ended, through `Sim::create_file`, so numbered graph files and dumps end up as before.
 - Workers end when their stdin closes, so none is left after Ctrl-C, a closed stdout or a killed `rangesim`.
 - The first version printed from the workers' threads while holding the shared lock, which capped short runs at two thirds of the final speed. The main thread now prints.
+
+## 2026-12-22 — Empty stdin in sweeps
+
+- A component that reads stdin in a sweep gets an end of file at once again, not a wait for work that is meant for the worker (#65). A worker moves the pipe with its work to another descriptor and opens `/dev/null` as stdin before it runs its first point.
+- This needs one call of `dup2`, through `libc`, which the lock file already had. The standard library has no stable way to replace stdin. Outside Unix the worker still reads its work from stdin.
