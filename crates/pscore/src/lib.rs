@@ -172,7 +172,6 @@ pub mod engine;
 mod error;
 mod local;
 mod network;
-mod prefetch;
 mod protocol;
 mod reflect;
 mod registry;
@@ -182,7 +181,6 @@ mod stream;
 pub use error::{catch, throw, SimError, SimResult};
 pub use local::{Local, LocalCtx, LocalProtocol};
 pub use network::{FailState, Network, NodeId};
-pub use prefetch::prefetch;
 pub use protocol::{
     Cadence, CdProtocol, Control, Delivery, EdProtocol, Event, Linkable, NextCycleEvent, NodeInitializer,
     Num, Pid, Protocol, SingleValue, Transport,
@@ -196,5 +194,6 @@ pub use sim::{
 
 pub use javarand::{JavaRandom, RandomSource};
 pub use psconfig::{Config, ConfigError, LoadError, Properties};
+pub use pskernel::prefetch::prefetch;
 pub use pskernel::IncrementalStats;
 pub use pstrace::NullTracer;

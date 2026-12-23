@@ -13,11 +13,11 @@ use super::{Engine, Schedule};
 use crate::error::{catch, SimError, SimResult};
 use crate::local::{take_message, Local, LocalCtx, LocalProtocol};
 use crate::network::{FailState, Network, NodeId};
-use crate::prefetch::prefetch;
 use crate::protocol::{Cadence, Control, Delivery, Event, Linkable, Pid};
 use crate::sim::{Queued, Sim, SimRng, WhileDown};
 use crate::stream::{NodeRng, Position};
 use javarand::RandomSource;
+use pskernel::prefetch::prefetch;
 use pstrace::Tracer;
 use std::collections::BTreeMap;
 

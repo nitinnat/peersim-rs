@@ -3,8 +3,8 @@
 use super::stats_string;
 use super::vector::{value_stats, SingleValueHolder};
 use crate::error::SimResult;
-use crate::network::NodeId;
 use crate::local::{LocalCtx, LocalProtocol};
+use crate::network::NodeId;
 use crate::protocol::{CdProtocol, Control, Event, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng};
 

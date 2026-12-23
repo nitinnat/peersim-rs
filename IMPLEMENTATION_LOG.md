@@ -321,6 +321,18 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - A program that depends on the crates uses its own profile, so this does not reach it. The README does not mention that, because the gain is small.
 - `panic = "abort"` is out because panics are caught, and `target-cpu=native` because results must not depend on the machine.
 
+## 2026-12-23 — Faster removal from the event queue
+
+- The queue is still the original's binary heap, with the same array after every operation, but the way down through three levels is now worked out at once and without branches (#73). Keys, payload numbers and payloads have separate arrays, so the eight entries three levels down are adjacent keys. Removal took 53% to 77% of event-driven runs before.
+- On ARM64, `ed_basic` takes 11%, 26%, 26%, 6% and 5% less time at 1,000, 10,000, 50,000, 250,000 and 1,000,000 nodes, and `ed_delay` 10%, 40%, 36%, 22% and 17% less. Memory grows by up to 7% in large runs with delays. x86-64 was tested but not timed.
+- From 2^20 entries on, removal uses the original's loop, whose branches let the loads of the next levels start early. The new one alone took 43% more time at 1,000,000 nodes with delays. Prefetching the payloads of the next events makes up for their separate array.
+- The heap no longer needs `unsafe`, so `sift.rs` and the Miri settings of its tests are gone. `prefetch` moved to `pskernel`.
+- A calendar or radix queue in front of the heap was rejected. Equal keys are common with the default 8 priority bits: in a model of the two workloads, 39% to 42% of the events of `ed_basic` share their key with the one before or after, and 1%, 11% and 42% of those of `ed_delay` at 1,000, 10,000 and 50,000 nodes. Their order depends on where all other entries are, even ones long removed (`other_events_change_the_order_of_equal_keys`). Falling back to the exact heap would need its array at that moment, so it would have to be kept up to date all along.
+- Also rejected by measurement: one bit per entry for the smaller child, payloads that move with the keys, 16-byte entries, keys aligned to cache lines, prefetching the keys, and class names read only on errors in dispatch. The rest of the time is spread over dispatch, handlers and random numbers, with no other large part.
+- Traces, stdout and stderr of all 166 corpus entries are the same as before in both modes, and so are digest traces up to 250,000 nodes. The full suite passed and 3,000 fresh random configurations had no divergences.
+- The time windows (#60) were measured against the slower queue. Against this one they are 1.3, 1.6, 1.8, 2.6 and 2.7 times faster at 1,000, 10,000, 50,000, 250,000 and 1,000,000 nodes, not 1.4 to 3.3 times.
+- Review found that the branch no longer merged with main. The time windows empty the queue with `Heap::drain`, which now works on the new arrays, and its test checks the order.
+
 ## 2026-12-23 — Fixed cost of a run in a sweep
 
 - The points that a worker of `rangesim` runs share one registry of components (#72). Building it, with a hash of every class name on the classpath, was the largest cost outside the simulation. `Components::register` therefore runs once per process.
