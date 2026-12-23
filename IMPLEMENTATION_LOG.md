@@ -274,6 +274,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Compared with the same code before the change at 250,000 nodes and degree 5, 20 and 50: `ed_basic` takes 18% to 20% less time, and 23% to 24% less on top of the event queue change. Memory is lower in all of these. It rises when many nodes have long lists and the rest have none: from 16 to 36 MiB if 13% of 100,000 nodes have 55 neighbors. A row takes at most 256 bytes.
 - Rejected by measurement: a fixed inline size gains only when the lists fit, and costs 15% to 22% in `cd_basic` at degree 50. One shared buffer with an offset per node still needs two distant reads and gained 1% to 10% in `ed_basic`. Moving the capacity next to a `Vec` alone gained nothing measurable in `ed_basic`.
 - Traces, stdout and stderr of all 166 corpus entries are the same as before in both modes. The full suite passed and 3,000 fresh random configurations had no divergences.
+
 ## 2026-12-22 — Parallel sweeps
 
 - `rangesim` runs points on all cores, or `--jobs N` at a time (#53). Output, seeds, failures and warnings are the same as one at a time. A finished point waits for the earlier ones, and at most 64 MiB of output waits in memory before the points writing it are held back.
@@ -330,6 +331,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Every point still reads the configuration file and tries to open every argument as a file. So a file that changes during a sweep affects the later points, as in Java. Reading and parsing take about 3% of a run with 1,000 nodes together, too little to give that up or to keep a cache.
 - Also rejected: giving a worker its next point in advance gained nothing. Joining the stdout lines and the stderr lines of a point would save writes, but whoever shows both, such as a terminal or `docker logs`, would no longer see them in order.
 - Stdout, stderr, exit codes, traces and files of all 166 corpus entries are the same as before in both modes, also as sweeps. 3,000 fresh random configurations had no divergences from Java.
+
 ## 2026-12-23 — Third benchmark set
 
 - `bench/results/arm64-after-speed-work` has the default mode after the speed work, with compatibility mode and `parity-1.0.5` in the same session (#70). It adds 1,000 nodes and `ed_delay`, whose messages take 100 to 2,000 time units. Traces and output match Java everywhere.
