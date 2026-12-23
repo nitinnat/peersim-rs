@@ -71,8 +71,12 @@ impl FastConfig {
             })
     }
 
+    #[inline]
     pub fn get_linkable(&self, pid: i32) -> Result<i32, ConfigError> {
-        self.get_linkable_at(pid, 0)
+        match self.links[pid as usize].first() {
+            Some(&linkable) => Ok(linkable),
+            None => self.get_linkable_at(pid, 0),
+        }
     }
 
     pub fn has_transport(&self, pid: i32) -> bool {
