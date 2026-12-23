@@ -5,6 +5,7 @@ pub mod core;
 pub mod dynamics;
 pub mod edsim;
 pub mod example;
+mod neighbor_lists;
 pub mod newscast;
 pub mod reports;
 pub mod transport;
