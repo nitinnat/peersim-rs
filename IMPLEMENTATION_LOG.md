@@ -351,16 +351,18 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Each node and protocol has its own Philox4x32-10 stream, keyed by the seed and `Network::id`. Controls and initializers keep `sim.rng`, so a seed gives the same initial network in both engines. Events of a node are ordered by time, a random priority and the sender, whatever the order of the nodes and the length of the windows. Protocols on the same node only meet in controls, so each has its own queue, typed by its message.
 - Tests run the nodes in up to 1,000 parts in reverse order, and split the windows at any time, with the same final state. A shard, the part a thread would run, must be `Send` to compile. For threads, what is missing is one calendar per shard and the exchange of messages between them.
 - Statistics: 5 metrics (convergence, mean value, messages sent, received and not received) in 3 scenarios (plain, 20% loss, churn of 5% twice per cycle), 300 nodes and 10 cycles. With 20,000 seeds per engine, Welch's t was at most 1.40, the means were within 0.7% and a Kolmogorov-Smirnov distance was at most 0.013. The test uses 3,000 seeds and fixed limits: t below 4, the difference plus three standard errors within 1% (3% for messages not received).
-- `AverageED` with 5 neighbors, 15 cycles, random starts and delays of 10 to 100, against main at a849a73 on ARM64, medians of 21 alternating runs (10 at 1,000,000), on a machine with other work. Whole runs, setup included:
+- `AverageED` with 5 neighbors, 15 cycles, random starts and delays of 10 to 100, against main at 1556c27 on ARM64, medians of 21 alternating runs (11 at 50,000 and 10 at 1,000,000). Whole runs, setup included:
 
   | Nodes | main | Windows | Faster |
   | ---: | ---: | ---: | ---: |
-  | 1,000 | 3.9 ms | 2.7 ms | 1.41 times |
-  | 10,000 | 38.7 ms | 18.9 ms | 2.05 times |
-  | 50,000 | 327 ms | 120 ms | 2.72 times |
-  | 250,000 | 1.80 s | 0.65 s | 2.75 times |
-  | 1,000,000 | 13.7 s | 3.97 s | 3.44 times |
+  | 1,000 | 2.9 ms | 2.0 ms | 1.43 times |
+  | 10,000 | 32.3 ms | 15.8 ms | 2.04 times |
+  | 50,000 | 209 ms | 78 ms | 2.68 times |
+  | 250,000 | 1.41 s | 0.55 s | 2.57 times |
+  | 1,000,000 | 9.67 s | 2.94 s | 3.29 times |
 
-- Memory is about twice as high: 288 against 126 MiB at 1,000,000 nodes. Events take 48 bytes, and buffers of the windows are not full.
+- Peak memory is about twice as high: 281 against 123 MiB at 1,000,000 nodes. Events take 48 bytes, and buffers of the windows are not full.
 - The first version was only 1.7 times faster at 250,000 nodes. Sorting node numbers instead of events, prefetching the state of the nodes ahead and reusing one buffer gave the rest.
 - The adapter made small networks 4% slower in the normal engine until its calls were inlined and a message needed only one type check. Now the difference is within the noise.
+- Review found two slow cases. With a step of many thousand smallest delays, all pending cycles were read again every 1,024 windows, and a control read the whole window it split: up to 50 times slower than the normal engine. Events now wait in blocks of 1,024 windows, a bitmap skips empty windows, and a split window keeps its events sorted by time. These cases now take from a quarter less to a third more time than the normal engine.
+- Review also found that an error raised with `throw` ended the run at once, so the reported one depended on the order of the nodes. It now counts like a returned one.

@@ -128,7 +128,7 @@ The [corpus](oracle/corpus/configs) has examples of every stock component. File 
 peersim config.txt simulation.threads=1
 ```
 
-It took less than half the time with 10,000 nodes or more in the [measured workload](IMPLEMENTATION_LOG.md). It still uses one thread. Results repeat exactly for a seed, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
+In the [measured workload](IMPLEMENTATION_LOG.md) it took about half the time with 10,000 nodes and a third with 1,000,000, for about twice the memory. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. It still uses one thread. Results repeat exactly for a seed, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
 
 The run is refused, with the reason, in these cases:
 
