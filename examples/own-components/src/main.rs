@@ -21,6 +21,8 @@ use pscore::{Registry, SimRng};
 struct Mine;
 
 impl Components for Mine {
+    const REUSE_PROCESS: bool = true;
+
     fn register<R: SimRng>(registry: &mut Registry<R>) {
         registry.protocol("user.MaxGossip", |_, _| Ok(Box::new(MaxGossip::new())));
         registry.protocol("user.MaxPush", |prefix, sim| {

@@ -36,12 +36,18 @@ impl OutputFiles {
         path
     }
 
-    fn create(path: &str) -> Result<std::io::BufWriter<std::fs::File>, String> {
-        Self::open(path).map(std::io::BufWriter::new)
+    fn create<R: SimRng>(
+        sim: &mut Sim<R>,
+        path: &str,
+    ) -> Result<std::io::BufWriter<std::fs::File>, String> {
+        Self::open(sim, path).map(std::io::BufWriter::new)
     }
 
-    pub(crate) fn open(path: &str) -> Result<std::fs::File, String> {
-        std::fs::File::create(path).map_err(|err| {
+    pub(crate) fn open<R: SimRng>(
+        sim: &mut Sim<R>,
+        path: &str,
+    ) -> Result<std::fs::File, String> {
+        sim.create_file(path).map_err(|err| {
             let message = err.to_string();
             let reason = message.split(" (os error ").next().unwrap_or(&message);
             format!("java.io.FileNotFoundException: {path} ({reason})")

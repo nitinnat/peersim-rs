@@ -145,6 +145,7 @@
 //! | `event instanceof Ping`, `(Ping) event` | `event.is::<Ping>()`, `event.downcast_ref::<Ping>()` |
 //! | `System.out.println(x)` | `sim.println(x)`, which also reaches traces and sweeps |
 //! | Static fields | [`sim.statics::<T>()`](Sim::statics) |
+//! | `new FileOutputStream(path)` | [`sim.create_file(path)`](Sim::create_file), which keeps files correct in parallel sweeps |
 //! | `throw` | `return Err(...)` with a [`SimError`]. A `?` after a call passes its error on |
 
 #[cfg(doctest)]

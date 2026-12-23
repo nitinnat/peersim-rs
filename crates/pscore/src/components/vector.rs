@@ -593,7 +593,7 @@ impl<R: SimRng> Control<R> for ValueDumper<R> {
         let mut file = if let Some(files) = &mut self.files {
             let path = files.next("vec");
             sim.println(format_args!("{}: writing {path}", self.prefix));
-            Some(OutputFiles::create(&path).map_err(|e| {
+            Some(OutputFiles::create(sim, &path).map_err(|e| {
                 SimError::runtime(format!("{}: Unable to write to file: {e}", self.prefix))
             })?)
         } else {
