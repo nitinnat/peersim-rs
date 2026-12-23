@@ -41,7 +41,8 @@ pub trait Protocol<R: SimRng>: Any {
 
     /// Starts loading the state of `node`, which the next event is for, with
     /// [`prefetch`](crate::prefetch): `prefetch(&self.value, node.slot())`. Optional, and
-    /// only called in event-driven runs of large networks. It must not change anything.
+    /// only called in event-driven runs of large networks. It must not change anything, nor
+    /// panic for a node that is down or dead, whose event is dropped afterwards.
     fn prefetch(&self, _node: NodeId) {}
 
     /// `Cleanable.onKill`.

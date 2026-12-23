@@ -290,15 +290,16 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 
 ## 2026-12-22 — Message allocations
 
-- `AverageED`, the only stock protocol that sends messages, answers in the box it received and keeps the boxes of answers for its next messages (#55). A run allocates only as many boxes as are under way together. The `Event` API and the queue did not change, and there is no `unsafe`.
+- `AverageED`, the only stock protocol that sends messages, answers in the box it received and keeps the boxes of answers for its next messages (#55). A message then needs a new box only when no spare one is left, for example because a transport drops messages. The `Event` API and the queue did not change, and there is no `unsafe`.
 - Four designs were measured on `ed_basic` and on the same run with delays of 100 to 900. A pooling global allocator was about as fast as reuse, but needs `unsafe` and every program would have to install it. Storing messages of up to 16 bytes in the 32-byte queue entry was slower than reuse, both with the API unchanged and with a message type in place of `Box<dyn Event>`.
 - On ARM64, `ed_basic` takes 4% to 8% less time from 1,000 to 250,000 nodes and 19% less at 1,000,000. With the delays it takes 5% to 10% less up to 150,000 nodes, 15% at 250,000 and 24% at 1,000,000.
 - User protocols can reuse boxes in the same way; the `pscore` docs say how. `tests/messages.rs` counts the allocations.
 
 ## 2026-12-22 — Prefetching the next event
 
-- From 200,000 nodes on, the event engine prefetches the message, the fail state and the protocol state of the first event before it removes that event from the queue (#57). The removal takes long enough for the loads, and nothing is guessed: that event is always the next one.
-- On top of the message boxes, ARM64 runs take 10% and 7% less time at 1,000,000 nodes, without and with message delays, and at 250,000 nodes about the same and 10% less. Smaller networks do not change measurably. x86-64 was tested but not timed.
+- From 200,000 slots on (the nodes, the prototype and removed nodes), the event engine prefetches the message, the fail state and the protocol state of the first event before it removes that event from the queue (#57). The removal takes long enough for the loads, and nothing is guessed: that event is always the next one.
+- On top of the message boxes, ARM64 runs take 10% and 7% less time at 1,000,000 nodes, without and with message delays, and at 250,000 nodes about the same and 10% less. Smaller networks take 0% to 2% more time, also in a build that adds no work per event to them, so this comes from the layout of the code. x86-64 was tested but not timed.
 - `Protocol::prefetch` is an optional new method, and `pscore::prefetch` a safe function to call in it. The `unsafe` is in `pscore/src/prefetch.rs`: `prfm` on ARM64, `_mm_prefetch` on x86-64, nothing elsewhere. The standard library's version is not stable yet.
 - Without the size limit, runs at 10,000 to 100,000 nodes changed by -2% to +4%, depending on the message delays. With it, the code must also stay out of line: inlined but never executed, it cost 4% to 8%.
+- Review found that the hook also sees nodes whose event is then dropped. Its documentation now says so.
 - `IdleProtocol` does not prefetch its neighbor lists yet. In an experiment that saved another 5% in `ed_basic` with 250,000 and 1,000,000 nodes, and nothing clear with long delays.

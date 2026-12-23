@@ -418,7 +418,8 @@ impl<R: SimRng> Queued<R> {
 }
 
 /// The number of slots from which prefetching saves time whatever the delays of the messages.
-/// In smaller networks the caches hold most of what an event uses.
+/// Removed nodes keep their slots, so a network that shrinks goes on prefetching. In smaller
+/// networks the caches hold most of what an event uses.
 const PREFETCH_NODES: usize = 200_000;
 
 pub(crate) struct EventQueue<R: SimRng> {
