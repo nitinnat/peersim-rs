@@ -153,6 +153,13 @@
 #[doc = include_str!("../../../README.md")]
 mod readme {}
 
+/// The standard macro writes every part of a line on its own, which is slow in short runs.
+macro_rules! eprintln {
+    ($($line:tt)*) => {
+        std::eprint!("{}", format!("{}\n", format_args!($($line)*)))
+    };
+}
+
 pub mod cli;
 pub mod components;
 pub mod engine;
