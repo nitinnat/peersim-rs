@@ -375,27 +375,43 @@ pub(crate) struct WhileDown {
     pub execute: bool,
 }
 
-pub(crate) enum Payload<R: SimRng> {
+/// What the event queue holds. The target is in the variants so that an entry with its key
+/// takes 32 bytes, half a cache line.
+pub(crate) enum Queued<R: SimRng> {
     /// `ControlEvent` of the control with this order.
     Control(usize),
-    NextCycle(Box<dyn NextCycleEvent<R>>, WhileDown),
-    Message(Box<dyn Event>),
+    NextCycle {
+        event: Box<dyn NextCycleEvent<R>>,
+        node: NodeId,
+        pid: u8,
+        while_down: WhileDown,
+    },
+    Message {
+        event: Box<dyn Event>,
+        node: NodeId,
+        pid: u8,
+    },
 }
 
-impl<R: SimRng> Payload<R> {
+const _: () = assert!(std::mem::size_of::<Option<Queued<UntracedRng>>>() <= 24);
+
+impl<R: SimRng> Queued<R> {
     fn java_class(&self) -> &'static str {
         match self {
-            Payload::Control(_) => "peersim.edsim.ControlEvent",
-            Payload::NextCycle(event, _) => event.java_class(),
-            Payload::Message(event) => event.java_class(),
+            Queued::Control(_) => "peersim.edsim.ControlEvent",
+            Queued::NextCycle { event, .. } => event.java_class(),
+            Queued::Message { event, .. } => event.java_class(),
         }
     }
-}
 
-pub(crate) struct Queued<R: SimRng> {
-    pub node: Option<NodeId>,
-    pub pid: u8,
-    pub payload: Payload<R>,
+    pub fn target(&self) -> Option<(NodeId, Pid)> {
+        match *self {
+            Queued::Control(_) => None,
+            Queued::NextCycle { node, pid, .. } | Queued::Message { node, pid, .. } => {
+                Some((node, pid.into()))
+            }
+        }
+    }
 }
 
 pub(crate) struct EventQueue<R: SimRng> {
@@ -1116,8 +1132,8 @@ impl<R: SimRng> Sim<R> {
     fn collect_slots(&mut self) {
         let mut roots = vec![NodeId::PROTOTYPE, self.state.node];
         for queued in self.queue.iter().flat_map(|q| q.heap.payloads()) {
-            roots.extend(queued.node);
-            if let Payload::Message(event) = &queued.payload {
+            roots.extend(queued.target().map(|(node, _)| node));
+            if let Queued::Message { event, .. } = queued {
                 event.node_refs(&mut |node| roots.push(node));
             }
         }
@@ -1302,21 +1318,26 @@ impl<R: SimRng> Sim<R> {
         node: NodeId,
         pid: Pid,
     ) -> SimResult<()> {
-        self.schedule(delay, Payload::Message(event), node, pid)
+        let queued = Queued::Message {
+            event,
+            node,
+            pid: pid as u8,
+        };
+        self.schedule(delay, queued, pid)
     }
 
+    /// `pid` is the target of `queued`, which cannot hold one that is too large.
     pub(crate) fn schedule(
         &mut self,
         delay: i64,
-        payload: Payload<R>,
-        node: NodeId,
+        queued: Queued<R>,
         pid: Pid,
     ) -> SimResult<()> {
         if delay < 0 {
             return Err(SimError::illegal_argument(format!(
                 "Protocol {} is trying to add event {} with a negative delay: {delay}",
                 self.protocols.names.get(pid).map_or("?", String::as_str),
-                payload.java_class()
+                queued.java_class()
             )));
         }
         if pid > i8::MAX as usize {
@@ -1336,14 +1357,9 @@ impl<R: SimRng> Sim<R> {
             let time = now.wrapping_add(delay);
             let tracer = self.rng.tracer();
             if tracer.enabled() {
-                let id = self.network.id(node);
-                tracer.event_added(time, Some(id), pid as i32, payload.java_class());
+                let id = queued.target().map(|(node, _)| self.network.id(node));
+                tracer.event_added(time, id, pid as i32, queued.java_class());
             }
-            let queued = Queued {
-                node: Some(node),
-                pid: pid as u8,
-                payload,
-            };
             queue
                 .heap
                 .add(time, queued, &mut KernelRng(&mut self.rng))
@@ -1360,15 +1376,10 @@ impl<R: SimRng> Sim<R> {
         if time >= queue.endtime {
             return Ok(());
         }
-        let payload = Payload::Control(order);
+        let queued = Queued::Control(order);
         self.rng
             .tracer()
-            .event_added(time, None, 0, payload.java_class());
-        let queued = Queued {
-            node: None,
-            pid: 0,
-            payload,
-        };
+            .event_added(time, None, 0, queued.java_class());
         queue
             .heap
             .add_with_priority(time, queued, order as i64)
@@ -1394,12 +1405,13 @@ impl<R: SimRng> Sim<R> {
                     queue.next_checkpoint = (time / step + 1) * step;
                 }
             }
-            let id = event.node.map(|n| self.network.id(n));
+            let target = event.target();
+            let id = target.map(|(node, _)| self.network.id(node));
             self.rng.tracer().event_removed(
                 *time,
                 id,
-                event.pid.into(),
-                event.payload.java_class(),
+                target.map_or(0, |(_, pid)| pid as i32),
+                event.java_class(),
             );
         }
         Some(removed)

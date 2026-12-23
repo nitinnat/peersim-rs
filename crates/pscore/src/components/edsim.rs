@@ -4,7 +4,7 @@ use super::split_whitespace_java;
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, NextCycleEvent, NodeInitializer, Pid};
-use crate::sim::{Payload, Sim, SimRng, WhileDown};
+use crate::sim::{Queued, Sim, SimRng, WhileDown};
 
 /// Schedules the first cycle of cycle-driven protocols under the event-driven engine.
 pub struct CDScheduler<R: SimRng> {
@@ -115,12 +115,13 @@ impl<R: SimRng> NodeInitializer<R> for CDScheduler<R> {
             };
             let next = time.max(from).wrapping_add(delay);
             if next < until {
-                sim.schedule(
-                    next.wrapping_sub(time),
-                    Payload::NextCycle(event, self.while_down),
+                let queued = Queued::NextCycle {
+                    event,
                     node,
-                    pid,
-                )?;
+                    pid: pid as u8,
+                    while_down: self.while_down,
+                };
+                sim.schedule(next.wrapping_sub(time), queued, pid)?;
             }
         }
         Ok(())
