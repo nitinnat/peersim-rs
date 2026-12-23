@@ -5,7 +5,7 @@ use super::{run_initializers, Schedule, Times};
 use crate::error::{SimError, SimResult};
 use crate::network::{FailState, NodeId};
 use crate::protocol::Control;
-use crate::sim::{Payload, Sim, SimRng, WhileDown, PHASE_UNKNOWN, POST_SIMULATION};
+use crate::sim::{Queued, Sim, SimRng, WhileDown, PHASE_UNKNOWN, POST_SIMULATION};
 use pskernel::Heap;
 
 const PAR_PQ: &str = "simulation.eventqueue";
@@ -147,40 +147,44 @@ fn execute_next<R: SimRng>(
         return Ok(true);
     }
     sim.state.clock.set_time(time);
-    let pid = usize::from(event.pid);
-    let Some(node) = event.node else {
-        let Payload::Control(order) = event.payload else {
-            return Err(SimError::runtime(
-                "No destination specified (null) for event",
-            ));
-        };
-        let (control, schedule) = &mut controls[order];
-        let stop = control.execute(sim)?;
-        // a configured schedule goes on, because Java reports a time overflow here
-        if stop && matches!(schedule.times, Times::Own { .. }) {
-            return Ok(true);
+    let (node, pid) = match event {
+        Queued::Control(order) => {
+            let (control, schedule) = &mut controls[order];
+            let stop = control.execute(sim)?;
+            // a configured schedule goes on, because Java reports a time overflow here
+            if stop && matches!(schedule.times, Times::Own { .. }) {
+                return Ok(true);
+            }
+            schedule.advance()?;
+            if schedule.next >= 0 {
+                sim.schedule_control(schedule.next, order)?;
+            }
+            return Ok(stop);
         }
-        schedule.advance()?;
-        if schedule.next >= 0 {
-            sim.schedule_control(schedule.next, order)?;
+        Queued::NextCycle { node, pid, .. } | Queued::Message { node, pid, .. } => {
+            (node, usize::from(pid))
         }
-        return Ok(stop);
     };
     if node == NodeId::PROTOTYPE {
         return Ok(false);
     }
     let up = sim.network.is_up(node);
     let handled_while_down = matches!(
-        event.payload,
-        Payload::NextCycle(_, WhileDown { reschedule, execute }) if reschedule || execute
+        event,
+        Queued::NextCycle { while_down: WhileDown { reschedule, execute }, .. }
+            if reschedule || execute
     );
     if !up && (!handled_while_down || sim.network.fail_state(node) == FailState::Dead) {
         return Ok(false);
     }
     sim.state.pid = pid;
     sim.state.node = node;
-    match event.payload {
-        Payload::NextCycle(mut event, while_down) => {
+    match event {
+        Queued::NextCycle {
+            mut event,
+            while_down,
+            ..
+        } => {
             if (up || while_down.execute) && !sim.next_cycle(pid, node)? {
                 return Err(SimError::class_cast(
                     sim.protocols.get(pid)?.java_class(),
@@ -203,10 +207,16 @@ fn execute_next<R: SimRng>(
             };
             let delay = event.next_delay(step, sim);
             if sim.time().wrapping_add(delay) < until {
-                sim.schedule(delay, Payload::NextCycle(event, while_down), node, pid)?;
+                let queued = Queued::NextCycle {
+                    event,
+                    node,
+                    pid: pid as u8,
+                    while_down,
+                };
+                sim.schedule(delay, queued, pid)?;
             }
         }
-        Payload::Message(event) => sim.with_protocol(pid, |column, sim| {
+        Queued::Message { event, .. } => sim.with_protocol(pid, |column, sim| {
             let class = column.java_class();
             let event_class = event.java_class();
             match column.ed() {
@@ -217,7 +227,7 @@ fn execute_next<R: SimRng>(
                 ))),
             }
         })?,
-        Payload::Control(_) => {}
+        Queued::Control(_) => {}
     }
     Ok(false)
 }

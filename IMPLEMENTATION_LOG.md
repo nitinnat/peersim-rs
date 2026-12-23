@@ -251,3 +251,10 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `bench/run.sh --fixes-since BINARY` times Java, default mode, compatibility mode and an older binary in one interleaved session, so the costs of the fixes and of other changes come from the same conditions. It checks each mode by its behavior (a comparison in an expression fails only in 1.0.5) and records it with the load average. `bench/verify.py` requires the expected modes and keeps every baseline check. The script also works in a linked Git worktree now.
 - Results are in `bench/results/arm64-scaling-fixes`, with Rust in default mode at the four sizes of the baseline. Traces and output match Java in all three Rust variants, because neither workload hits a fixed defect.
 - Default mode, compatibility mode and `parity-1.0.5` differ by less than 5% at every size and by less than 2% at 1,000,000 nodes. The fixes have no measurable cost.
+
+## 2026-12-22 — Event queue
+
+- The heap of the event-driven engine keeps siblings in one cache line, moves entries into a hole instead of swapping them, and uses 32-byte entries instead of 48 (#54). The target of an event moved into the variants of `Queued` for that. The array is the same as Java's after every operation, so equal keys come out in the same order.
+- Below 8,192 entries a removal goes down to a leaf without comparing the moved entry, then back up. It is a third faster there, and slower in larger heaps, where predicting the comparison starts the next loads early.
+- The moves need `unsafe`, in `pskernel/src/heap/sift.rs`. `ed_basic` takes 20%, 26% and 23% less time at 1,000, 10,000 and 250,000 nodes. The two best safe versions took 8%, 20% and 13% (payloads taken out of an `Option`) and 7%, 13% and 16% (16-byte entries with the payloads in a slab), because of extra stores or an extra cache miss. Checking the bounds at each step cost much of the gain too.
+- `pskernel/tests/heap.rs` compares the arrays, the removed events and the ownership of payloads with the old swapping loops, for every `pbits`. It also runs under Miri: `cargo +nightly miri test -p pskernel --test heap`.

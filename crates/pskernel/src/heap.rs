@@ -1,5 +1,7 @@
 //! `peersim.edsim.Heap`.
 
+mod sift;
+
 use std::fmt;
 
 use crate::RandomSource;
@@ -28,12 +30,27 @@ impl std::error::Error for HeapError {}
 
 /// Binary min-heap over keys `(time << pbits) | priority`. Entries with equal keys come out
 /// in an order fixed by the sift algorithm, which is the same as the original's.
+///
+/// Positions count from 1, so the children of `i` are `pairs[i]` and share a cache line.
 #[derive(Debug, Clone)]
 pub struct Heap<T> {
-    entries: Vec<(i64, T)>,
-    capacity: usize,
+    pairs: Vec<Pair<T>>,
+    len: usize,
+    /// The original doubles its arrays when they are full, which cannot grow an empty one.
+    can_grow: bool,
     pbits: u32,
     overflow_mask: i64,
+}
+
+#[derive(Debug, Clone)]
+#[repr(align(64))]
+struct Pair<T>([Entry<T>; 2]);
+
+#[derive(Debug, Clone)]
+struct Entry<T> {
+    key: i64,
+    /// `None` outside `1..=len`.
+    payload: Option<T>,
 }
 
 impl<T> Default for Heap<T> {
@@ -53,19 +70,26 @@ impl<T> Heap<T> {
     pub fn new(pbits: i32, size: usize) -> Result<Self, HeapError> {
         validate_pbits(pbits)?;
         Ok(Heap {
-            entries: Vec::with_capacity(size),
-            capacity: size,
+            pairs: Vec::with_capacity(size / 2 + 1),
+            len: 0,
+            can_grow: size != 0,
             pbits: pbits as u32,
             overflow_mask: !(i64::MAX >> pbits),
         })
     }
 
     pub fn size(&self) -> usize {
-        self.entries.len()
+        self.len
     }
 
+    /// In array order.
     pub fn payloads(&self) -> impl Iterator<Item = &T> {
-        self.entries.iter().map(|(_, payload)| payload)
+        self.entries().filter_map(|entry| entry.payload.as_ref())
+    }
+
+    fn entries(&self) -> impl Iterator<Item = &Entry<T>> {
+        let places = self.pairs.iter().flat_map(|pair| &pair.0);
+        places.skip(1).take(self.len)
     }
 
     pub fn pbits(&self) -> u32 {
@@ -105,53 +129,50 @@ impl<T> Heap<T> {
         }
         let key = (time << self.pbits) | priority;
 
-        if self.entries.len() == self.capacity {
-            assert!(self.capacity != 0, "Index 0 out of bounds for length 0");
-            self.entries.reserve_exact(self.capacity);
-            self.capacity *= 2;
+        assert!(self.can_grow, "Index 0 out of bounds for length 0");
+        self.len += 1;
+        if self.len / 2 >= self.pairs.len() {
+            let vacant = || Entry {
+                key: 0,
+                payload: None,
+            };
+            self.pairs
+                .resize_with(self.len / 2 + 1, || Pair([vacant(), vacant()]));
         }
-        let mut position = self.entries.len();
-        self.entries.push((key, payload));
-        while position != 0 {
-            let parent = (position - 1) / 2;
-            if self.entries[parent].0 <= key {
-                break;
-            }
-            self.entries.swap(position, parent);
-            position = parent;
-        }
+        let entry = Entry {
+            key,
+            payload: Some(payload),
+        };
+        sift::insert(&mut self.pairs, self.len, entry);
         Ok(())
     }
 
     /// Returns the time and payload of the first event.
     pub fn remove_first(&mut self) -> Option<(i64, T)> {
-        if self.entries.is_empty() {
+        if self.len == 0 {
             return None;
         }
-        let (key, payload) = self.entries.swap_remove(0);
-        let mut parent = 0;
-        while parent < self.entries.len() / 2 {
-            let left = parent * 2 + 1;
-            let child = match self.entries.get(left + 1) {
-                Some(right) if right.0 < self.entries[left].0 => left + 1,
-                _ => left,
-            };
-            if self.entries[parent].0 <= self.entries[child].0 {
-                break;
-            }
-            self.entries.swap(parent, child);
-            parent = child;
-        }
-        Some((key >> self.pbits, payload))
+        let last = &mut self.pairs[self.len / 2].0[self.len % 2];
+        let last = Entry {
+            key: last.key,
+            payload: last.payload.take(),
+        };
+        self.len -= 1;
+        let first = if self.len == 0 {
+            last
+        } else {
+            sift::replace_first(&mut self.pairs, self.len, last)
+        };
+        Some((first.key >> self.pbits, first.payload?))
     }
 }
 
 /// Java `toString`: the raw keys in array order.
 impl<T> fmt::Display for Heap<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "[Size: {} Times: ", self.entries.len())?;
-        for (key, _) in &self.entries {
-            write!(f, "{key},")?;
+        write!(f, "[Size: {} Times: ", self.len)?;
+        for entry in self.entries() {
+            write!(f, "{},", entry.key)?;
         }
         f.write_str("]")
     }
