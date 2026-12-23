@@ -9,6 +9,8 @@ import tempfile
 import time
 from pathlib import Path
 
+CASES = {"cd_basic": "network.size", "ed_basic": "SIZE", "ed_delay": "SIZE"}
+
 
 def measure(command, env):
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
@@ -38,7 +40,7 @@ def cgroup_value(*paths):
             pass
 
 
-def provenance(binaries):
+def provenance(files, cases):
     status = command_output(["git", "status", "--porcelain", "--untracked-files=all"])
     diff = subprocess.run(["git", "diff", "--binary", "HEAD"], check=True, stdout=subprocess.PIPE).stdout
     untracked = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "-z"], check=True, stdout=subprocess.PIPE).stdout.split(b"\0")
@@ -48,9 +50,9 @@ def provenance(binaries):
         untracked_hash.update(Path(os.fsdecode(name)).read_bytes())
     inputs = [
         Path("Cargo.lock"), Path("Cargo.toml"), Path("bench/compare.py"), Path("bench/run.sh"),
-        *binaries, *Path("/oracle/lib").glob("*.jar"),
+        *files, *Path("/oracle/lib").glob("*.jar"),
     ]
-    inputs.extend(Path(f"oracle/corpus/configs/{case}_basic.txt") for case in ("cd", "ed"))
+    inputs.extend(Path(f"oracle/corpus/configs/{case}.txt") for case in cases)
     sources = hashlib.sha256()
     for path in sorted(Path("crates").rglob("*")):
         if path.is_file() and path.suffix in {".rs", ".toml", ".txt"}:
@@ -62,6 +64,16 @@ def provenance(binaries):
         "untracked_files_sha256": untracked_hash.hexdigest(),
         "rust_sources_sha256": sources.hexdigest(),
         "inputs_sha256": {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(inputs)},
+    }
+
+
+def environment(files, cases):
+    return {
+        "platform": {"system": platform.system(), "architecture": platform.machine(), "python": platform.python_version()},
+        "toolchain": {"rustc": command_output(["rustc", "--version"]), "java": command_output(["java", "-version"])},
+        "container": {"image_id": os.getenv("PEERSIM_IMAGE_ID"), "memory_limit": cgroup_value("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"), "cpu_quota": cgroup_value("/sys/fs/cgroup/cpu.max", "/sys/fs/cgroup/cpu/cpu.cfs_quota_us"), "cpu_set": cgroup_value("/sys/fs/cgroup/cpuset.cpus.effective", "/sys/fs/cgroup/cpuset/cpuset.cpus")},
+        "source": provenance(files, cases),
+        "load_average": {"host_before": os.getenv("HOST_LOAD"), "container_before": os.getloadavg()},
     }
 
 
@@ -105,17 +117,13 @@ def main():
     binaries = {engine: (command[0], environments[engine]) for engine, command in commands.items() if engine != "java"}
     metadata = {
         "parameters": vars(args) | {"output": bool(args.output)},
-        "platform": {"system": platform.system(), "architecture": platform.machine(), "python": platform.python_version()},
-        "toolchain": {"rustc": command_output(["rustc", "--version"]), "java": command_output(["java", "-version"])},
-        "container": {"image_id": os.getenv("PEERSIM_IMAGE_ID"), "memory_limit": cgroup_value("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"), "cpu_quota": cgroup_value("/sys/fs/cgroup/cpu.max", "/sys/fs/cgroup/cpu/cpu.cfs_quota_us"), "cpu_set": cgroup_value("/sys/fs/cgroup/cpuset.cpus.effective", "/sys/fs/cgroup/cpuset/cpuset.cpus")},
-        "source": provenance({Path(binary) for binary, _ in binaries.values()}),
+        **environment({Path(binary) for binary, _ in binaries.values()}, CASES),
         "modes": {engine: observed_mode(*binary) for engine, binary in binaries.items()},
-        "load_average": {"host_before": os.getenv("HOST_LOAD"), "container_before": os.getloadavg()},
         "trace_sha256": {},
         "runs": [],
     }
     print("config\tnodes\truns\tengine\tmedian_seconds\tmedian_peak_MiB")
-    for case, key in [("cd_basic", "network.size"), ("ed_basic", "SIZE")]:
+    for case, key in CASES.items():
         config = [f"oracle/corpus/configs/{case}.txt", f"{key}={args.nodes}"]
         metadata["trace_sha256"][case] = verify_trace(config, binaries)
         samples = {engine: [] for engine in commands}

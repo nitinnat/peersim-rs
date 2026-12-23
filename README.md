@@ -17,7 +17,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg">
-    <img alt="Bar chart of median run time for Rust and Java at 1,000,000 nodes. The Benchmarks table has the values." src="docs/assets/benchmark-light.svg" width="720">
+    <img alt="Bar chart of median run time at 1,000,000 nodes for Java and three stages of the Rust version. The Benchmarks tables have the values." src="docs/assets/benchmark-light.svg" width="720">
   </picture>
 </p>
 
@@ -32,7 +32,7 @@
   <a href="#license">License</a>
 </p>
 
-PeerSim is a Java simulator that researchers use to study how gossip, aggregation and overlay protocols behave across thousands of nodes. PeerSim Rust runs the same configuration files. With the same seed it can reproduce PeerSim 1.0.5 exactly, or run with known PeerSim bugs fixed, which is the default. In the [benchmarks](#benchmarks) it is 1.7 to 12.8 times faster and uses less memory.
+PeerSim is a Java simulator that researchers use to study how gossip, aggregation and overlay protocols behave across thousands of nodes. PeerSim Rust runs the same configuration files. With the same seed it can reproduce PeerSim 1.0.5 exactly, or run with known PeerSim bugs fixed, which is the default. In the [benchmarks](#benchmarks) a single run is 2.6 to 29.6 times faster and uses less memory.
 
 ## Highlights
 
@@ -234,57 +234,88 @@ The first run downloads the PeerSim archive from SourceForge and checks its SHA-
 
 ## Benchmarks
 
-Both workloads average a value by gossip: the [cycle-driven](oracle/corpus/configs/cd_basic.txt) one in rounds, the [event-driven](oracle/corpus/configs/ed_basic.txt) one through delayed messages.
+All numbers come from one ARM64 machine with 15 cores, in a Linux container on JDK 21. Other machines and protocols will see different ratios. Three workloads average a value by gossip: [cycle-driven](oracle/corpus/configs/cd_basic.txt) in rounds, [event-driven](oracle/corpus/configs/ed_basic.txt) through messages, and [event-driven with long message delays](oracle/corpus/configs/ed_delay.txt).
+
+### Single runs
+
+The current version in default mode against Java:
 
 | Engine | Nodes | Java time | Rust time | Speedup | Java peak memory | Rust peak memory |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cycle-driven | 10,000 | 0.059 s | 0.005 s | **12.8×** | 53 MiB | 19 MiB |
-| Cycle-driven | 50,000 | 0.091 s | 0.018 s | **5.0×** | 63 MiB | 20 MiB |
-| Cycle-driven | 250,000 | 0.377 s | 0.090 s | **4.2×** | 115 MiB | 29 MiB |
-| Cycle-driven | 1,000,000 | 2.114 s | 0.393 s | **5.4×** | 290 MiB | 107 MiB |
-| Event-driven | 10,000 | 0.141 s | 0.045 s | **3.1×** | 74 MiB | 19 MiB |
-| Event-driven | 50,000 | 0.569 s | 0.254 s | **2.2×** | 101 MiB | 20 MiB |
-| Event-driven | 250,000 | 4.419 s | 2.250 s | **2.0×** | 233 MiB | 47 MiB |
-| Event-driven | 1,000,000 | 21.841 s | 12.729 s | **1.7×** | 862 MiB | 180 MiB |
+| Cycle-driven | 1,000 | 0.046 s | 0.0016 s | **29.6×** | 49 MiB | 20 MiB |
+| Cycle-driven | 10,000 | 0.060 s | 0.0036 s | **16.5×** | 53 MiB | 20 MiB |
+| Cycle-driven | 50,000 | 0.093 s | 0.013 s | **6.9×** | 64 MiB | 20 MiB |
+| Cycle-driven | 250,000 | 0.422 s | 0.067 s | **6.3×** | 115 MiB | 20 MiB |
+| Cycle-driven | 1,000,000 | 2.166 s | 0.293 s | **7.4×** | 290 MiB | 61 MiB |
+| Event-driven | 1,000 | 0.071 s | 0.0038 s | **18.6×** | 59 MiB | 20 MiB |
+| Event-driven | 10,000 | 0.128 s | 0.030 s | **4.3×** | 72 MiB | 20 MiB |
+| Event-driven | 50,000 | 0.613 s | 0.162 s | **3.8×** | 101 MiB | 20 MiB |
+| Event-driven | 250,000 | 4.548 s | 1.047 s | **4.3×** | 234 MiB | 33 MiB |
+| Event-driven | 1,000,000 | 21.670 s | 6.397 s | **3.4×** | 860 MiB | 125 MiB |
+| Event-driven, long delays | 1,000 | 0.071 s | 0.0034 s | **20.7×** | 56 MiB | 20 MiB |
+| Event-driven, long delays | 10,000 | 0.129 s | 0.036 s | **3.5×** | 69 MiB | 20 MiB |
+| Event-driven, long delays | 50,000 | 0.591 s | 0.224 s | **2.6×** | 101 MiB | 20 MiB |
+| Event-driven, long delays | 250,000 | 5.314 s | 1.800 s | **3.0×** | 324 MiB | 57 MiB |
+| Event-driven, long delays | 1,000,000 | 29.436 s | 10.955 s | **2.7×** | 898 MiB | 220 MiB |
 
-- Each value is the median of five runs after one warmup, in a Linux ARM64 container on JDK 21. Times include process startup, which accounts for much of Java's time on small networks.
-- The benchmark first checks that both versions produce the same trace, then alternates which one runs first.
-- Rust figures near 19 MiB are the floor of the measurement, not the simulator's own use.
-- These are two workloads on one machine that was also running a few light containers. Your protocols may see different ratios.
+- Each value is the median of five runs after one warmup. Times include process startup, which accounts for much of Java's time on small networks.
+- The benchmark first checks that both versions produce the same trace, then alternates which one runs first. None of the workloads hits a fixed bug, so default mode matches Java too.
+- Rust figures of 20 MiB are the floor of the measurement, not the simulator's own use.
 
-The [raw results](bench/results/arm64-scaling) include every run, hashes and toolchain versions.
+### Three stages
 
-### With bug fixes on
+Each stage has its own results, so the gains are not mixed. The table gives the Rust time, with the speedup over Java in the same session:
 
-The table above is the one-to-one comparison, with PeerSim's bugs reproduced. A second set times the default mode against Java. Neither workload hits a fixed bug, so the traces and output are still identical to Java's.
+- **One-to-one**: PeerSim's bugs reproduced, before any optimization ([raw results](bench/results/arm64-scaling)).
+- **Fixes on**: default mode with the bugs fixed ([raw results](bench/results/arm64-scaling-fixes)).
+- **After the speed work**: default mode of the current version ([raw results](bench/results/arm64-after-speed-work)).
 
-| Engine | Nodes | Java time | Rust time | Speedup |
+| Engine | Nodes | One-to-one | Fixes on | After the speed work |
 | --- | ---: | ---: | ---: | ---: |
-| Cycle-driven | 10,000 | 0.069 s | 0.005 s | 15.1× |
-| Cycle-driven | 50,000 | 0.102 s | 0.018 s | 5.8× |
-| Cycle-driven | 250,000 | 0.385 s | 0.090 s | 4.3× |
-| Cycle-driven | 1,000,000 | 2.142 s | 0.383 s | 5.6× |
-| Event-driven | 10,000 | 0.129 s | 0.045 s | 2.9× |
-| Event-driven | 50,000 | 0.587 s | 0.257 s | 2.3× |
-| Event-driven | 250,000 | 4.432 s | 2.303 s | 1.9× |
-| Event-driven | 1,000,000 | 21.790 s | 12.666 s | 1.7× |
+| Cycle-driven | 10,000 | 0.0046 s (12.8×) | 0.0045 s (15.1×) | 0.0036 s (**16.5×**) |
+| Cycle-driven | 50,000 | 0.018 s (5.0×) | 0.018 s (5.8×) | 0.013 s (**6.9×**) |
+| Cycle-driven | 250,000 | 0.090 s (4.2×) | 0.090 s (4.3×) | 0.067 s (**6.3×**) |
+| Cycle-driven | 1,000,000 | 0.393 s (5.4×) | 0.383 s (5.6×) | 0.293 s (**7.4×**) |
+| Event-driven | 10,000 | 0.045 s (3.1×) | 0.045 s (2.9×) | 0.030 s (**4.3×**) |
+| Event-driven | 50,000 | 0.254 s (2.2×) | 0.257 s (2.3×) | 0.162 s (**3.8×**) |
+| Event-driven | 250,000 | 2.250 s (2.0×) | 2.303 s (1.9×) | 1.047 s (**4.3×**) |
+| Event-driven | 1,000,000 | 12.729 s (1.7×) | 12.666 s (1.7×) | 6.397 s (**3.4×**) |
 
-The same runs timed compatibility mode and the `parity-1.0.5` version. All three take the same time within about 5%, which is the noise of the measurement, so the fixes cost nothing measurable here. The [raw results](bench/results/arm64-scaling-fixes) have every run.
+The fixes cost nothing measurable. The speed work did not depend on them: the last session also timed compatibility mode, which is as fast as default mode, and the `parity-1.0.5` version. From 10,000 nodes on, the current version takes 21% to 56% less time than `parity-1.0.5`.
+
+### Parameter sweeps
+
+Runs completed per second in a sweep over random seeds, with Rust in default mode. `rangesim` uses all 15 cores, while Java's `RangeSimulator` runs one simulation at a time. The fairer comparison is with 15 separate Java runs at once, which PeerSim has no tool for:
+
+| Engine | Nodes | Java `RangeSimulator` | Java, 15 at once | Rust `rangesim` | Against `RangeSimulator` | Against 15 at once |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cycle-driven | 1,000 | 20.8 | 124 | 15,138 | **728×** | **123×** |
+| Cycle-driven | 10,000 | 14.7 | 80.6 | 3,587 | **244×** | **45×** |
+| Cycle-driven | 250,000 | 2.3 | 13.3 | 101 | **44×** | **7.6×** |
+| Event-driven | 1,000 | 13.4 | 70.9 | 4,026 | **301×** | **57×** |
+| Event-driven | 10,000 | 7.0 | 32.5 | 350 | **50×** | **11×** |
+| Event-driven | 250,000 | 0.22 | 1.7 | 5.2 | **24×** | **3.1×** |
+
+The [goal](docs/ROADMAP.md#3-performance) of 100 times the throughput of `RangeSimulator` is met at 1,000 nodes for both engines and at 10,000 nodes in cycle-driven sweeps. Larger sweeps do not reach it. With all cores used on both sides, the lead is 3 to 123 times. Java runs with its default options, and tuned ones can make its short runs faster. The [raw results](bench/results/arm64-after-speed-work/sweep.json) have every round.
+
+In Docker on a Mac, keep the files of a sweep inside the container. Small sweeps were about seven times slower when they read their configuration through a shared folder.
 
 ### Run them yourself
 
-To measure on your machine and redraw the chart:
+To measure on your machine and draw a chart:
 
 ```sh
 bench/run.sh --nodes 1000000 --runs 5 --output /tmp/peersim-bench
+bench/run.sh --sweep --output /tmp/peersim-bench
 
-docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results:ro -w /work peersim-fuzz sh -c '
+docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results -w /work peersim-fuzz sh -ec '
   python3 bench/verify.py /results/benchmark.json
-  python3 bench/plot.py /results/benchmark.json docs/assets
+  python3 bench/verify.py /results/sweep.json
+  python3 bench/plot.py /results Rust=/results/benchmark.json
 '
 ```
 
-To run Rust in default mode, add `--fixes-since BINARY` to `bench/run.sh`, with the path of an older `peersim` binary inside the clone. It also times compatibility mode and that binary. Skip `plot.py` for these results, because the chart shows the one-to-one comparison.
+`bench/run.sh` runs Rust in compatibility mode, except in sweeps. For default mode, add `--fixes-since BINARY` with the path of an older `peersim` binary, relative to the clone and inside it. It also times compatibility mode and that binary.
 
 ## Project layout
 
