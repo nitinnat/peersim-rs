@@ -3,7 +3,7 @@
 
 use crate::components::OutputFiles;
 use crate::engine::Schedule;
-use crate::error::{SimError, SimResult};
+use crate::error::{catch, SimError, SimResult};
 use crate::network::{FailState, Network, NodeId};
 use crate::protocol::{
     Control, Event, Linkable, NextCycleEvent, NodeInitializer, Pid, Protocol, SingleValue,
@@ -122,7 +122,10 @@ impl State {
 /// The protocol columns by pid.
 pub struct Protocols<R: SimRng> {
     columns: Vec<Option<Box<dyn Protocol<R>>>>,
-    pending_kills: Vec<(Pid, NodeId)>,
+    /// Nodes killed while a column was checked out, with the `generation` of that column.
+    pending_kills: Vec<(u32, Pid, NodeId)>,
+    /// Counts the resets of the network, each of which replaces all columns.
+    pub(crate) generation: u32,
     names: Vec<String>,
     /// `Network.prototype` is null while the prototype node is being constructed, which is
     /// when the controls of a `DaemonProtocol` are constructed.
@@ -197,6 +200,53 @@ impl<R: SimRng> Protocols<R> {
         self.columns.clear();
         self.names.clear();
         self.classes.clear();
+        self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// Whether the cycle of `pid` runs with its column checked out.
+    pub(crate) fn cycle_takes_column(&self, pid: Pid) -> bool {
+        self.classes.get(pid).is_some_and(|info| info.cd && info.detached_cycle.is_none())
+    }
+
+    /// Whether the cycle of `pid` does nothing.
+    pub(crate) fn has_no_cycle(&self, pid: Pid) -> bool {
+        self.classes.get(pid).is_some_and(|info| !info.cd)
+    }
+
+    /// Tells a checked-out column about the nodes that its own code removed.
+    #[inline]
+    pub(crate) fn run_pending_kills(
+        &mut self,
+        pid: Pid,
+        generation: u32,
+        column: &mut dyn Protocol<R>,
+    ) {
+        if !self.pending_kills.is_empty() {
+            self.run_kills(pid, generation, column);
+        }
+    }
+
+    #[cold]
+    fn run_kills(&mut self, pid: Pid, generation: u32, column: &mut dyn Protocol<R>) {
+        for (.., node) in self.pending_kills.extract_if(.., |&mut (g, p, _)| (g, p) == (generation, pid)) {
+            column.on_kill(node);
+        }
+    }
+
+    /// The slot is taken if a reset has replaced the column, and gone if that reset failed.
+    #[inline]
+    fn put_back(&mut self, pid: Pid, column: Option<Box<dyn Protocol<R>>>) {
+        if let Some(slot @ None) = self.columns.get_mut(pid) {
+            *slot = column;
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn put_back_unwound(&mut self, pid: Pid, generation: u32, mut column: Box<dyn Protocol<R>>) {
+        // a second throw would abort
+        while catch(|| self.run_pending_kills(pid, generation, column.as_mut())).is_err() {}
+        self.put_back(pid, Some(column));
     }
 
     /// Fails for the column whose code is running, which is checked out.
@@ -298,7 +348,24 @@ impl<R: SimRng> Protocols<R> {
             None => Err(self.missing(pid)),
         }
     }
+}
 
+/// A column taken out of `sim.protocols`, which goes back even if a [`throw`](crate::throw)
+/// unwinds. Dropping it is only for that case: a cold path costs the normal one nothing.
+struct CheckedOut<'a, R: SimRng> {
+    sim: &'a mut Sim<R>,
+    pid: Pid,
+    generation: u32,
+    column: Option<Box<dyn Protocol<R>>>,
+}
+
+impl<R: SimRng> Drop for CheckedOut<'_, R> {
+    #[inline(always)]
+    fn drop(&mut self) {
+        if let Some(column) = self.column.take() {
+            self.sim.protocols.put_back_unwound(self.pid, self.generation, column);
+        }
+    }
 }
 
 /// What the cycle event of a node does when it fires while the node is down.
@@ -465,6 +532,7 @@ impl<R: SimRng> Sim<R> {
             protocols: Protocols {
                 columns: Vec::new(),
                 pending_kills: Vec::new(),
+                generation: 0,
                 names: Vec::new(),
                 no_prototype: false,
                 classes: Vec::new(),
@@ -1001,9 +1069,7 @@ impl<R: SimRng> Sim<R> {
             return Err(SimError::illegal_argument(format!("protocol {pid} is not running")));
         }
         // Java has run `onKill` by now
-        for (_, node) in self.protocols.pending_kills.extract_if(.., |(p, _)| *p == pid) {
-            running.on_kill(node);
-        }
+        self.protocols.run_pending_kills(pid, self.protocols.generation, running);
         self.clone_columns(from, Some((pid, running)))
     }
 
@@ -1066,11 +1132,12 @@ impl<R: SimRng> Sim<R> {
     /// `node.setFailState(Fallible.DEAD)`.
     pub fn kill(&mut self, node: NodeId) {
         self.network.mark_dead(node);
+        let generation = self.protocols.generation;
         for (pid, column) in self.protocols.columns.iter_mut().enumerate() {
             if let Some(column) = column {
                 column.on_kill(node);
             } else {
-                self.protocols.pending_kills.push((pid, node));
+                self.protocols.pending_kills.push((generation, pid, node));
             }
         }
     }
@@ -1104,20 +1171,26 @@ impl<R: SimRng> Sim<R> {
     // ---- protocols ----
 
     /// Runs `f` on the column of `pid` with the rest of the simulation at hand. The column
-    /// is checked out of `self.protocols` for the duration.
+    /// is checked out of `self.protocols` for the duration. If `f` resets the network, the
+    /// column it holds is the old one and `self.protocols` has the new one.
     #[inline]
     pub fn with_protocol<T>(
         &mut self,
         pid: Pid,
         f: impl FnOnce(&mut dyn Protocol<R>, &mut Self) -> SimResult<T>,
     ) -> SimResult<T> {
-        let mut column = self.protocols.take(pid)?;
-        let result = f(column.as_mut(), self);
-        // A protocol can remove a node while its own column is checked out.
-        for (_, node) in self.protocols.pending_kills.extract_if(.., |(p, _)| *p == pid) {
-            column.on_kill(node);
-        }
-        self.protocols.columns[pid] = Some(column);
+        let mut out = CheckedOut {
+            pid,
+            generation: self.protocols.generation,
+            column: Some(self.protocols.take(pid)?),
+            sim: self,
+        };
+        let Some(column) = &mut out.column else {
+            unreachable!()
+        };
+        let result = f(column.as_mut(), out.sim);
+        out.sim.protocols.run_pending_kills(pid, out.generation, column.as_mut());
+        out.sim.protocols.put_back(pid, out.column.take());
         result
     }
 
