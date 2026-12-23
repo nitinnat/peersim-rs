@@ -338,15 +338,15 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `LocalProtocol` has handlers that see one node and a `LocalCtx`. `Local` makes a `Protocol` of it, so the same code runs in every engine. `AverageED` and `MaxPush` of the example crate are written this way.
 - Each node and protocol has its own Philox4x32-10 stream, keyed by the seed and `Network::id`. Controls and initializers keep `sim.rng`, so a seed gives the same initial network in both engines. Events of a node are ordered by time, a random priority and the sender, whatever the order of the nodes and the length of the windows. Protocols on the same node only meet in controls, so each has its own queue, typed by its message.
 - Tests run the nodes in up to 1,000 parts in reverse order, and split the windows at any time, with the same final state. A shard, the part a thread would run, must be `Send` to compile. For threads, what is missing is one calendar per shard and the exchange of messages between them.
-- Statistics: 5 metrics (convergence, mean value, messages sent, received and not received) in 3 scenarios (plain, 20% loss, churn of 5% twice per cycle), 300 nodes and 10 cycles. With 20,000 seeds per engine, Welch's t was at most 1.40, the means were within 0.7% and a Kolmogorov-Smirnov distance was at most 0.013. The test uses 3,000 seeds and fixed limits: t below 4, the difference plus three standard errors within 1% (3% for messages not received in all scenarios).
-- `AverageED` with 5 neighbors, 15 cycles, random starts and delays of 10 to 100, against main at a849a73 on ARM64, medians of 21 alternating runs (10 at 1,000,000), on a machine with other work:
+- Statistics: 5 metrics (convergence, mean value, messages sent, received and not received) in 3 scenarios (plain, 20% loss, churn of 5% twice per cycle), 300 nodes and 10 cycles. With 20,000 seeds per engine, Welch's t was at most 1.40, the means were within 0.7% and a Kolmogorov-Smirnov distance was at most 0.013. The test uses 3,000 seeds and fixed limits: t below 4, the difference plus three standard errors within 1% (3% for messages not received).
+- `AverageED` with 5 neighbors, 15 cycles, random starts and delays of 10 to 100, against main at a849a73 on ARM64, medians of 21 alternating runs (10 at 1,000,000), on a machine with other work. Whole runs, setup included:
 
   | Nodes | main | Windows | Faster |
   | ---: | ---: | ---: | ---: |
-  | 1,000 | 4.7 ms | 3.3 ms | 1.43 times |
-  | 10,000 | 51.8 ms | 23.5 ms | 2.20 times |
+  | 1,000 | 3.9 ms | 2.7 ms | 1.41 times |
+  | 10,000 | 38.7 ms | 18.9 ms | 2.05 times |
   | 50,000 | 327 ms | 120 ms | 2.72 times |
-  | 250,000 | 2.22 s | 0.83 s | 2.68 times |
+  | 250,000 | 1.80 s | 0.65 s | 2.75 times |
   | 1,000,000 | 13.7 s | 3.97 s | 3.44 times |
 
 - Memory is about twice as high: 288 against 126 MiB at 1,000,000 nodes. Events take 48 bytes, and buffers of the windows are not full.
