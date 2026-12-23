@@ -10,7 +10,7 @@ pub use pstrace::FailState;
 /// any more can go to a new node; see `Sim::reuse_slots`. Every experiment starts over, so a
 /// `NodeId` means nothing in the next one. The order is that of the slots, not of creation.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
-pub struct NodeId(u32);
+pub struct NodeId(pub(crate) u32);
 
 impl NodeId {
     /// `Network.prototype`.

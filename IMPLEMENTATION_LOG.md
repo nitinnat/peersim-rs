@@ -268,6 +268,12 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `tests/checkout.rs` compares the cycle with a plain per-node loop over random failures, removals, node creation and resets, in all three visiting orders.
 - Review found that the cycle kept the protocol classes it had read before a reset, although a callback can change the configuration first. They are now read again after a reset.
 
+## 2026-12-22 — Neighbor lists in one table
+
+- `IdleProtocol` keeps its lists in one table with a row per node: the length, the Java capacity and the neighbors (#56). Picking a neighbor read three separate places in memory before, and now reads adjacent ones. Rows start at 6 neighbors and widen until nine tenths of the lists fit. A longer list goes to a separate vector, and rows never hold more than 62 neighbors.
+- Compared with the same code before the change at 250,000 nodes and degree 5, 20 and 50: `ed_basic` takes 18% to 20% less time, and 23% to 24% less on top of the event queue change. Memory is lower in all of these. It rises when many nodes have long lists and the rest have none: from 16 to 36 MiB if 13% of 100,000 nodes have 55 neighbors. A row takes at most 256 bytes.
+- Rejected by measurement: a fixed inline size gains only when the lists fit, and costs 15% to 22% in `cd_basic` at degree 50. One shared buffer with an offset per node still needs two distant reads and gained 1% to 10% in `ed_basic`. Moving the capacity next to a `Vec` alone gained nothing measurable in `ed_basic`.
+- Traces, stdout and stderr of all 166 corpus entries are the same as before in both modes. The full suite passed and 3,000 fresh random configurations had no divergences.
 ## 2026-12-22 — Parallel sweeps
 
 - `rangesim` runs points on all cores, or `--jobs N` at a time (#53). Output, seeds, failures and warnings are the same as one at a time. A finished point waits for the earlier ones, and at most 64 MiB of output waits in memory before the points writing it are held back.

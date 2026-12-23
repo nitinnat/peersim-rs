@@ -1,5 +1,6 @@
 //! `peersim.core`: `IdleProtocol` and `OverlayGraph`.
 
+use super::neighbor_lists::NeighborLists;
 use crate::error::{throw, SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::protocol::{CdProtocol, Linkable, Pid, Protocol};
@@ -7,11 +8,8 @@ use crate::sim::{Protocols, Sim, SimRng, State};
 
 /// A static list of neighbours per node.
 pub struct IdleProtocol {
-    neighbors: Vec<Vec<NodeId>>,
+    neighbors: NeighborLists,
     compat_1_0_5: bool,
-    /// Length of the Java array. In 1.0.5 it grows by half and so never grows from 0 or 1. `None`
-    /// after `onKill`, which sets the array to null.
-    capacity: Vec<Option<usize>>,
 }
 
 const NULL_NEIGHBORS: &str = "Cannot read the array length because \"this.neighbors\" is null";
@@ -26,9 +24,8 @@ impl IdleProtocol {
             ));
         }
         Ok(IdleProtocol {
-            neighbors: vec![Vec::new()],
+            neighbors: NeighborLists::new(capacity as u32),
             compat_1_0_5: sim.compat_1_0_5,
-            capacity: vec![Some(capacity as usize)],
         })
     }
 }
@@ -39,18 +36,15 @@ impl<R: SimRng> Protocol<R> for IdleProtocol {
     }
 
     fn clone_node(&mut self, from: NodeId) {
-        let list = self.neighbors[from.slot()].clone();
-        self.neighbors.push(list);
-        self.capacity.push(self.capacity[from.slot()]);
+        self.neighbors.push_clone(from);
     }
 
     fn clone_into(&mut self, from: NodeId, to: NodeId) {
-        self.neighbors[to.slot()] = self.neighbors[from.slot()].clone();
-        self.capacity[to.slot()] = self.capacity[from.slot()];
+        self.neighbors.clone_into(from, to);
     }
 
     fn node_refs(&self, node: NodeId, visit: &mut dyn FnMut(NodeId)) {
-        self.neighbors[node.slot()].iter().for_each(|&n| visit(n));
+        self.neighbors.iter(node).for_each(visit);
     }
 
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
@@ -58,8 +52,8 @@ impl<R: SimRng> Protocol<R> for IdleProtocol {
     }
 
     fn on_kill(&mut self, node: NodeId) {
-        self.neighbors[node.slot()] = Vec::new();
-        self.capacity[node.slot()] = None;
+        self.neighbors.clear(node);
+        self.neighbors.set_capacity(node, None);
     }
 
     fn linkable(&self) -> Option<&dyn Linkable> {
@@ -74,17 +68,17 @@ impl<R: SimRng> Protocol<R> for IdleProtocol {
 impl Linkable for IdleProtocol {
     #[inline]
     fn degree(&self, node: NodeId, _: &Network) -> usize {
-        self.neighbors[node.slot()].len()
+        self.neighbors.len(node)
     }
 
     #[inline]
     fn neighbor(&self, node: NodeId, i: usize, _: &Network) -> NodeId {
-        if self.capacity[node.slot()].is_none() {
+        if self.neighbors.capacity(node).is_none() {
             throw(SimError::null_pointer(
                 "Cannot load from object array because \"this.neighbors\" is null",
             ));
         }
-        self.neighbors[node.slot()][i]
+        self.neighbors.get(node, i)
     }
 
     fn add_neighbor(
@@ -94,35 +88,37 @@ impl Linkable for IdleProtocol {
         _: &Network,
         _: &State,
     ) -> SimResult<bool> {
-        let list = &mut self.neighbors[node.slot()];
-        if list.contains(&neighbor) {
+        if self.neighbors.contains(node, neighbor) {
             return Ok(false);
         }
-        let Some(capacity) = &mut self.capacity[node.slot()] else {
+        let Some(capacity) = self.neighbors.capacity(node) else {
             return Err(SimError::null_pointer(NULL_NEIGHBORS));
         };
-        if list.len() == *capacity {
-            *capacity = 3 * *capacity / 2;
+        let (len, capacity) = (self.neighbors.len(node), capacity as usize);
+        if len == capacity {
+            // grows by half in 1.0.5, and so never from 0 or 1
+            let mut capacity = 3 * capacity / 2;
             if !self.compat_1_0_5 {
-                *capacity = (*capacity).max(list.len() + 1);
-            } else if list.len() == *capacity {
-                return Err(SimError::index_out_of_bounds(list.len() as i64, *capacity));
+                capacity = capacity.max(len + 1);
+            } else if len == capacity {
+                return Err(SimError::index_out_of_bounds(len as i64, capacity));
             }
+            self.neighbors.set_capacity(node, Some(capacity as u32));
         }
-        list.push(neighbor);
+        self.neighbors.push(node, neighbor);
         Ok(true)
     }
 
     fn contains(&self, node: NodeId, neighbor: NodeId, _: &Network) -> bool {
-        self.neighbors[node.slot()].contains(&neighbor)
+        self.neighbors.contains(node, neighbor)
     }
 
     fn pack(&mut self, node: NodeId) {
-        let Some(capacity) = &mut self.capacity[node.slot()] else {
+        if self.neighbors.capacity(node).is_none() {
             throw(SimError::null_pointer(NULL_NEIGHBORS));
-        };
-        *capacity = self.neighbors[node.slot()].len();
-        self.neighbors[node.slot()].shrink_to_fit();
+        }
+        self.neighbors.set_capacity(node, Some(self.neighbors.len(node) as u32));
+        self.neighbors.shrink(node);
     }
 }
 
