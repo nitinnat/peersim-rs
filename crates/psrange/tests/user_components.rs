@@ -3,10 +3,11 @@
 
 use pscore::cli::{self, Components};
 use pscore::{CdProtocol, Control, NodeId, Pid, Protocol, Registry, Sim, SimResult, SimRng};
-use std::io::Write;
+use std::io::{stdin, Read, Write};
 use std::path::Path;
 use std::process::{abort, exit, Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 struct Hello;
@@ -76,6 +77,15 @@ impl<R: SimRng> Control<R> for Probe {
                     assert!(start.elapsed() < Duration::from_secs(20), "ran alone");
                 }
             }
+            "read" => {
+                let (sender, input) = mpsc::channel();
+                std::thread::spawn(move || {
+                    let mut text = String::new();
+                    sender.send(stdin().read_to_string(&mut text).map(|_| text)).unwrap();
+                });
+                let input = input.recv_timeout(Duration::from_secs(5));
+                assert_eq!(input.expect("stdin stays open").unwrap(), "");
+            }
             _ => {}
         }
         Ok(false)
@@ -121,6 +131,9 @@ fn main() {
             only_reused_processes_keep_statics();
             direct_output_keeps_its_place();
             a_point_can_end_its_process();
+            if cfg!(unix) {
+                stdin_is_empty();
+            }
             the_last_point_writes_a_shared_file_last();
             checks();
             check_continues_after_a_bad_schedule();
@@ -205,6 +218,13 @@ fn a_point_can_end_its_process() {
                 assert_eq!(stderr.matches("Experiment: ").count(), 4);
             }
         }
+    }
+}
+
+fn stdin_is_empty() {
+    for command in ["sweep", "sweep-reused"] {
+        let (status, _, stderr) = probe(command, "2", "read", "1:6");
+        assert_eq!(status, Some(0), "{stderr}");
     }
 }
 

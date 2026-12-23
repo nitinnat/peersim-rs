@@ -12,6 +12,9 @@ psconfig = { path = "../psconfig" }
 pscore = { path = "../pscore" }
 pskernel = { path = "../pskernel" }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [[bin]]
 name = "rangesim"
 path = "src/main.rs"
