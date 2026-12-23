@@ -89,9 +89,17 @@ impl<R: SimRng> CdProtocol<R> for Chaos {
                 sim.remove_node(i)?;
             }
             6 if sim.config.contains("reset") && sim.rng.next_int_bound(10) == 0 => {
+                if let Some(class) = sim.config.properties().get("swap.a").map(String::from) {
+                    sim.config.set_property("protocol.a", &class);
+                }
+                if let Some(class) = sim.config.properties().get("swap.b").map(String::from) {
+                    sim.config.set_property("protocol.b", &class);
+                }
                 sim.reset_network()?;
                 sim.statics::<Resets>().0 += 1;
-                assert_eq!(sim.protocols.column::<Chaos>(pid)?.calls, [0; 31]);
+                if let Ok(column) = sim.protocols.column::<Chaos>(pid) {
+                    assert_eq!(column.calls, [0; 31]);
+                }
             }
             _ => {}
         }
@@ -181,12 +189,24 @@ impl<R: SimRng> Control<R> for Dump {
     }
 }
 
+struct Grow;
+
+impl<R: SimRng> Control<R> for Grow {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        let node = sim.clone_node(NodeId::PROTOTYPE)?;
+        sim.network.add(node)?;
+        sim.println(sim.network.size());
+        Ok(false)
+    }
+}
+
 fn registry() -> Registry<UntracedRng> {
     let mut registry = Registry::new();
     registry.protocol("user.Chaos", |_, _| Ok(Box::new(Chaos::default())));
     registry.control("user.PlainCycle", |_, _| {
         Ok(Box::new(PlainCycle { permutation: RandPermutation::new() }))
     });
+    registry.control("user.Grow", |_, _| Ok(Box::new(Grow)));
     registry.control("user.Dump", |_, _| Ok(Box::new(Dump)));
     registry
 }
@@ -215,6 +235,10 @@ fn a_cycle_equals_one_checkout_per_node() {
          protocol.b.control.x user.Dump\n",
         "protocol.b DaemonProtocol\nprotocol.b.cstep 7\nprotocol.b.control.x user.Dump\n",
         "protocol.b IdleProtocol\n",
+        // the reset brings protocols of other classes
+        "protocol.a user.Chaos\nprotocol.b IdleProtocol\nswap.b user.Chaos\n",
+        "protocol.a user.Chaos\nprotocol.a.cstep 7\nprotocol.a.control.x user.Grow\n\
+         swap.a DaemonProtocol\n",
     ] {
         for order in ["", "control.c.getpair\n", "control.c.shuffle\n"] {
             for reset in ["", "reset\n"] {

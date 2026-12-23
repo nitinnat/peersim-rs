@@ -257,5 +257,6 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `FullNextCycle` checks a column out once per cycle when only one active protocol has a cycle (#58). With more than one, each must be reachable while another runs, so they still go in and out per node. `DaemonProtocol` still runs without a checkout.
 - A checked-out column goes back when a `throw` unwinds, and a column that a network reset replaced is dropped (#36). Pending kills record the generation of the columns, so nodes of the old network never reach the new column. After a reset, the cycle treats the running node as dead, as Java does, because its slot may belong to another node.
 - The unwinding path is a separate cold function. A guard that also handled the normal path cost 3% with two protocols per node and about 1% in event-driven runs.
-- `cd_basic` takes 12% to 13% less time from 10,000 to 1,000,000 nodes, setup included. Two averaging protocols and `ed_basic` do not get slower.
+- `cd_basic` takes 15% to 17% less time from 10,000 to 1,000,000 nodes, setup included, and 21% to 24% less with 100 cycles. Two averaging protocols and `ed_basic` do not get slower.
 - `tests/checkout.rs` compares the cycle with a plain per-node loop over random failures, removals, node creation and resets, in all three visiting orders.
+- Review found that the cycle kept the protocol classes it had read before a reset, although a callback can change the configuration first. They are now read again after a reset.

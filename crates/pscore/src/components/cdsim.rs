@@ -104,6 +104,34 @@ impl FullNextCycle {
     }
 }
 
+/// How to run the active protocols, which depends on their classes.
+struct Plan {
+    /// Of the columns it was made for.
+    generation: u32,
+    /// The protocols that have a cycle.
+    pids: Vec<Pid>,
+    /// The only one of them, if its column can stay checked out.
+    single: Option<Pid>,
+    /// See [`set_last_pid`].
+    last: Option<Pid>,
+}
+
+impl Plan {
+    fn new<R: SimRng>(active: &[Pid], sim: &Sim<R>) -> Self {
+        let idle = |pid: &Pid| sim.protocols.has_no_cycle(*pid);
+        let pids: Vec<Pid> = active.iter().copied().filter(|pid| !idle(pid)).collect();
+        Plan {
+            generation: sim.protocols.generation,
+            single: match pids[..] {
+                [pid] if sim.protocols.cycle_takes_column(pid) => Some(pid),
+                _ => None,
+            },
+            pids,
+            last: active.last().copied().filter(idle),
+        }
+    }
+}
+
 /// Whether `node` is still up. A reset since `generation` killed it and may have given its slot
 /// to another node.
 #[inline]
@@ -126,30 +154,28 @@ impl<R: SimRng> Control<R> for FullNextCycle {
         if self.shuffle {
             self.rperm.reset(sim.network.size());
         }
-        let active = |&pid: &Pid| self.schedules[pid].active(cycle);
-        let mut pids: Vec<Pid> = self.pids.iter().copied().filter(active).collect();
-        let last = pids.last().copied().filter(|&pid| sim.protocols.has_no_cycle(pid));
-        pids.retain(|&pid| !sim.protocols.has_no_cycle(pid));
-        let single = match pids[..] {
-            [pid] if sim.protocols.cycle_takes_column(pid) => Some(pid),
-            _ => None,
-        };
+        let mut active = self.pids.clone();
+        active.retain(|&pid| self.schedules[pid].active(cycle));
+        let mut plan = Plan::new(&active, sim);
         let mut j = 0;
         let mut next = self.next_node(&mut j, sim)?;
         while let Some(node) = next {
-            if let Some(pid) = single {
-                next = self.run_single(pid, last, node, &mut j, sim)?;
+            let generation = sim.protocols.generation;
+            if plan.generation != generation {
+                plan = Plan::new(&active, sim);
+            }
+            if let Some(pid) = plan.single {
+                next = self.run_single(pid, plan.last, node, &mut j, sim)?;
                 continue;
             }
-            let generation = sim.protocols.generation;
-            for &pid in &pids {
+            for &pid in &plan.pids {
                 sim.state.pid = pid;
                 sim.next_cycle(pid, node)?;
                 if !is_still_up(node, generation, sim) {
                     break;
                 }
             }
-            set_last_pid(last, node, generation, sim);
+            set_last_pid(plan.last, node, generation, sim);
             next = self.next_node(&mut j, sim)?;
         }
         Ok(false)
