@@ -81,7 +81,7 @@ control.avgo: 14 50.368413305980404 50.60854932594916 1000 50.50000000000003 6.8
 
 ## Installation
 
-The [latest release](https://github.com/nitinnat/peersim-rs/releases/latest) has Linux binaries for ARM64 and x86-64. They need glibc 2.36 or later, as in Debian 12 or Ubuntu 24.04.
+The [latest release](https://github.com/nitinnat/peersim-rs/releases/latest) has Linux binaries for ARM64 and x86-64. They need glibc 2.34 or later, as in Ubuntu 22.04, Debian 12 or RHEL 9.
 
 With a [Rust toolchain](https://rustup.rs), install the four commands from a clone:
 
