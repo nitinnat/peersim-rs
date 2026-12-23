@@ -82,6 +82,12 @@ impl<T> Heap<T> {
         self.len
     }
 
+    /// The payload that [`remove_first`](Self::remove_first) would return.
+    #[inline]
+    pub fn first(&self) -> Option<&T> {
+        self.pairs.first()?.0[1].payload.as_ref()
+    }
+
     /// In array order.
     pub fn payloads(&self) -> impl Iterator<Item = &T> {
         self.entries().filter_map(|entry| entry.payload.as_ref())

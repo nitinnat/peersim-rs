@@ -4,6 +4,7 @@ use super::stats_string;
 use super::vector::{value_stats, SingleValueHolder};
 use crate::error::SimResult;
 use crate::network::NodeId;
+use crate::prefetch::prefetch;
 use crate::protocol::{CdProtocol, Control, EdProtocol, Event, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng};
 
@@ -170,6 +171,10 @@ impl<R: SimRng> Protocol<R> for AverageED {
 
     fn clone_into(&mut self, from: NodeId, to: NodeId) {
         self.holder.clone_into(from, to);
+    }
+
+    fn prefetch(&self, node: NodeId) {
+        prefetch(&self.holder.value, node.slot());
     }
 
     fn single_value(&self) -> Option<&dyn SingleValue> {

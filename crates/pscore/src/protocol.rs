@@ -39,6 +39,11 @@ pub trait Protocol<R: SimRng>: Any {
     /// leaves their slots alone.
     fn node_refs(&self, _node: NodeId, _visit: &mut dyn FnMut(NodeId)) {}
 
+    /// Starts loading the state of `node`, which the next event is for, with
+    /// [`prefetch`](crate::prefetch): `prefetch(&self.value, node.slot())`. Optional, and
+    /// only called in event-driven runs of large networks. It must not change anything.
+    fn prefetch(&self, _node: NodeId) {}
+
     /// `Cleanable.onKill`.
     fn on_kill(&mut self, _node: NodeId) {}
 

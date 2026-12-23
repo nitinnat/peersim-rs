@@ -158,6 +158,7 @@ pub mod components;
 pub mod engine;
 mod error;
 mod network;
+mod prefetch;
 mod protocol;
 mod reflect;
 mod registry;
@@ -165,6 +166,7 @@ mod sim;
 
 pub use error::{catch, throw, SimError, SimResult};
 pub use network::{FailState, Network, NodeId};
+pub use prefetch::prefetch;
 pub use protocol::{
     CdProtocol, Control, EdProtocol, Event, Linkable, NextCycleEvent, NodeInitializer,
     Num, Pid, Protocol, SingleValue, Transport,

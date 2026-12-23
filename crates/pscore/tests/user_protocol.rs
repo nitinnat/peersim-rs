@@ -513,3 +513,84 @@ fn a_clone_copies_the_state_its_original_has_now() {
     engine::run(&mut sim).unwrap();
     assert_eq!(sim.network.size(), 2);
 }
+
+#[test]
+fn only_large_networks_prefetch_the_node_of_the_next_event() {
+    struct Tick;
+
+    impl Event for Tick {
+        fn java_class(&self) -> &'static str {
+            "user.Tick"
+        }
+    }
+
+    #[derive(Default)]
+    struct Order {
+        prefetched: RefCell<Vec<NodeId>>,
+        processed: Vec<NodeId>,
+    }
+
+    impl<R: SimRng> Protocol<R> for Order {
+        fn java_class(&self) -> &'static str {
+            "user.Order"
+        }
+
+        fn clone_node(&mut self, _: NodeId) {}
+
+        fn prefetch(&self, node: NodeId) {
+            self.prefetched.borrow_mut().push(node);
+        }
+
+        fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+            None
+        }
+
+        fn ed(&mut self) -> Option<&mut dyn EdProtocol<R>> {
+            Some(self)
+        }
+    }
+
+    impl<R: SimRng> EdProtocol<R> for Order {
+        fn process_event(
+            &mut self,
+            node: NodeId,
+            _: Pid,
+            _: Box<dyn Event>,
+            _: &mut Sim<R>,
+        ) -> SimResult<()> {
+            self.processed.push(node);
+            Ok(())
+        }
+    }
+
+    struct Start;
+
+    impl<R: SimRng> Control<R> for Start {
+        fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+            for i in 0..100 {
+                sim.add_event(i % 7, Box::new(Tick), sim.network.get(i as usize), 0)?;
+            }
+            Ok(false)
+        }
+    }
+
+    for (nodes, large) in [(1_000, false), (200_000, true)] {
+        let mut properties = Properties::new();
+        properties
+            .load_parsed(&format!(
+                "random.seed 1\nnetwork.size {nodes}\nsimulation.endtime 10\n\
+                 protocol.o user.Order\ninit.s user.Start\n"
+            ))
+            .unwrap();
+        let mut registry = Registry::new();
+        registry.protocol("user.Order", |_, _| Ok(Box::new(Order::default())));
+        registry.control("user.Start", |_, _| Ok(Box::new(Start)));
+        let config = Config::new(properties).unwrap();
+        let mut sim = Sim::untraced(config, registry, Box::new(std::io::sink()));
+        engine::run(&mut sim).unwrap();
+        let order = sim.protocols.column::<Order>(0).unwrap();
+        assert_eq!(order.processed.len(), 100);
+        let expected: &[NodeId] = if large { &order.processed } else { &[] };
+        assert_eq!(*order.prefetched.borrow(), expected);
+    }
+}
