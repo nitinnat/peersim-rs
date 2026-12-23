@@ -130,20 +130,21 @@ impl<T> Heap<T> {
         let key = (time << self.pbits) | priority;
 
         assert!(self.can_grow, "Index 0 out of bounds for length 0");
-        self.len += 1;
-        if self.len / 2 >= self.pairs.len() {
+        let last = self.len + 1;
+        if last / 2 >= self.pairs.len() {
             let vacant = || Entry {
                 key: 0,
                 payload: None,
             };
             self.pairs
-                .resize_with(self.len / 2 + 1, || Pair([vacant(), vacant()]));
+                .resize_with(last / 2 + 1, || Pair([vacant(), vacant()]));
         }
         let entry = Entry {
             key,
             payload: Some(payload),
         };
-        sift::insert(&mut self.pairs, self.len, entry);
+        sift::insert(&mut self.pairs, last, entry);
+        self.len = last;
         Ok(())
     }
 
