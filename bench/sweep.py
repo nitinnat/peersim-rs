@@ -67,8 +67,8 @@ def main():
             def timed(engine, points):
                 nonlocal longest
                 output, seconds = engines[engine][1](config, points)
-                # RangeSimulator exits with 0 even when a run failed, but every run prints the same number of lines
-                complete = output.count(b"\n") == points * output.count(b" random.seed 1 ") > 0
+                # RangeSimulator exits with 0 even when a run failed, but every run observes the same number of times
+                complete = output.count(b" random.seed ") == points * output.count(b" random.seed 1 ") > 0
                 if not complete or not (output.startswith(longest) or longest.startswith(output)):
                     raise SystemExit(f"{case}, {nodes} nodes: {engine} output mismatch")
                 longest = max(longest, output, key=len)
