@@ -1,0 +1,15 @@
+[package]
+name = "peersim-trace"
+version = "0.1.0"
+edition = "2021"
+description = "Writer, reader and comparison of PeerSim simulation traces"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+flate2 = "1"
+sha2 = "0.11"
+
+[[bin]]
+name = "tracediff"
+path = "src/bin/tracediff.rs"

@@ -1,4 +1,4 @@
-use pscore::*;
+use peersim_core::*;
 
 /// Cycle-driven: a node and a random neighbour both take the larger of their two values.
 pub struct MaxGossip {

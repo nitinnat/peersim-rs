@@ -1,0 +1,9 @@
+[package]
+name = "peersim-javafmt"
+version = "0.1.0"
+edition = "2021"
+description = "Java's text conversions of double and float as in JDK 21"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

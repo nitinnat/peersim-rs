@@ -1,0 +1,360 @@
+//! What a protocol author implements.
+//!
+//! A Java protocol is one object per node. Here a protocol is one value per protocol id that
+//! holds the state of every node (a column, indexed by [`NodeId::slot`]) and whose methods
+//! take the node they act for. Reaching into another node's state of the same protocol is
+//! therefore plain indexing; other protocols are reached through `Sim::protocols`.
+
+use crate::engine::windows::Lane;
+use crate::error::{throw, SimError, SimResult};
+use crate::network::{Network, NodeId};
+use crate::reflect::Method;
+use crate::sim::{Sim, SimRng, State};
+use peersim_javarand::RandomSource;
+use std::any::Any;
+
+/// A protocol id: the position of the protocol in the configuration's protocol order.
+pub type Pid = usize;
+
+/// `peersim.core.Protocol` for all nodes at once. The capability methods stand in for
+/// Java's `instanceof`: return `Some(self)` from each one the type implements. Only `cd` has
+/// no default, because the cycle-driven engine silently skips a protocol without it.
+pub trait Protocol<R: SimRng>: Any {
+    /// Fully-qualified name of the Java class this stands for.
+    fn java_class(&self) -> &'static str;
+
+    /// Java `clone()`: appends the state of a new node, copied from `from`. The new node's
+    /// slot is the column's current length. A freshly constructed column holds one node, the
+    /// prototype.
+    fn clone_node(&mut self, from: NodeId);
+
+    /// Java `clone()` for a node that gets the slot of a dead one: overwrites the state of
+    /// `to` with a copy of `from`'s. Only called under `Sim::reuse_slots`.
+    fn clone_into(&mut self, _from: NodeId, _to: NodeId) {
+        throw(SimError::Unsupported(format!(
+            "slot reuse with {}, which has no clone_into",
+            self.java_class()
+        )))
+    }
+
+    /// Visits every node that the state of `node` refers to, so that `Sim::reuse_slots`
+    /// leaves their slots alone.
+    fn node_refs(&self, _node: NodeId, _visit: &mut dyn FnMut(NodeId)) {}
+
+    /// Starts loading the state of `node`, which the next event is for, with
+    /// [`prefetch`](crate::prefetch): `prefetch(&self.value, node.slot())`. Optional, and
+    /// only called in event-driven runs of large networks. If the event is a cycle, the
+    /// linkables of its protocol are called too, whether the cycle uses them or not. It must
+    /// not change anything, nor panic for any node, such as one that is down or dead or that
+    /// never gets an event of this protocol.
+    fn prefetch(&self, _node: NodeId) {}
+
+    /// `Cleanable.onKill`.
+    fn on_kill(&mut self, _node: NodeId) {}
+
+    fn linkable(&self) -> Option<&dyn Linkable> {
+        None
+    }
+    fn linkable_mut(&mut self) -> Option<&mut dyn Linkable> {
+        None
+    }
+    fn single_value(&self) -> Option<&dyn SingleValue> {
+        None
+    }
+    fn single_value_mut(&mut self) -> Option<&mut dyn SingleValue> {
+        None
+    }
+    /// `Some(self)` for a [`CdProtocol`], `None` for any other protocol.
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>>;
+    fn ed(&mut self) -> Option<&mut dyn EdProtocol<R>> {
+        None
+    }
+    /// For a `CdProtocol` that keeps nothing in its column: its cycle as a function that
+    /// runs with the column left in place. What it calls can then reach every protocol,
+    /// this one included, and add or remove nodes. `DaemonProtocol` needs that for the
+    /// controls it runs.
+    fn detached_cycle(&self) -> Option<fn(NodeId, Pid, &mut Sim<R>) -> SimResult<()>> {
+        None
+    }
+    fn transport(&mut self) -> Option<&mut dyn Transport<R>> {
+        None
+    }
+    /// For a `Transport` that keeps nothing per node: a copy to send through while the
+    /// column stays in place, so that the transport can be reached again from inside its
+    /// own `send`. An `UnreliableTransport` layered over itself needs that.
+    fn detached_transport(&self) -> Option<Box<dyn Transport<R>>> {
+        None
+    }
+
+    /// The column as the neighbor lists of a [`LocalProtocol`](crate::LocalProtocol) in time
+    /// windows (`simulation.threads`). `None` means that it cannot be used there.
+    fn shared_linkable(&self) -> Option<&(dyn Linkable + Sync)> {
+        None
+    }
+
+    /// What this transport does with a message, for time windows. It must not change during a
+    /// run. `None` means that it cannot be used there.
+    fn delivery(&self) -> Option<Delivery> {
+        None
+    }
+
+    /// Only [`Local`](crate::Local) has one.
+    #[doc(hidden)]
+    fn lane(&self, _: Pid, _: &Sim<R>, _endtime: i64) -> SimResult<Option<Box<dyn Lane<R>>>> {
+        Ok(None)
+    }
+
+    /// The public methods of the Java class, for configurations that name one (`getter`,
+    /// `setter`, `method`). A class with methods of its own adds them to the inherited ones:
+    /// `Method::getter("getLoad", |p: &Self, node| p.load[node.slot()])`.
+    fn methods(&self) -> Vec<Method<R>> {
+        Method::inherited(self)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Num {
+    Int(i32),
+    Long(i64),
+    Float(f32),
+    Double(f64),
+}
+
+impl Num {
+    /// `Number.doubleValue`.
+    pub fn double_value(self) -> f64 {
+        match self {
+            Num::Int(v) => v as f64,
+            Num::Long(v) => v as f64,
+            Num::Float(v) => v as f64,
+            Num::Double(v) => v,
+        }
+    }
+
+    /// `Number.longValue`.
+    pub fn long_value(self) -> i64 {
+        match self {
+            Num::Int(v) => v as i64,
+            Num::Long(v) => v,
+            Num::Float(v) => v as i64,
+            Num::Double(v) => v as i64,
+        }
+    }
+}
+
+/// Java's string conversion of the boxed number.
+impl std::fmt::Display for Num {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            Num::Int(v) => write!(f, "{v}"),
+            Num::Long(v) => write!(f, "{v}"),
+            Num::Float(v) => write!(f, "{}", peersim_javafmt::JavaFloat(v)),
+            Num::Double(v) => write!(f, "{}", peersim_javafmt::JavaDouble(v)),
+        }
+    }
+}
+
+/// `peersim.core.Linkable`, per node of the column. The methods get the global state a
+/// Java implementation may read from statics: the network (`OracleIdleProtocol` links
+/// every node to all of it) and, when adding, the clock (`SimpleNewscast` timestamps links).
+pub trait Linkable {
+    fn degree(&self, node: NodeId, network: &Network) -> usize;
+    fn neighbor(&self, node: NodeId, i: usize, network: &Network) -> NodeId;
+    /// False if `neighbor` was already there.
+    fn add_neighbor(
+        &mut self,
+        node: NodeId,
+        neighbor: NodeId,
+        network: &Network,
+        state: &State,
+    ) -> SimResult<bool>;
+    fn contains(&self, node: NodeId, neighbor: NodeId, network: &Network) -> bool;
+    fn pack(&mut self, node: NodeId);
+}
+
+/// `peersim.vector.SingleValue`, per node of the column.
+pub trait SingleValue {
+    fn value(&self, node: NodeId) -> f64;
+    fn set_value(&mut self, node: NodeId, value: f64);
+}
+
+/// `peersim.cdsim.CDProtocol`. The engines find it through [`Protocol::cd`], which must return
+/// `Some(self)`. Leaving `cd` out does not compile:
+///
+/// ```compile_fail,E0046
+/// use peersim_core::*;
+///
+/// struct Gossip;
+///
+/// impl<R: SimRng> Protocol<R> for Gossip {
+///     fn java_class(&self) -> &'static str {
+///         "user.Gossip"
+///     }
+///     fn clone_node(&mut self, _: NodeId) {}
+/// }
+///
+/// impl<R: SimRng> CdProtocol<R> for Gossip {
+///     fn next_cycle(&mut self, _: NodeId, _: Pid, _: &mut Sim<R>) -> SimResult<()> {
+///         Ok(())
+///     }
+/// }
+/// ```
+pub trait CdProtocol<R: SimRng> {
+    /// While this runs the column is checked out of `sim.protocols`: reach its own state
+    /// through `self`, and create nodes with `sim.clone_node_with(from, pid, self)`.
+    fn next_cycle(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()>;
+}
+
+/// `peersim.edsim.EDProtocol`.
+pub trait EdProtocol<R: SimRng> {
+    /// The column is checked out as in [`CdProtocol::next_cycle`].
+    fn process_event(
+        &mut self,
+        node: NodeId,
+        pid: Pid,
+        event: Box<dyn Event>,
+        sim: &mut Sim<R>,
+    ) -> SimResult<()>;
+}
+
+/// `peersim.transport.Transport`.
+pub trait Transport<R: SimRng> {
+    fn send(
+        &mut self,
+        src: NodeId,
+        dest: NodeId,
+        msg: Box<dyn Event>,
+        pid: Pid,
+        sim: &mut Sim<R>,
+    ) -> SimResult<()>;
+
+    fn latency(&mut self, src: NodeId, dest: NodeId, sim: &mut Sim<R>) -> SimResult<i64>;
+}
+
+/// See [`Protocol::delivery`].
+#[derive(Clone, Copy, Debug)]
+pub enum Delivery {
+    /// After a uniform random delay, both ends included.
+    Uniform { min: i64, max: i64 },
+    /// Lost with the probability `loss`, and otherwise what the transport `over` does.
+    Lossy { loss: f32, over: Pid },
+}
+
+/// An object travelling through the event queue.
+pub trait Event: Any {
+    /// Fully-qualified name of the Java class this stands for; traces record it.
+    fn java_class(&self) -> &'static str;
+
+    /// Visits every node the event refers to, as [`Protocol::node_refs`] does. The node it
+    /// is sent to is known without it.
+    fn node_refs(&self, _visit: &mut dyn FnMut(NodeId)) {}
+}
+
+impl dyn Event {
+    /// `event instanceof T`.
+    pub fn is<T: Event>(&self) -> bool {
+        (self as &dyn Any).is::<T>()
+    }
+
+    /// The event as a `T` if it is one. Unlike `downcast` this keeps the
+    /// event, so a chain of `if let` can try one type after another.
+    pub fn downcast_ref<T: Event>(&self) -> Option<&T> {
+        (self as &dyn Any).downcast_ref()
+    }
+
+    /// The Java cast `(T) event`.
+    pub fn downcast<T: Event>(self: Box<Self>) -> SimResult<Box<T>> {
+        let class = self.java_class();
+        (self as Box<dyn Any>)
+            .downcast()
+            .map_err(|_| SimError::class_cast(class, std::any::type_name::<T>()))
+    }
+}
+
+/// `peersim.core.Control`.
+pub trait Control<R: SimRng> {
+    /// True asks the engine to stop.
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool>;
+
+    /// The times to run at, for a schedule that `at`, `step`, `from` and `until` cannot
+    /// express, such as churn replayed from a trace. `None` uses those parameters.
+    ///
+    /// Both engines call this once per experiment, after building the control, and take the
+    /// next time after each run that does not stop the simulation. In the cycle-driven engine
+    /// a time is a cycle number. Times must not be negative and each must be later than the
+    /// one before, or the run fails.
+    /// The four parameters are not read, but `FINAL` still adds a run after the simulation.
+    /// Initializers run once and never call this.
+    ///
+    /// ```
+    /// use peersim_core::*;
+    ///
+    /// struct Leave {
+    ///     times: Vec<i64>,
+    /// }
+    ///
+    /// impl<R: SimRng> Control<R> for Leave {
+    ///     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+    ///         sim.remove_last_node()?;
+    ///         Ok(false)
+    ///     }
+    ///
+    ///     fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    ///         Some(Box::new(std::mem::take(&mut self.times).into_iter()))
+    ///     }
+    /// }
+    /// ```
+    fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+        None
+    }
+}
+
+/// `peersim.dynamics.NodeInitializer`.
+pub trait NodeInitializer<R: SimRng> {
+    fn initialize(&mut self, node: NodeId, sim: &mut Sim<R>) -> SimResult<()>;
+}
+
+/// `peersim.edsim.NextCycleEvent` and its subclasses: the event that runs a cycle of a
+/// `CdProtocol` under the event-driven engine and reschedules itself.
+pub trait NextCycleEvent<R: SimRng> {
+    fn java_class(&self) -> &'static str;
+    fn clone_event(&self) -> Box<dyn NextCycleEvent<R>>;
+    fn next_delay(&mut self, step: i64, sim: &mut Sim<R>) -> i64;
+
+    /// The same without the simulation, for time windows (`simulation.threads`). `None` means
+    /// that it cannot be used there.
+    fn cadence(&self) -> Option<Cadence> {
+        None
+    }
+}
+
+/// When the next cycle of a node starts.
+#[derive(Clone, Copy, Debug)]
+pub enum Cadence {
+    /// One step later.
+    Fixed,
+    /// After 1 to twice the step, less one.
+    Random,
+    /// At a random point of every interval of one step. Holds the start of the last interval.
+    Regular(Option<i64>),
+}
+
+impl Cadence {
+    pub fn next_delay(&mut self, step: i64, now: i64, rng: &mut impl RandomSource) -> i64 {
+        match self {
+            Cadence::Fixed => step,
+            Cadence::Random => 1 + rng.next_long_bound((step << 1) - 1),
+            Cadence::Regular(window_start) => {
+                let earliest = window_start.unwrap_or(now) + step;
+                let start = if earliest > now {
+                    earliest
+                } else {
+                    now - (now - earliest) % step + step
+                };
+                *window_start = Some(start);
+                let offset = step - 1 - rng.next_long_bound(step);
+                start - now + offset
+            }
+        }
+    }
+}

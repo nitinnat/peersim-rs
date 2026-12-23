@@ -94,25 +94,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "javacoll"
-version = "0.1.0"
-
-[[package]]
-name = "javafmt"
-version = "0.1.0"
-
-[[package]]
-name = "javamath"
-version = "0.1.0"
-
-[[package]]
-name = "javarand"
-version = "0.1.0"
-dependencies = [
- "javamath",
-]
-
-[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -160,69 +141,88 @@ dependencies = [
 name = "own-components"
 version = "0.1.0"
 dependencies = [
- "pscore",
- "psrange",
+ "peersim-core",
+ "peersim-range",
 ]
 
 [[package]]
 name = "peersim-cli"
 version = "0.1.0"
 dependencies = [
- "pscore",
+ "peersim-core",
 ]
 
 [[package]]
-name = "psconfig"
+name = "peersim-config"
 version = "0.1.0"
 dependencies = [
- "javacoll",
- "javafmt",
- "javamath",
  "num-bigint",
+ "peersim-javacoll",
+ "peersim-javafmt",
+ "peersim-javamath",
 ]
 
 [[package]]
-name = "pscore"
+name = "peersim-core"
 version = "0.1.0"
 dependencies = [
- "javafmt",
- "javamath",
- "javarand",
- "psconfig",
- "psgraph",
- "pskernel",
- "pstrace",
+ "peersim-config",
+ "peersim-graph",
+ "peersim-javafmt",
+ "peersim-javamath",
+ "peersim-javarand",
+ "peersim-kernel",
+ "peersim-trace",
 ]
 
 [[package]]
-name = "psgraph"
+name = "peersim-graph"
 version = "0.1.0"
 dependencies = [
- "javacoll",
- "javarand",
+ "peersim-javacoll",
+ "peersim-javarand",
 ]
 
 [[package]]
-name = "pskernel"
+name = "peersim-javacoll"
+version = "0.1.0"
+
+[[package]]
+name = "peersim-javafmt"
+version = "0.1.0"
+
+[[package]]
+name = "peersim-javamath"
+version = "0.1.0"
+
+[[package]]
+name = "peersim-javarand"
 version = "0.1.0"
 dependencies = [
- "javamath",
+ "peersim-javamath",
 ]
 
 [[package]]
-name = "psrange"
+name = "peersim-kernel"
 version = "0.1.0"
 dependencies = [
- "javafmt",
- "javarand",
+ "peersim-javamath",
+]
+
+[[package]]
+name = "peersim-range"
+version = "0.1.0"
+dependencies = [
  "libc",
- "psconfig",
- "pscore",
- "pskernel",
+ "peersim-config",
+ "peersim-core",
+ "peersim-javafmt",
+ "peersim-javarand",
+ "peersim-kernel",
 ]
 
 [[package]]
-name = "pstrace"
+name = "peersim-trace"
 version = "0.1.0"
 dependencies = [
  "flate2",

@@ -65,7 +65,7 @@ git clone https://github.com/nitinnat/peersim-rs.git && cd peersim-rs
 
 docker run --rm --user "$(id -u):$(id -g)" -e CARGO_HOME=/tmp/cargo \
   -v "$PWD:/work" -w /work rust:1 sh -ec '
-    cargo build --locked --release -p peersim-cli -p psrange -p pstrace
+    cargo build --locked --release -p peersim-cli -p peersim-range -p peersim-trace
     target/release/peersim oracle/corpus/configs/cd_basic.txt network.size=1000
   '
 ```
@@ -84,9 +84,9 @@ control.avgo: 14 50.368413305980404 50.60854932594916 1000 50.50000000000003 6.8
 With a [Rust toolchain](https://rustup.rs), install the four commands from a clone:
 
 ```sh
-cargo install --locked --path crates/peersim-cli   # peersim
-cargo install --locked --path crates/psrange       # rangesim, checkconfig
-cargo install --locked --path crates/pstrace       # tracediff
+cargo install --locked --path crates/peersim-cli     # peersim
+cargo install --locked --path crates/peersim-range   # rangesim, checkconfig
+cargo install --locked --path crates/peersim-trace   # tracediff
 ```
 
 Without one, use the Docker command above. It leaves Linux binaries in `target/release`.
@@ -96,7 +96,7 @@ Without one, use the Docker command above. It leaves Linux binaries in `target/r
 | Command | What it does |
 | --- | --- |
 | `peersim <config> [key=value ...]` | Runs a simulation, with optional property overrides. |
-| `rangesim [--jobs N] <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)) on all cores, or `N` points at a time. Exits with 1 if any run failed or a range has no values. |
+| `rangesim [--jobs N] <config> [key=value ...]` | Runs a parameter sweep ([example](crates/peersim-range/tests/sweep.conf)) on all cores, or `N` points at a time. Exits with 1 if any run failed or a range has no values. |
 | `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. It builds and initializes the network but runs no controls, so it misses errors that show up only when they run. It leaves files alone. Exits with 1 if there is any error. |
 | `tracediff <a> <b>` | Finds the first difference between two [traces](#comparing-two-runs). |
 
@@ -170,7 +170,7 @@ In the [measured workload](#in-time-windows) it is 1.4 times as fast as the norm
 
 The run is refused, with the reason, in these cases:
 
-- A protocol with cycles or messages is not a [`LocalProtocol`](crates/pscore/src/local.rs), one that changes only its own node. `AverageED` is one, `SimpleNewscast` is not.
+- A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED` is one, `SimpleNewscast` is not.
 - The transport is not a `UniformRandomTransport` with a `mindelay` of at least 1, or an `UnreliableTransport` over one.
 - It is a cycle-driven run, a traced run, or a run with `PEERSIM_COMPAT=1.0.5`.
 
@@ -182,22 +182,24 @@ Your protocols and controls go into a program of your own, which can also use ev
 
 ```sh
 cargo new mysim && cd mysim
-cargo add --git https://github.com/nitinnat/peersim-rs pscore
+cargo add --git https://github.com/nitinnat/peersim-rs peersim-core
 ```
+
+This uses the `main` branch. In release v0.1.0 the crates still have their old names, `pscore` and `psrange`.
 
 You can also write the dependency into `Cargo.toml` yourself:
 
 ```toml
 [dependencies]
-pscore = { git = "https://github.com/nitinnat/peersim-rs" }
-psrange = { git = "https://github.com/nitinnat/peersim-rs" } # only for sweeps and checks
+peersim-core = { git = "https://github.com/nitinnat/peersim-rs" }
+peersim-range = { git = "https://github.com/nitinnat/peersim-rs" } # only for sweeps and checks
 ```
 
 Replace `src/main.rs` with:
 
 ```rust,no_run
-use pscore::cli::{self, Components};
-use pscore::*;
+use peersim_core::cli::{self, Components};
+use peersim_core::*;
 
 struct Hello;
 
@@ -245,7 +247,7 @@ protocol.hello user.Hello
 Where to go next:
 
 - The [example crate](examples/own-components) has a cycle-driven protocol, an event-driven one with a timer and messages that can also run in [time windows](#faster-event-driven-runs), controls, configuration files, and the sweep and check commands.
-- The [`pscore` documentation](crates/pscore/src/lib.rs) has a table of Java concepts and their Rust equivalents. `cargo doc --open -p pscore` shows it in a browser.
+- The [`peersim-core` documentation](crates/peersim-core/src/lib.rs) has a table of Java concepts and their Rust equivalents. `cargo doc --open -p peersim-core` shows it in a browser.
 
 For parameter sweeps with your own components:
 
@@ -256,7 +258,7 @@ For parameter sweeps with your own components:
 Two things to know when nodes come and go:
 
 - To create a node from inside a protocol, call `sim.clone_node_with(from, pid, self)`. Controls use `sim.clone_node(from)`.
-- Under churn, the stock components reuse the memory of dead nodes that nothing refers to. With your own components, memory grows with every node created until you implement `clone_into` and `node_refs` and set `registry.reuse_slots` after registering them ([conditions](crates/pscore/src/sim.rs)).
+- Under churn, the stock components reuse the memory of dead nodes that nothing refers to. With your own components, memory grows with every node created until you implement `clone_into` and `node_refs` and set `registry.reuse_slots` after registering them ([conditions](crates/peersim-core/src/sim.rs)).
 
 ## Compatibility
 
@@ -390,12 +392,12 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results -w /work peersim-
 
 | Path | Contents |
 | --- | --- |
-| [`crates/peersim-cli`](crates/peersim-cli), [`crates/psrange`](crates/psrange) | The command-line tools |
-| [`crates/pscore`](crates/pscore) | Engines, network, protocol traits and stock components |
-| [`crates/psconfig`](crates/psconfig) | Configuration files and expressions |
-| [`crates/pskernel`](crates/pskernel), [`crates/psgraph`](crates/psgraph) | Event queue, scheduling, statistics and graph algorithms |
-| [`crates/pstrace`](crates/pstrace) | Trace writer, reader and `tracediff` ([format](docs/TRACE_FORMAT.md)) |
-| `crates/java*` | Java's random numbers, math, number formatting and collection order |
+| [`crates/peersim-cli`](crates/peersim-cli), [`crates/peersim-range`](crates/peersim-range) | The command-line tools |
+| [`crates/peersim-core`](crates/peersim-core) | Engines, network, protocol traits and stock components |
+| [`crates/peersim-config`](crates/peersim-config) | Configuration files and expressions |
+| [`crates/peersim-kernel`](crates/peersim-kernel), [`crates/peersim-graph`](crates/peersim-graph) | Event queue, scheduling, statistics and graph algorithms |
+| [`crates/peersim-trace`](crates/peersim-trace) | Trace writer, reader and `tracediff` ([format](docs/TRACE_FORMAT.md)) |
+| `crates/peersim-java*` | Java's random numbers, math, number formatting and collection order |
 | [`examples/own-components`](examples/own-components) | A simulator with its own protocols and controls |
 | [`conformance`](conformance), [`oracle`](oracle), [`bench`](bench) | Java comparisons, fuzzer, test corpus and benchmarks |
 
@@ -419,4 +421,4 @@ PeerSim was created by Márk Jelasity, Alberto Montresor, Gian Paolo Jesi and Sp
 
 ## License
 
-PeerSim Rust is licensed under the [GNU General Public License, version 2](LICENSE). It is a port of PeerSim, which is licensed under the GNU LGPL, version 2. The math routines derived from fdlibm keep their [original notice](crates/javamath/NOTICE).
+PeerSim Rust is licensed under the [GNU General Public License, version 2](LICENSE). It is a port of PeerSim, which is licensed under the GNU LGPL, version 2. The math routines derived from fdlibm keep their [original notice](crates/peersim-javamath/NOTICE).

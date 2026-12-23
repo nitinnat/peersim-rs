@@ -2,13 +2,14 @@
 name = "own-components"
 version = "0.1.0"
 edition = "2021"
+description = "Example of a simulator with its own protocols and controls"
 license.workspace = true
 repository.workspace = true
 publish = false
 
 # In your own crate, use:
-#   pscore = { git = "https://github.com/nitinnat/peersim-rs" }
-#   psrange = { git = "https://github.com/nitinnat/peersim-rs" }
+#   peersim-core = { git = "https://github.com/nitinnat/peersim-rs" }
+#   peersim-range = { git = "https://github.com/nitinnat/peersim-rs" }
 [dependencies]
-pscore = { path = "../../crates/pscore" }
-psrange = { path = "../../crates/psrange" }
+peersim-core = { version = "0.1.0", path = "../../crates/peersim-core" }
+peersim-range = { version = "0.1.0", path = "../../crates/peersim-range" }

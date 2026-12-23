@@ -1,4 +1,4 @@
-use pscore::*;
+use peersim_core::*;
 
 /// Event-driven: whenever its timer fires, a node sends its value to a random neighbour,
 /// which keeps the larger of the two. As in Java, events for a node that is down are lost, so

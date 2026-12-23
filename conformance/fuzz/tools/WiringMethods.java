@@ -6,7 +6,7 @@ import java.nio.file.Paths;
 /**
  * Lists every public method on the oracle's classpath that WireByMethod would accept: static,
  * a peersim.graph.Graph first, then int, long or double arguments and optionally a Random last.
- * Usage: java WiringMethods.java crates/pscore/src/classpath.txt
+ * Usage: java WiringMethods.java crates/peersim-core/src/classpath.txt
  */
 public class WiringMethods {
 	public static void main(String[] args) throws Exception {

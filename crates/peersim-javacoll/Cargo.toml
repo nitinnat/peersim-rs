@@ -1,0 +1,9 @@
+[package]
+name = "peersim-javacoll"
+version = "0.1.0"
+edition = "2021"
+description = "Java's HashMap, HashSet and Hashtable with the iteration order of JDK 21"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
