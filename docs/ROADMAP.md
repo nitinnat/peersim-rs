@@ -82,31 +82,39 @@ never released.
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 
-## 3. Performance
+## 3. Performance (done)
 
-The target is 100 times faster than Java for parameter sweeps, measured as runs
-completed per second. It is a goal, not a prediction. Single-run speed is reported
-separately. Steps, each measured before the next:
+The target was 100 times faster than Java for parameter sweeps, measured as runs
+completed per second. Single-run speed is reported separately. The steps, each measured
+before the next:
 
 1. Profile the event-driven engine, whose lead over Java fell from 3.1 to 1.7 times as networks grew (done).
 2. Improve the event queue and memory layout, keeping results identical (done).
 3. Run independent simulations in a sweep on all cores (done in `rangesim`).
-4. Add an optional parallel mode within one simulation. It uses separate random streams, so its results are reproducible but differ from Java's. The first step is done: `simulation.threads=1` runs event-driven simulations in time windows on one thread. Threads may follow.
+4. Add an optional mode for faster event-driven runs (done). `simulation.threads=1` runs them in time windows on one thread. It uses separate random streams, so its results are reproducible but differ from Java's. On the workload with long delays it is 1.1 to 4 times as fast as the normal engine.
 
-A [third benchmark set](../bench/results/arm64-after-speed-work) covers steps 1 to 3, on one
-ARM64 machine with 15 cores. [10,000 fresh random configurations](../conformance/results/after-speed-work.txt)
-had no divergences from Java on the same revision, with 136 skipped.
+Several threads within one simulation were tried and not merged. Eight threads were 2.8 times as fast
+as one at 250,000 nodes, where a limit set in advance asked for 4 times, and 15 threads were slower
+than one at 50,000. The code and a TLA+ model are on branch `feature/time-window-threads`.
+
+The [final benchmark set](../bench/results/arm64-final) covers all steps, on one ARM64 machine with
+15 cores. Of [10,000 fresh random configurations](../conformance/results/final.txt) on the same
+revision, 1 differed from Java and 144 were skipped. It is [a run that fails in
+both](QUIRKS.md#not-reproduced), and `parity-1.0.5` has the same difference.
 
 | Sweep | Nodes | Against `RangeSimulator` | Against 15 Java runs at once | 100 times goal |
 | --- | ---: | ---: | ---: | --- |
-| Cycle-driven | 1,000 | 728 | 123 | met |
-| Cycle-driven | 10,000 | 244 | 45 | met |
-| Cycle-driven | 250,000 | 44 | 7.6 | not met |
-| Event-driven | 1,000 | 301 | 57 | met |
-| Event-driven | 10,000 | 50 | 11 | not met |
-| Event-driven | 250,000 | 24 | 3.1 | not met |
+| Cycle-driven | 1,000 | 1,721 | 277 | met |
+| Cycle-driven | 10,000 | 299 | 54 | met |
+| Cycle-driven | 250,000 | 48 | 8.5 | not met |
+| Event-driven | 1,000 | 368 | 69 | met |
+| Event-driven | 10,000 | 61 | 13 | not met |
+| Event-driven | 250,000 | 22 | 2.8 | not met |
 
 `rangesim` uses all cores and Java's `RangeSimulator` runs one simulation at a time, so the
-comparison with 15 Java runs at once is the fairer one. Single runs are now 6.3 to 29.6 times faster than Java in the
-cycle-driven workload and 3.4 to 18.6 times in the event-driven one, or 2.6 to 20.7 times with
-long message delays.
+comparison with 15 Java runs at once is the fairer one. Only the cycle-driven sweep with 1,000 nodes
+passes 1,000 times.
+
+Single runs are now 7.0 to 61 times faster than Java in the cycle-driven workload and 3.6 to 29
+times in the event-driven one. With long message delays it is 3.4 to 29 times, or 6.8 to 33 times
+in time windows.

@@ -346,6 +346,8 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 
 ## 2026-12-23 — Third benchmark set
 
+Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
+
 - `bench/results/arm64-after-speed-work` has the default mode after the speed work, with compatibility mode and `parity-1.0.5` in the same session (#70). It adds 1,000 nodes and `ed_delay`, whose messages take 100 to 2,000 time units. Traces and output match Java everywhere.
 - Against `parity-1.0.5`, `cd_basic` takes 21% to 27% less time from 10,000 nodes on, `ed_basic` 30% to 56% and `ed_delay` 21% to 47%.
 - `bench/run.sh --sweep` measures sweeps over `random.seed` in runs per second: Java's `RangeSimulator`, one Java process per core at once, and `rangesim`. Each sweep is made long enough to take 5 seconds, so the numbers of points differ, and the outputs must agree on the points they share.
@@ -385,3 +387,16 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - A component of a user that opens a file without `Sim::create_file` can still write one during a check. Compatibility mode does what Java does.
 - `rangesim` reports a range without values by name and exits 1, wherever it stands (#78). `checkconfig` prints the same message.
 - The README shows how to record traces and compare them with `tracediff` (#79).
+
+## 2026-12-23 — Final benchmark set
+
+- `bench/results/arm64-final` replaces the third set (#81). All of it was recorded at abe1786, with a clean checkout, on mains power and in normal power mode. The first two stages stay as they were.
+- Single runs also time `simulation.threads=1` for `ed_delay`. `ed_basic` cannot use it, because its transport can deliver at once. The output differs from Java's, so the script compares the observer and the number of nodes in each line, and requires the same output in every run.
+- Single runs now read their files inside the container, as sweeps do. The shared folder added 0.8 ms to every Rust start, half of a run with 1,000 nodes, and nothing measurable to Java.
+- Review found that Linux carries the peak memory of the starting process over to the command, so every run below 20 MiB was recorded with the 20 MiB of Python. `bench/launch.c` now starts and times each run. Small Rust values in the older sets still have this error.
+- Default mode is 3.4 to 61 times as fast as Java in single runs and takes 28% to 61% less time than `parity-1.0.5` from 10,000 nodes on. Time windows are 1.1, 1.4, 1.7, 3.0 and 4.0 times as fast as the normal engine at 1,000, 10,000, 50,000, 250,000 and 1,000,000 nodes, for up to 2.2 times the memory.
+- Sweeps reach 22 to 1,721 times `RangeSimulator` and 2.8 to 277 times 15 Java runs at once. Only `cd_basic` with 1,000 nodes passes 1,000 times.
+- `ed_basic` sweeps with 250,000 nodes got 7% slower than in the third set (4.8 instead of 5.2 runs per second), although single runs of that size got 12% faster. All five rounds agree. The cause was not looked into. Shared cache or memory bandwidth of 15 runs at once is a guess.
+- The first recording lost the file for 250,000 nodes. A wrapper renamed each `benchmark.json` in the shared output folder, and the next run wrote into the renamed file. That size was recorded again, and the results for 1,000,000 nodes, which had landed under its name, got theirs back. Use a new output folder for every run.
+- 10,000 fresh random configurations gave 1 difference from Java, with 144 skipped (`conformance/results/final.txt`). Both versions reject that run, but at different controls, and `parity-1.0.5` has the same difference. It is listed in QUIRKS and not fixed here, because a change to the simulator would not match the recorded revision.
+- Several threads within one simulation were tried and not merged. 8 threads were 2.8 times as fast as one at 250,000 nodes, where a limit set in advance asked for 4 times, and 15 threads were slower than one at 50,000. The code and a TLA+ model are on branch `feature/time-window-threads`.
