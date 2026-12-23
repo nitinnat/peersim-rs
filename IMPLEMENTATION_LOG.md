@@ -267,6 +267,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `cd_basic` takes 15% to 17% less time from 10,000 to 1,000,000 nodes, setup included, and 21% to 24% less with 100 cycles. Two averaging protocols and `ed_basic` do not get slower.
 - `tests/checkout.rs` compares the cycle with a plain per-node loop over random failures, removals, node creation and resets, in all three visiting orders.
 - Review found that the cycle kept the protocol classes it had read before a reset, although a callback can change the configuration first. They are now read again after a reset.
+
 ## 2026-12-22 — Parallel sweeps
 
 - `rangesim` runs points on all cores, or `--jobs N` at a time (#53). Output, seeds, failures and warnings are the same as one at a time. A finished point waits for the earlier ones, and at most 64 MiB of output waits in memory before the points writing it are held back.
