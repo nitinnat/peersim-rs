@@ -11,7 +11,7 @@ use crate::protocol::{
 };
 use crate::registry::{ClassEntry, Ctor, Registry};
 use javarand::{JavaRandom, Observer, RandomSource};
-use psconfig::{ClassRegistry, Config, ConfigError, FastConfig, LoadError, Properties};
+use psconfig::{Config, ConfigError, FastConfig, LoadError, Properties};
 use pskernel::{Clock, Heap, HeapError, Scheduler, SchedulerError, SchedulerParams};
 use pstrace::{NullTracer, StdoutLines, Tracer};
 use std::any::{Any, TypeId};
@@ -495,7 +495,6 @@ pub struct Sim<R: SimRng> {
     /// `CDScheduler.sch`: the schedule of each `CdProtocol`, set once per run.
     pub(crate) cd_schedules: Option<Vec<Option<Scheduler>>>,
     registry: Rc<Registry<R>>,
-    classes: ClassRegistry,
     fast: OnceCell<Result<FastConfig, ConfigError>>,
     queue: Option<EventQueue<R>>,
     /// Whether the static initializer of `CommonState` has run.
@@ -543,11 +542,12 @@ impl<R: SimRng> Sim<R> {
     /// when `rng` does not trace.
     pub fn new(
         config: Config,
-        registry: Registry<R>,
+        registry: impl Into<Rc<Registry<R>>>,
         rng: R,
         stdout: Box<dyn Write>,
         trace_step: i64,
     ) -> Self {
+        let registry = registry.into();
         Sim {
             compat_1_0_5: config.properties().compat_1_0_5,
             config,
@@ -571,8 +571,7 @@ impl<R: SimRng> Sim<R> {
                 cycle_t: -1,
             },
             cd_schedules: None,
-            classes: registry.class_registry(),
-            registry: Rc::new(registry),
+            registry,
             fast: OnceCell::new(),
             queue: None,
             common_state: false,
@@ -728,7 +727,7 @@ impl<R: SimRng> Sim<R> {
         if self.config.properties().get(name) == Some("java.io.PrintStream") {
             return Ok(self.config.get_class_string(name)?.to_owned());
         }
-        Ok(self.config.get_class_name(name, &self.classes)?)
+        Ok(self.config.get_class_name(name, self.registry.classes())?)
     }
 
     fn instantiate<T: ?Sized>(

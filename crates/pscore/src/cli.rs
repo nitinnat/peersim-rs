@@ -10,19 +10,21 @@
 
 use crate::engine::{self, Engine};
 use crate::registry::Registry;
-use crate::sim::{Sim, SimRng, TraceObserver};
+use crate::sim::{Sim, SimRng, TraceObserver, UntracedRng};
 use javarand::JavaRandom;
 use psconfig::{Config, Properties};
 use pstrace::{Mode, NullTracer, TraceWriter, Tracer};
+use std::cell::OnceCell;
 use std::fs::File;
 use std::io::{self, BufWriter};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::rc::Rc;
 
 /// The components a binary adds to the stock ones.
 pub trait Components {
     /// Whether one process may run many points of a sweep, which saves starting one for each.
     /// That needs components that keep nothing between runs outside of [`Sim`], such as in a
-    /// `static`, and a `main` that prints nothing itself.
+    /// `static`, and a `main` that prints nothing itself. `register` then runs once per process.
     const REUSE_PROCESS: bool = false;
 
     fn register<R: SimRng>(registry: &mut Registry<R>);
@@ -94,14 +96,16 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
 /// Runs the simulator on command-line arguments (without the program name) and returns the
 /// exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
-    run_point::<C>(args, None)
+    run_point::<C>(args, None, &OnceCell::new())
 }
 
 /// [`run`] for one point of a sweep. `before_files` is called before the simulator creates its
-/// first file, and returns once the points before this one have ended.
+/// first file, and returns once the points before this one have ended. Points that run in the
+/// same process share `registry`, which the first one fills.
 pub fn run_point<C: Components>(
     args: Vec<String>,
     before_files: Option<Box<dyn FnOnce()>>,
+    registry: &OnceCell<Rc<Registry<UntracedRng>>>,
 ) -> i32 {
     let compat_1_0_5 = match compat_from_env() {
         Ok(compat) => compat,
@@ -146,7 +150,8 @@ pub fn run_point<C: Components>(
     };
     let Some(path) = options.trace_out else {
         let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
-        return simulate::<C, _>(properties, rng, 0, before_files);
+        let registry = || Rc::clone(registry.get_or_init(|| Rc::new(registered::<C, _>())));
+        return simulate(properties, registry, rng, 0, before_files);
     };
 
     let engine = Engine::of(|name| properties.contains_key(name));
@@ -175,7 +180,7 @@ pub fn run_point<C: Components>(
     };
     let tracer = TraceWriter::new(BufWriter::new(file), options.mode);
     let rng = JavaRandom::with_observer(0, TraceObserver(tracer));
-    simulate::<C, _>(properties, rng, options.step, before_files)
+    simulate(properties, registered::<C, _>, rng, options.step, before_files)
 }
 
 /// The value of [`Properties::compat_1_0_5`] that `PEERSIM_COMPAT` asks for.
@@ -187,8 +192,15 @@ pub fn compat_from_env() -> Result<bool, String> {
     }
 }
 
-fn simulate<C: Components, R: SimRng>(
+fn registered<C: Components, R: SimRng>() -> Registry<R> {
+    let mut registry = Registry::new();
+    C::register(&mut registry);
+    registry
+}
+
+fn simulate<R: SimRng, T: Into<Rc<Registry<R>>>>(
     properties: Properties,
+    registry: impl FnOnce() -> T,
     mut rng: R,
     trace_step: i64,
     before_files: Option<Box<dyn FnOnce()>>,
@@ -201,8 +213,7 @@ fn simulate<C: Components, R: SimRng>(
             return 1;
         }
     };
-    let mut registry = Registry::new();
-    C::register(&mut registry);
+    let registry = registry();
     let stdout: Box<dyn io::Write> = if rng.tracer().enabled() {
         Box::new(BufWriter::new(io::stdout()))
     } else {
