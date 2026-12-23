@@ -3,24 +3,24 @@ use pscore::*;
 /// Event-driven: whenever its timer fires, a node sends its value to a random neighbour,
 /// which keeps the larger of the two. As in Java, events for a node that is down are lost, so
 /// its timer stops for good.
+///
+/// The handlers only change their own node, so this is a [`LocalProtocol`], which can also run
+/// in time windows (`simulation.threads=1`).
 pub struct MaxPush {
     period: i64,
-    value: Vec<f64>,
 }
 
-struct Timer;
-
-struct Push(f64);
-
-impl Event for Timer {
-    fn java_class(&self) -> &'static str {
-        "user.Timer"
-    }
+pub enum Message {
+    Timer,
+    Push(f64),
 }
 
-impl Event for Push {
+impl Event for Message {
     fn java_class(&self) -> &'static str {
-        "user.Push"
+        match self {
+            Message::Timer => "user.Timer",
+            Message::Push(_) => "user.Push",
+        }
     }
 }
 
@@ -31,76 +31,39 @@ impl MaxPush {
         if period < 1 {
             return Err(SimError::illegal_parameter(name, "must be at least 1"));
         }
-        Ok(MaxPush {
-            period,
-            value: vec![0.0],
-        })
-    }
-
-    fn push<R: SimRng>(&self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
-        let linkable = sim.protocols.linkable(sim.linkable_pid(pid)?)?;
-        let degree = linkable.degree(node, &sim.network);
-        if degree > 0 {
-            let i = sim.rng.next_int_bound(degree as i32) as usize;
-            let peer = linkable.neighbor(node, i, &sim.network);
-            let push = Box::new(Push(self.value[node.slot()]));
-            sim.send(sim.transport_pid(pid)?, node, peer, push, pid)?;
-        }
-        Ok(())
+        Ok(MaxPush { period })
     }
 }
 
-impl<R: SimRng> Protocol<R> for MaxPush {
+impl LocalProtocol for MaxPush {
+    /// The value.
+    type Node = f64;
+    type Message = Message;
+    const CYCLES: bool = false;
+
     fn java_class(&self) -> &'static str {
         "user.MaxPush"
     }
 
-    fn clone_node(&mut self, from: NodeId) {
-        self.value.push(self.value[from.slot()]);
-    }
-
-    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
-        None
-    }
-
-    fn ed(&mut self) -> Option<&mut dyn EdProtocol<R>> {
-        Some(self)
-    }
-
-    fn single_value(&self) -> Option<&dyn SingleValue> {
-        Some(self)
-    }
-
-    fn single_value_mut(&mut self) -> Option<&mut dyn SingleValue> {
-        Some(self)
-    }
-}
-
-impl SingleValue for MaxPush {
-    fn value(&self, node: NodeId) -> f64 {
-        self.value[node.slot()]
-    }
-
-    fn set_value(&mut self, node: NodeId, value: f64) {
-        self.value[node.slot()] = value;
-    }
-}
-
-impl<R: SimRng> EdProtocol<R> for MaxPush {
-    fn process_event(
-        &mut self,
-        node: NodeId,
-        pid: Pid,
-        event: Box<dyn Event>,
-        sim: &mut Sim<R>,
-    ) -> SimResult<()> {
-        if event.is::<Timer>() {
-            self.push(node, pid, sim)?;
-            sim.add_event(self.period, Box::new(Timer), node, pid)?;
-        } else if let Some(&Push(value)) = event.downcast_ref() {
-            self.value[node.slot()] = self.value[node.slot()].max(value);
+    fn message(&self, value: &mut f64, message: Message, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        match message {
+            Message::Timer => {
+                if let Some(peer) = ctx.random_neighbor()? {
+                    ctx.send(peer, Message::Push(*value))?;
+                }
+                ctx.send_self(self.period, Message::Timer)?;
+            }
+            Message::Push(received) => *value = value.max(received),
         }
         Ok(())
+    }
+
+    fn value(value: &f64) -> Option<f64> {
+        Some(*value)
+    }
+
+    fn set_value(node: &mut f64, value: f64) {
+        *node = value;
     }
 }
 
@@ -119,10 +82,10 @@ impl StartTimers {
 
 impl<R: SimRng> Control<R> for StartTimers {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-        let period = sim.protocols.column::<MaxPush>(self.pid)?.period;
+        let period = sim.protocols.column::<Local<MaxPush>>(self.pid)?.protocol().period;
         for i in 0..sim.network.size() {
             let delay = sim.rng.next_long_bound(period);
-            sim.add_event(delay, Box::new(Timer), sim.network.get(i), self.pid)?;
+            sim.add_event(delay, Box::new(Message::Timer), sim.network.get(i), self.pid)?;
         }
         Ok(false)
     }

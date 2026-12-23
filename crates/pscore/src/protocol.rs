@@ -5,10 +5,12 @@
 //! take the node they act for. Reaching into another node's state of the same protocol is
 //! therefore plain indexing; other protocols are reached through `Sim::protocols`.
 
+use crate::engine::windows::Lane;
 use crate::error::{throw, SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::reflect::Method;
 use crate::sim::{Sim, SimRng, State};
+use javarand::RandomSource;
 use std::any::Any;
 
 /// A protocol id: the position of the protocol in the configuration's protocol order.
@@ -82,6 +84,24 @@ pub trait Protocol<R: SimRng>: Any {
     /// own `send`. An `UnreliableTransport` layered over itself needs that.
     fn detached_transport(&self) -> Option<Box<dyn Transport<R>>> {
         None
+    }
+
+    /// The column as the neighbor lists of a [`LocalProtocol`](crate::LocalProtocol) in time
+    /// windows (`simulation.threads`). `None` means that it cannot be used there.
+    fn shared_linkable(&self) -> Option<&(dyn Linkable + Sync)> {
+        None
+    }
+
+    /// What this transport does with a message, for time windows. It must not change during a
+    /// run. `None` means that it cannot be used there.
+    fn delivery(&self) -> Option<Delivery> {
+        None
+    }
+
+    /// Only [`Local`](crate::Local) has one.
+    #[doc(hidden)]
+    fn lane(&self, _: Pid, _: &Sim<R>, _endtime: i64) -> SimResult<Option<Box<dyn Lane<R>>>> {
+        Ok(None)
     }
 
     /// The public methods of the Java class, for configurations that name one (`getter`,
@@ -211,6 +231,15 @@ pub trait Transport<R: SimRng> {
     fn latency(&mut self, src: NodeId, dest: NodeId, sim: &mut Sim<R>) -> SimResult<i64>;
 }
 
+/// See [`Protocol::delivery`].
+#[derive(Clone, Copy, Debug)]
+pub enum Delivery {
+    /// After a uniform random delay, both ends included.
+    Uniform { min: i64, max: i64 },
+    /// Lost with the probability `loss`, and otherwise what the transport `over` does.
+    Lossy { loss: f32, over: Pid },
+}
+
 /// An object travelling through the event queue.
 pub trait Event: Any {
     /// Fully-qualified name of the Java class this stands for; traces record it.
@@ -291,4 +320,41 @@ pub trait NextCycleEvent<R: SimRng> {
     fn java_class(&self) -> &'static str;
     fn clone_event(&self) -> Box<dyn NextCycleEvent<R>>;
     fn next_delay(&mut self, step: i64, sim: &mut Sim<R>) -> i64;
+
+    /// The same without the simulation, for time windows (`simulation.threads`). `None` means
+    /// that it cannot be used there.
+    fn cadence(&self) -> Option<Cadence> {
+        None
+    }
+}
+
+/// When the next cycle of a node starts.
+#[derive(Clone, Copy, Debug)]
+pub enum Cadence {
+    /// One step later.
+    Fixed,
+    /// After 1 to twice the step, less one.
+    Random,
+    /// At a random point of every interval of one step. Holds the start of the last interval.
+    Regular(Option<i64>),
+}
+
+impl Cadence {
+    pub fn next_delay(&mut self, step: i64, now: i64, rng: &mut impl RandomSource) -> i64 {
+        match self {
+            Cadence::Fixed => step,
+            Cadence::Random => 1 + rng.next_long_bound((step << 1) - 1),
+            Cadence::Regular(window_start) => {
+                let earliest = window_start.unwrap_or(now) + step;
+                let start = if earliest > now {
+                    earliest
+                } else {
+                    now - (now - earliest) % step + step
+                };
+                *window_start = Some(start);
+                let offset = step - 1 - rng.next_long_bound(step);
+                start - now + offset
+            }
+        }
+    }
 }

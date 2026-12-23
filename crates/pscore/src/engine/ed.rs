@@ -1,7 +1,8 @@
 //! `peersim.edsim.EDSimulator` with its `ControlEvent`.
 
 use super::cd::reset_network;
-use super::{run_initializers, Schedule, Times};
+use super::windows::{self, Windows};
+use super::{run_initializers, Engine, Schedule, Times};
 use crate::error::{SimError, SimResult};
 use crate::network::{FailState, NodeId};
 use crate::protocol::Control;
@@ -26,14 +27,18 @@ fn new_heap<R: SimRng, T>(sim: &mut Sim<R>) -> SimResult<Heap<T>> {
     Heap::new(pbits, size).map_err(|e| SimError::illegal_argument(e.to_string()))
 }
 
-struct Log {
+pub(super) struct Log {
     endtime: i64,
     logtime: i64,
     next: i64,
 }
 
 impl Log {
-    fn report(&mut self, time: i64) {
+    pub fn new(endtime: i64, logtime: i64) -> Self {
+        Log { endtime, logtime, next: 0 }
+    }
+
+    pub fn report(&mut self, time: i64) {
         if time < self.next {
             return;
         }
@@ -57,6 +62,7 @@ impl Log {
 }
 
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
+    let in_windows = windows::requested(sim, Engine::EventDriven)?;
     let heap = match new_heap(sim) {
         Err(SimError::Config(error))
             if sim.config.is_checking() && sim.compat_1_0_5 && sim.config.contains(PAR_PQ) =>
@@ -86,15 +92,16 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let endtime = if sim.is_recovering() { 0 } else { endtime };
     let max_priority = heap.max_priority();
     sim.open_queue(heap, endtime);
-    let mut log = Log {
-        endtime,
-        logtime: sim.config.get_long_or("simulation.logtime", i64::MAX)?,
-        next: 0,
-    };
+    let mut log = Log::new(endtime, sim.config.get_long_or("simulation.logtime", i64::MAX)?);
     eprintln!("EDSimulator: resetting");
     sim.state.phase = PHASE_UNKNOWN;
     sim.state.clock.set_time(0);
     reset_network(sim)?;
+    let windows = if in_windows {
+        Some(Windows::new(sim, endtime)?)
+    } else {
+        None
+    };
     eprintln!("EDSimulator: running initializers");
     run_initializers(sim)?;
 
@@ -107,13 +114,16 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     if controls.len() as i64 > max_priority + 1 {
         return Err(SimError::illegal_argument("Too many control objects"));
     }
-    for (order, (_, schedule)) in controls.iter().enumerate() {
-        if schedule.next >= 0 {
-            sim.schedule_control(schedule.next, order)?;
+    if let Some(windows) = windows {
+        windows.run(sim, &mut controls, &mut log)?;
+    } else {
+        for (order, (_, schedule)) in controls.iter().enumerate() {
+            if schedule.next >= 0 {
+                sim.schedule_control(schedule.next, order)?;
+            }
         }
+        while !execute_next(sim, &mut controls, &mut log)? {}
     }
-
-    while !execute_next(sim, &mut controls, &mut log)? {}
 
     sim.state.phase = POST_SIMULATION;
     for (control, schedule) in &mut controls {
@@ -130,7 +140,7 @@ fn execute_next<R: SimRng>(
     controls: &mut [(Box<dyn Control<R>>, Schedule)],
     log: &mut Log,
 ) -> SimResult<bool> {
-    sim.free_slots();
+    sim.free_slots(|_| {});
     let Some((time, event)) = sim.next_event() else {
         eprintln!(
             "EDSimulator: queue is empty, quitting at time {}",

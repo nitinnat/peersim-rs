@@ -233,3 +233,17 @@ fn time_limits_and_unchecked_priorities() {
 fn a_heap_of_size_0_cannot_grow() {
     Pair::new(8, 0).add(0, 0);
 }
+
+#[test]
+fn drain_empties_the_heap() {
+    let mut heap = Heap::new(8, 1).unwrap();
+    for _ in 0..2 {
+        for i in 0..5 {
+            heap.add_with_priority(10 - i, i, 3 * i).unwrap();
+        }
+        let mut drained: Vec<_> = heap.drain().collect();
+        drained.sort();
+        assert_eq!(drained, [(6, 12, 4), (7, 9, 3), (8, 6, 2), (9, 3, 1), (10, 0, 0)]);
+        assert_eq!((heap.size(), heap.remove_first()), (0, None));
+    }
+}

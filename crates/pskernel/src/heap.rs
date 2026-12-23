@@ -93,6 +93,16 @@ impl<T> Heap<T> {
         self.entries().filter_map(|entry| entry.payload.as_ref())
     }
 
+    /// Removes all events, each with its time and priority, in array order.
+    pub fn drain(&mut self) -> impl Iterator<Item = (i64, i64, T)> + '_ {
+        let (pbits, mask) = (self.pbits, self.max_priority());
+        let len = std::mem::take(&mut self.len);
+        let places = self.pairs.iter_mut().flat_map(|pair| &mut pair.0);
+        places.skip(1).take(len).filter_map(move |entry| {
+            Some((entry.key >> pbits, entry.key & mask, entry.payload.take()?))
+        })
+    }
+
     fn entries(&self) -> impl Iterator<Item = &Entry<T>> {
         let places = self.pairs.iter().flat_map(|pair| &pair.0);
         places.skip(1).take(self.len)

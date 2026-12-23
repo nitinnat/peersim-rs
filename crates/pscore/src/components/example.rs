@@ -4,8 +4,8 @@ use super::stats_string;
 use super::vector::{value_stats, SingleValueHolder};
 use crate::error::SimResult;
 use crate::network::NodeId;
-use crate::prefetch::prefetch;
-use crate::protocol::{CdProtocol, Control, EdProtocol, Event, Pid, Protocol, SingleValue};
+use crate::local::{LocalCtx, LocalProtocol};
+use crate::protocol::{CdProtocol, Control, Event, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng};
 
 /// Averaging by pairwise exchange: a node and a random neighbour both take their mean.
@@ -127,24 +127,9 @@ impl<R: SimRng> Control<R> for PeakDistributionInitializer {
 
 /// The event-driven averaging protocol: each cycle a node sends its value to a random
 /// neighbour, which answers with its own; both then move half way.
-pub struct AverageED {
-    holder: SingleValueHolder,
-    /// Boxes of answered messages, to send the next ones in. At most as many as were once
-    /// under way together.
-    spare: Vec<Box<AverageMessage>>,
-}
+pub struct AverageED;
 
-impl AverageED {
-    #[allow(clippy::new_without_default)]
-    pub fn new() -> Self {
-        AverageED {
-            holder: SingleValueHolder::new("example.edaggregation.AverageED"),
-            spare: Vec::new(),
-        }
-    }
-}
-
-struct AverageMessage {
+pub struct AverageMessage {
     value: f64,
     /// `None` in the answer, which must not be answered again.
     sender: Option<NodeId>,
@@ -160,85 +145,43 @@ impl Event for AverageMessage {
     }
 }
 
-impl<R: SimRng> Protocol<R> for AverageED {
+impl LocalProtocol for AverageED {
+    type Node = f64;
+    type Message = AverageMessage;
+    const CYCLES: bool = true;
+
     fn java_class(&self) -> &'static str {
         "example.edaggregation.AverageED"
     }
 
-    fn clone_node(&mut self, from: NodeId) {
-        self.holder.clone_node(from);
-    }
-
-    fn clone_into(&mut self, from: NodeId, to: NodeId) {
-        self.holder.clone_into(from, to);
-    }
-
-    fn prefetch(&self, node: NodeId) {
-        prefetch(&self.holder.value, node.slot());
-    }
-
-    fn single_value(&self) -> Option<&dyn SingleValue> {
-        Some(&self.holder)
-    }
-
-    fn single_value_mut(&mut self) -> Option<&mut dyn SingleValue> {
-        Some(&mut self.holder)
-    }
-
-    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
-        Some(self)
-    }
-
-    fn ed(&mut self) -> Option<&mut dyn EdProtocol<R>> {
-        Some(self)
-    }
-}
-
-impl<R: SimRng> CdProtocol<R> for AverageED {
-    fn next_cycle(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
-        let linkable = sim.protocols.linkable(sim.linkable_pid(pid)?)?;
-        let degree = linkable.degree(node, &sim.network);
-        if degree > 0 {
-            let r = sim.rng.next_int_bound(degree as i32) as usize;
-            let peer = linkable.neighbor(node, r, &sim.network);
-            if !sim.network.is_up(peer) {
-                return Ok(());
+    fn cycle(&self, value: &mut f64, ctx: &mut impl LocalCtx<AverageMessage>) -> SimResult<()> {
+        if let Some(peer) = ctx.random_neighbor()? {
+            if ctx.network().is_up(peer) {
+                let sender = Some(ctx.node());
+                ctx.send(peer, AverageMessage { value: *value, sender })?;
             }
-            let msg = AverageMessage {
-                value: self.holder.value[node.slot()],
-                sender: Some(node),
-            };
-            let msg = match self.spare.pop() {
-                Some(mut spare) => {
-                    *spare = msg;
-                    spare
-                }
-                None => Box::new(msg),
-            };
-            sim.send(sim.transport_pid(pid)?, node, peer, msg, pid)?;
         }
         Ok(())
     }
-}
 
-impl<R: SimRng> EdProtocol<R> for AverageED {
-    fn process_event(
-        &mut self,
-        node: NodeId,
-        pid: Pid,
-        event: Box<dyn Event>,
-        sim: &mut Sim<R>,
+    fn message(
+        &self,
+        value: &mut f64,
+        message: AverageMessage,
+        ctx: &mut impl LocalCtx<AverageMessage>,
     ) -> SimResult<()> {
-        let mut msg = event.downcast::<AverageMessage>()?;
-        let value = &mut self.holder.value[node.slot()];
-        let received = msg.value;
-        if let Some(sender) = msg.sender.take() {
-            msg.value = *value;
-            sim.send(sim.transport_pid(pid)?, node, sender, msg, pid)?;
-        } else {
-            self.spare.push(msg);
+        if let Some(sender) = message.sender {
+            ctx.send(sender, AverageMessage { value: *value, sender: None })?;
         }
-        *value = (*value + received) / 2.0;
+        *value = (*value + message.value) / 2.0;
         Ok(())
+    }
+
+    fn value(value: &f64) -> Option<f64> {
+        Some(*value)
+    }
+
+    fn set_value(node: &mut f64, value: f64) {
+        *node = value;
     }
 }
