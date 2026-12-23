@@ -1,5 +1,5 @@
 use crate::network::NodeId;
-use crate::prefetch::prefetch;
+use pskernel::prefetch::prefetch;
 
 /// Words before the neighbors in a row: the length and the Java capacity.
 const HEADER: usize = 2;

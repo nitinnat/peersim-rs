@@ -7,6 +7,7 @@ pub mod heap;
 pub mod jmath;
 pub mod list_parser;
 pub mod perm;
+pub mod prefetch;
 pub mod scheduler;
 pub mod stats;
 pub mod time;

@@ -4,9 +4,9 @@ use super::stats_string;
 use super::vector::{value_stats, SingleValueHolder};
 use crate::error::SimResult;
 use crate::network::NodeId;
-use crate::prefetch::prefetch;
 use crate::protocol::{CdProtocol, Control, EdProtocol, Event, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng};
+use pskernel::prefetch::prefetch;
 
 /// Averaging by pairwise exchange: a node and a random neighbour both take their mean.
 pub struct AverageFunction {

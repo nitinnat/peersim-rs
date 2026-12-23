@@ -5,13 +5,13 @@ use crate::components::OutputFiles;
 use crate::engine::Schedule;
 use crate::error::{catch, SimError, SimResult};
 use crate::network::{FailState, Network, NodeId};
-use crate::prefetch::prefetch_ref;
 use crate::protocol::{
     Control, Event, Linkable, NextCycleEvent, NodeInitializer, Pid, Protocol, SingleValue,
 };
 use crate::registry::{ClassEntry, Ctor, Registry};
 use javarand::{JavaRandom, Observer, RandomSource};
 use psconfig::{ClassRegistry, Config, ConfigError, FastConfig, LoadError, Properties};
+use pskernel::prefetch::prefetch_ref;
 use pskernel::{Clock, Heap, HeapError, Scheduler, SchedulerError, SchedulerParams};
 use pstrace::{NullTracer, StdoutLines, Tracer};
 use std::any::{Any, TypeId};
@@ -378,8 +378,7 @@ pub(crate) struct WhileDown {
     pub execute: bool,
 }
 
-/// What the event queue holds. The target is in the variants so that an entry with its key
-/// takes 32 bytes, half a cache line.
+/// What the event queue holds. The target is in the variants so that this takes 24 bytes.
 pub(crate) enum Queued<R: SimRng> {
     /// `ControlEvent` of the control with this order.
     Control(usize),

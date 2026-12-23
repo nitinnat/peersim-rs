@@ -117,13 +117,9 @@ impl SplitMix {
 
 #[test]
 fn every_pbits_and_initial_size() {
-    let (settings, sizes, ops): (Vec<i32>, &[usize], _) = if cfg!(miri) {
-        (vec![8, 30], &[1, 16], 200)
-    } else {
-        ((8..31).collect(), &[1, 2, 3, 16, 1000, 65536], 20_000)
-    };
-    for pbits in settings {
-        for &size in sizes {
+    let ops = 20_000;
+    for pbits in 8..31 {
+        for size in [1, 2, 3, 16, 1000, 65536] {
             for (times, priorities) in [(1, 1), (1, 3), (4, 2), (50, 256), (1 << 20, 1 << pbits)] {
                 let mut rng = SplitMix((pbits as u64) << 32 | size as u64 * times + priorities);
                 let mut pair = Pair::new(pbits, size);
@@ -148,26 +144,42 @@ fn every_pbits_and_initial_size() {
     }
 }
 
-/// Removal works differently from 8192 entries on.
+/// Removal goes down three levels at a time, so where it ends depends on the length.
+#[test]
+fn every_length_up_to_1100() {
+    let mut rng = SplitMix(73);
+    for keys in [2, 5, 256] {
+        let mut pair = Pair::new(8, 1);
+        for len in 1..=1100 {
+            pair.add(0, rng.below(keys) as i64);
+            for _ in 0..8 {
+                pair.remove();
+                pair.add(0, rng.below(keys) as i64);
+            }
+            assert_eq!(pair.heap.size(), len);
+            pair.check();
+        }
+        while pair.remove().is_some() {
+            pair.check();
+        }
+    }
+}
+
+/// Removal works differently from 2^20 entries on.
 #[test]
 fn large_heaps() {
-    let (len, holds, workloads) = if cfg!(miri) {
-        (8_300, 200, &[(1000, 256)][..])
-    } else {
-        (
-            100_000,
-            300_000,
-            &[(1, 1), (1, 256), (3, 2), (1000, 256), (1 << 40, 256)][..],
-        )
-    };
-    for &(times, priorities) in workloads {
+    const LARGE: usize = 1 << 20;
+    let small = [(1, 1), (1, 256), (3, 2), (1000, 256), (1 << 40, 256)];
+    let small = small.map(|workload| (100_000, workload));
+    let large = [(1, 2), (1000, 256)].map(|workload| (LARGE + 50_000, workload));
+    for (len, (times, priorities)) in small.into_iter().chain(large) {
         let mut rng = SplitMix(times + priorities);
         let mut pair = Pair::new(8, 1);
         for _ in 0..len {
             pair.add(rng.below(times) as i64, rng.below(priorities) as i64);
         }
         pair.check();
-        for _ in 0..holds {
+        for _ in 0..300_000 {
             let time = pair.remove().unwrap() + rng.below(times) as i64;
             pair.add(time, rng.below(priorities) as i64);
         }
@@ -176,16 +188,35 @@ fn large_heaps() {
         let clone = pair.heap.clone();
         assert_eq!(clone.to_string(), pair.heap.to_string());
         drop(clone);
-        while pair.heap.size() > if cfg!(miri) { 8_100 } else { 0 } {
+        for _ in 0..100_000 {
             pair.remove();
         }
         pair.check();
     }
 }
 
+/// Why the array has to be the original's: an event that is long gone decides which of two
+/// events with equal keys comes first.
+#[test]
+fn other_events_change_the_order_of_equal_keys() {
+    for (earlier, order) in [(false, [0, 1]), (true, [1, 0])] {
+        let mut heap = Heap::new(8, 16).unwrap();
+        if earlier {
+            heap.add_with_priority(1, 9, 0).unwrap();
+        }
+        heap.add_with_priority(5, 0, 0).unwrap();
+        heap.add_with_priority(5, 1, 0).unwrap();
+        if earlier {
+            assert_eq!(heap.remove_first(), Some((1, 9)));
+        }
+        let removed = [(); 2].map(|()| heap.remove_first().unwrap());
+        assert_eq!(removed, order.map(|id| (5, id)));
+    }
+}
+
 #[test]
 fn periodic_events_and_messages() {
-    let nodes = if cfg!(miri) { 40 } else { 20_000 };
+    let nodes = 20_000;
     let mut rng = SplitMix(7);
     let mut pair = Pair::new(8, 65536);
     for _ in 0..nodes {
