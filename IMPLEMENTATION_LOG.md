@@ -245,3 +245,9 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - `conformance/tests/churn.sh` now also replaces 100 of 400 nodes per cycle, which reuses slots several times, and compares full traces with Java.
 - Checked with a build that collects after every death: 165 corpus cases and 3,000 random configurations had no differences from Java. The release build passed the full suite and 2,000 more.
 - Review found that clones reset the fail state and index Java copies, that a node killed in a handler could be cloned before its `on_kill`, and that dropped clones and runs with `StarNI` still leaked slots. All four were fixed.
+
+## 2026-12-22 — Second benchmark set
+
+- `bench/run.sh --fixes-since BINARY` times Java, default mode, compatibility mode and an older binary in one interleaved session, so the costs of the fixes and of other changes come from the same conditions. It checks each mode by its behavior (a comparison in an expression fails only in 1.0.5) and records it with the load average. `bench/verify.py` requires the expected modes and keeps every baseline check. The script also works in a linked Git worktree now.
+- Results are in `bench/results/arm64-scaling-fixes`, with Rust in default mode at the four sizes of the baseline. Traces and output match Java in all three Rust variants, because neither workload hits a fixed defect.
+- Default mode, compatibility mode and `parity-1.0.5` differ by less than 5% at every size and by less than 2% at 1,000,000 nodes. The fixes have no measurable cost.
