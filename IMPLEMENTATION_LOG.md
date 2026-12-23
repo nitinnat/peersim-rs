@@ -382,6 +382,6 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 ## 2026-12-23 — Final playtest
 
 - By default `checkconfig` only constructs initializers and controls (#77). It used to execute the initializers and the controls with `FINAL`, which replaced the result files of an earlier run. `Sim::create_file` discards what is written during a check, because constructors can open files too (`java.io.PrintStream`).
-- The price is that errors which show up only when an initializer runs are no longer found. In the corpus these are 4 entries made to fail there. The defaults of getters and setters that are looked up on first use are not listed either. Compatibility mode still does what Java does.
+- The price is that errors which show up only when an initializer runs are no longer found. In the corpus these are 5 entries made to fail there. The defaults of getters and setters that are looked up on first use are not listed either. Compatibility mode still does what Java does.
 - `rangesim` reports a range without values by name and exits 1, wherever it stands (#78). `checkconfig` prints the same message.
 - The README shows how to record traces and compare them with `tracediff` (#79).
