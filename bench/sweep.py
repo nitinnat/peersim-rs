@@ -17,18 +17,21 @@ TAGGED_END = b"\x01\n"
 
 
 def java_at_once(config, points, jobs):
-    def run(seed):
-        with tempfile.TemporaryFile() as stderr:
-            return subprocess.run(
-                ["java", "peersim.Simulator", *config, "simulation.stdout=peersim.rangesim.TaggedOutputStream",
-                 f"simulation.stdout.ranges=random.seed {seed} ", f"random.seed={seed}"],
-                check=True, stdout=subprocess.PIPE, stderr=stderr).stdout
+    with tempfile.TemporaryDirectory() as directory:
+        outputs = [Path(directory) / str(seed) for seed in range(1, points + 1)]
 
-    start = time.perf_counter()
-    with ThreadPoolExecutor(jobs) as pool:
-        output = b"".join(pool.map(run, range(1, points + 1)))
-    seconds = time.perf_counter() - start
-    return output.replace(TAGGED_END, b"\n"), seconds
+        def run(path):
+            with path.open("wb") as stdout, tempfile.TemporaryFile() as stderr:
+                subprocess.run(
+                    ["java", "peersim.Simulator", *config, "simulation.stdout=peersim.rangesim.TaggedOutputStream",
+                     f"simulation.stdout.ranges=random.seed {path.name} ", f"random.seed={path.name}"],
+                    check=True, stdout=stdout, stderr=stderr)
+
+        start = time.perf_counter()
+        with ThreadPoolExecutor(jobs) as pool:
+            list(pool.map(run, outputs))
+        seconds = time.perf_counter() - start
+        return b"".join(path.read_bytes() for path in outputs).replace(TAGGED_END, b"\n"), seconds
 
 
 def main():
@@ -47,11 +50,11 @@ def main():
     engines = {
         "java": (1, lambda *sweep_args: sweep(["java", "peersim.rangesim.RangeSimulator"], *sweep_args)),
         "java_at_once": (jobs, lambda *sweep_args: java_at_once(*sweep_args, jobs)),
-        "rust": (jobs, lambda *sweep_args: sweep([RANGESIM], *sweep_args)),
+        "rust": (jobs, lambda *sweep_args: sweep([RANGESIM, "--jobs", str(jobs)], *sweep_args)),
     }
     report = {
         "parameters": vars(args) | {"output": bool(args.output), "jobs": {name: engine[0] for name, engine in engines.items()}},
-        **environment([Path(RANGESIM)], CASES),
+        **environment([Path(RANGESIM), Path("bench/sweep.py")], CASES),
         "runs": [],
         "summary": [],
     }
@@ -64,7 +67,9 @@ def main():
             def timed(engine, points):
                 nonlocal longest
                 output, seconds = engines[engine][1](config, points)
-                if f"random.seed {points} ".encode() not in output or not (output.startswith(longest) or longest.startswith(output)):
+                # RangeSimulator exits with 0 even when a run failed, but every run prints the same number of lines
+                complete = output.count(b"\n") == points * output.count(b" random.seed 1 ") > 0
+                if not complete or not (output.startswith(longest) or longest.startswith(output)):
                     raise SystemExit(f"{case}, {nodes} nodes: {engine} output mismatch")
                 longest = max(longest, output, key=len)
                 return seconds

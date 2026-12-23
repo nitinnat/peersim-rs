@@ -80,7 +80,7 @@ never released.
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 
-## 3. Performance (in progress)
+## 3. Performance
 
 The target is 100 times faster than Java for parameter sweeps, measured as runs
 completed per second. It is a goal, not a prediction. Single-run speed is reported
@@ -93,7 +93,7 @@ separately. Steps, each measured before the next:
 
 A [third benchmark set](../bench/results/arm64-after-speed-work) covers steps 1 to 3, on one
 ARM64 machine with 15 cores. [10,000 fresh random configurations](../conformance/results/after-speed-work.txt)
-had no differences from Java on the same revision.
+had no divergences from Java on the same revision, with 136 skipped.
 
 | Sweep | Nodes | Against `RangeSimulator` | Against 15 Java runs at once | 100 times goal |
 | --- | ---: | ---: | ---: | --- |
@@ -105,6 +105,6 @@ had no differences from Java on the same revision.
 | Event-driven | 250,000 | 24.8 | 3.2 | not met |
 
 `rangesim` uses all cores and Java's `RangeSimulator` runs one simulation at a time, so the
-second column is the fairer one. Single runs are now 6.3 to 29.6 times faster than Java in the
+comparison with 15 Java runs at once is the fairer one. Single runs are now 6.3 to 29.6 times faster than Java in the
 cycle-driven workload and 3.4 to 18.6 times in the event-driven one, or 2.6 to 20.7 times with
 long message delays.

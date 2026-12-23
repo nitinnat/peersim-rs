@@ -40,7 +40,7 @@ def cgroup_value(*paths):
             pass
 
 
-def provenance(binaries, cases):
+def provenance(files, cases):
     status = command_output(["git", "status", "--porcelain", "--untracked-files=all"])
     diff = subprocess.run(["git", "diff", "--binary", "HEAD"], check=True, stdout=subprocess.PIPE).stdout
     untracked = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "-z"], check=True, stdout=subprocess.PIPE).stdout.split(b"\0")
@@ -49,8 +49,8 @@ def provenance(binaries, cases):
         untracked_hash.update(name)
         untracked_hash.update(Path(os.fsdecode(name)).read_bytes())
     inputs = [
-        Path("Cargo.lock"), Path("Cargo.toml"), Path("bench/compare.py"), Path("bench/sweep.py"), Path("bench/run.sh"),
-        *binaries, *Path("/oracle/lib").glob("*.jar"),
+        Path("Cargo.lock"), Path("Cargo.toml"), Path("bench/compare.py"), Path("bench/run.sh"),
+        *files, *Path("/oracle/lib").glob("*.jar"),
     ]
     inputs.extend(Path(f"oracle/corpus/configs/{case}.txt") for case in cases)
     sources = hashlib.sha256()
@@ -67,12 +67,12 @@ def provenance(binaries, cases):
     }
 
 
-def environment(binaries, cases):
+def environment(files, cases):
     return {
         "platform": {"system": platform.system(), "architecture": platform.machine(), "python": platform.python_version()},
         "toolchain": {"rustc": command_output(["rustc", "--version"]), "java": command_output(["java", "-version"])},
         "container": {"image_id": os.getenv("PEERSIM_IMAGE_ID"), "memory_limit": cgroup_value("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"), "cpu_quota": cgroup_value("/sys/fs/cgroup/cpu.max", "/sys/fs/cgroup/cpu/cpu.cfs_quota_us"), "cpu_set": cgroup_value("/sys/fs/cgroup/cpuset.cpus.effective", "/sys/fs/cgroup/cpuset/cpuset.cpus")},
-        "source": provenance(binaries, cases),
+        "source": provenance(files, cases),
         "load_average": {"host_before": os.getenv("HOST_LOAD"), "container_before": os.getloadavg()},
     }
 

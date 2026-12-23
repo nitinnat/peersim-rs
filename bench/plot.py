@@ -20,6 +20,8 @@ def text(x, y, value, fill, size=14, extra=""):
 def bench_chart(reports, theme):
     left, plot, right_edge = 260, 380, 720
     latest = list(reports.values())[-1]
+    if len({report["parameters"]["nodes"] for report in reports.values()}) > 1:
+        raise SystemExit("The reports have different numbers of nodes")
     seconds = {
         (config, label): next(row["median_seconds"] for row in report["summary"] if (row["config"], row["engine"]) == (config, engine))
         for config in WORKLOADS

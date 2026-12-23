@@ -258,7 +258,7 @@ The current version in default mode against Java:
 | Event-driven, long delays | 250,000 | 5.314 s | 1.800 s | **3.0×** | 324 MiB | 57 MiB |
 | Event-driven, long delays | 1,000,000 | 29.436 s | 10.955 s | **2.7×** | 898 MiB | 220 MiB |
 
-- Each value is the median of five runs after one warmup. Times include process startup, which accounts for most of Java's time on small networks.
+- Each value is the median of five runs after one warmup. Times include process startup, which accounts for much of Java's time on small networks.
 - The benchmark first checks that both versions produce the same trace, then alternates which one runs first. None of the workloads hits a fixed bug, so default mode matches Java too.
 - Rust figures of 20 MiB are the floor of the measurement, not the simulator's own use.
 
@@ -306,14 +306,14 @@ To measure on your machine and draw a chart:
 bench/run.sh --nodes 1000000 --runs 5 --output /tmp/peersim-bench
 bench/run.sh --sweep --output /tmp/peersim-bench
 
-docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results -w /work peersim-fuzz sh -c '
+docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results -w /work peersim-fuzz sh -ec '
   python3 bench/verify.py /results/benchmark.json
   python3 bench/verify.py /results/sweep.json
   python3 bench/plot.py /results Rust=/results/benchmark.json
 '
 ```
 
-`bench/run.sh` runs Rust in compatibility mode, except in sweeps. For default mode, add `--fixes-since BINARY` with the path of an older `peersim` binary inside the clone. It also times compatibility mode and that binary.
+`bench/run.sh` runs Rust in compatibility mode, except in sweeps. For default mode, add `--fixes-since BINARY` with the path of an older `peersim` binary, relative to the clone and inside it. It also times compatibility mode and that binary.
 
 ## Project layout
 
