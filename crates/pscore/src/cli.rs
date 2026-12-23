@@ -24,7 +24,7 @@ use std::rc::Rc;
 pub trait Components {
     /// Whether one process may run many points of a sweep, which saves starting one for each.
     /// That needs components that keep nothing between runs outside of [`Sim`], such as in a
-    /// `static`, and a `main` that prints nothing itself.
+    /// `static`, and a `main` that prints nothing itself. `register` then runs once per process.
     const REUSE_PROCESS: bool = false;
 
     fn register<R: SimRng>(registry: &mut Registry<R>);

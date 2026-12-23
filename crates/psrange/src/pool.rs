@@ -2,8 +2,8 @@
 //! order of the points.
 //!
 //! A worker is the calling program, started again with the arguments of its first point. It
-//! reads those of further points from the pipe it got as stdin and marks in its output where a point ends. Stdout
-//! and stderr are one pipe, so the order of their lines is kept.
+//! reads those of further points from its stdin and marks in its output where a point ends.
+//! Stdout and stderr are one pipe, so the order of their lines is kept.
 //!
 //! On Unix that stdin is a socket on which the worker also signals its markers. The sweep waits
 //! for a signal before it reads the output, because waking up for every line costs more than
