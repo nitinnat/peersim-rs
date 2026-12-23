@@ -94,11 +94,12 @@ fn every_reported_error_fails_the_check() {
             1,
         ),
         (
-            &["range.a=N", "range.b=N;1:abc", "range.c=N;", "control.avgo=Missing"],
+            &["range.a=N", "range.b=N;1:abc", "range.c=N;", "range.d=N;5:1", "control.avgo=Missing"],
             &[
                 r#"Error: Parameter "range.a": should be formatted as <parameter>;<value list>"#,
                 r#"Error: Parameter "range.b": cannot evaluate "1:abc""#,
                 r#"Error: Parameter "range.c": should be formatted as <parameter>;<value list>"#,
+                r#"Error: Parameter "range.d": has no values (a range has to go up, as in 1:10|3)"#,
                 r#"Error: Parameter "control.avgo": Class Missing not found"#,
             ],
             1,
@@ -110,6 +111,64 @@ fn every_reported_error_fails_the_check() {
         assert_eq!(output.status.code(), Some(1), "{overrides:?}");
         assert_eq!(errors(&output), expected);
         assert_eq!(check("1.0.5", &args).status.code(), Some(compat));
+    }
+}
+
+#[test]
+fn runs_no_control_and_touches_no_file() {
+    let directory = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("checkconfig");
+    let old = ["final00000000.graph", "init00000000.graph", "init.stream"];
+    let files = || {
+        let mut files: Vec<_> = std::fs::read_dir(&directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .map(|path| (path.clone(), std::fs::read_to_string(path).unwrap()))
+            .collect();
+        files.sort();
+        files
+    };
+    for duration in ["simulation.cycles=3", "simulation.endtime=3"] {
+        for existing in [true, false] {
+            let _ = std::fs::remove_dir_all(&directory);
+            std::fs::create_dir_all(&directory).unwrap();
+            if existing {
+                for name in old {
+                    std::fs::write(directory.join(name), "result").unwrap();
+                }
+            }
+            let before = files();
+            let run = |compat, extra: &[&str]| {
+                Command::new(env!("CARGO_BIN_EXE_checkconfig"))
+                    .current_dir(&directory)
+                    .env("PEERSIM_COMPAT", compat)
+                    .args([duration, "random.seed=1", "network.size=3", "protocol.l=IdleProtocol"])
+                    .args(["init.a=WireKOut", "init.a.protocol=l", "init.a.k=1"])
+                    .args(["init.b=GraphPrinter", "init.b.protocol=l", "init.b.outf=init"])
+                    .args(["control.a=GraphPrinter", "control.a.protocol=l", "control.a.outf=final"])
+                    .args(["control.a.at=-1", "control.a.FINAL"])
+                    .args(["control.b=DegreeStats", "control.b.protocol=l"])
+                    .args(["control.b.step=1", "control.b.FINAL"])
+                    .args(extra)
+                    .output()
+                    .unwrap()
+            };
+            let output = run("", &[]);
+            assert!(output.status.success(), "{output:?}");
+            assert!(errors(&output).is_empty(), "{output:?}");
+            // the constructor of this class opens a file
+            let stream = ["init.stream=java.io.PrintStream"];
+            let output = run("", &stream);
+            assert_eq!(output.status.code(), Some(1));
+            assert_eq!(errors(&output).len(), 1, "{output:?}");
+            assert!(errors(&output)[0].contains("java.io.PrintStream cannot be cast"));
+            assert_eq!(files(), before);
+
+            run("1.0.5", &[]);
+            run("1.0.5", &stream);
+            let after = files();
+            assert_eq!(after.len(), old.len());
+            assert!(after.iter().all(|(_, text)| text != "result"));
+        }
     }
 }
 

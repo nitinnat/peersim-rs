@@ -378,3 +378,10 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - The adapter made small networks 4% slower in the normal engine until its calls were inlined and a message needed only one type check. Now the difference is within the noise.
 - Review found two slow cases. With a step of many thousand smallest delays, all pending cycles were read again every 1,024 windows, and a control read the whole window it split: up to 50 times slower than the normal engine. Events now wait in blocks of 1,024 windows, a bitmap skips empty windows, and a split window keeps its events sorted by time. These cases now take from 30% less to 35% more time than the normal engine.
 - Review also found that an error raised with `throw` ended the run at once, so the reported one depended on the order of the nodes. It now counts like a returned one.
+
+## 2026-12-23 — Final playtest
+
+- By default `checkconfig` only constructs initializers and controls (#77). It used to execute the initializers and the controls with `FINAL`, which replaced the result files of an earlier run. `Sim::create_file` discards what is written during a check, because constructors can open files too (`java.io.PrintStream`).
+- The price is that errors which show up only when an initializer runs are no longer found. In the corpus these are 4 entries made to fail there. The defaults of getters and setters that are looked up on first use are not listed either. Compatibility mode still does what Java does.
+- `rangesim` reports a range without values by name and exits 1, wherever it stands (#78). `checkconfig` prints the same message.
+- The README shows how to record traces and compare them with `tracediff` (#79).

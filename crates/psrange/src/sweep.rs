@@ -1,5 +1,5 @@
 use crate::pool::{self, Point};
-use crate::{child_args, range_parts, usage, values};
+use crate::{child_args, range_parts, usage, values, NO_VALUES};
 use javarand::{JavaRandom, RandomSource};
 use psconfig::{Config, ConfigError, Properties};
 use pscore::{
@@ -78,7 +78,14 @@ fn axes(config: &Config) -> SimResult<Vec<Axis>> {
                 None => SimError::index_out_of_bounds(index as i64, names.len()),
             });
         };
-        axes.push((parameter.into(), range_values(list, compat)?));
+        let values = range_values(list, compat)?;
+        if values.is_empty() && !compat {
+            return Err(SimError::Exit {
+                code: 1,
+                stderr: format!("Error: Parameter \"{name}\": {NO_VALUES}"),
+            });
+        }
+        axes.push((parameter.into(), values));
     }
     Ok(axes)
 }

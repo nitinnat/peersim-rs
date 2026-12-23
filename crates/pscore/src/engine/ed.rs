@@ -89,7 +89,6 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
             ),
         ));
     }
-    let endtime = if sim.is_recovering() { 0 } else { endtime };
     let max_priority = heap.max_priority();
     sim.open_queue(heap, endtime);
     let mut log = Log::new(endtime, sim.config.get_long_or("simulation.logtime", i64::MAX)?);
@@ -113,6 +112,9 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     eprintln!("EDSimulator: loaded controls [{}]", names.join(", "));
     if controls.len() as i64 > max_priority + 1 {
         return Err(SimError::illegal_argument("Too many control objects"));
+    }
+    if sim.is_recovering() {
+        return Ok(());
     }
     if let Some(windows) = windows {
         windows.run(sim, &mut controls, &mut log)?;

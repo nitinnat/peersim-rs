@@ -18,6 +18,8 @@ use std::process::Command;
 /// Tells a restarted program how many of its arguments come before those of the simulator.
 const CHILD: &str = "PEERSIM_CHILD_ARGS";
 
+const NO_VALUES: &str = "has no values (a range has to go up, as in 1:10|3)";
+
 /// Starts the calling program again so that its `main` takes the same path. Arguments added
 /// to the command are seen by the child as further simulator arguments.
 fn restart(args: &[String]) -> io::Result<Command> {

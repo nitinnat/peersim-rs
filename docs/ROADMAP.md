@@ -59,6 +59,8 @@ These command-line errors are also clearer by default, with the same results for
 - `peersim` warns about command-line properties that nothing read. `rangesim` does when no run of a successful sweep read them.
 - `--help` prints the usage of `peersim`, `rangesim` and `checkconfig`, and without arguments they fail with it.
 - `checkconfig` exits 1 whenever it reports an error. It names the errors that stopped it without a message before, continues after a bad `range`, and accepts `WireByMethod` without `class`.
+- `checkconfig` constructs initializers and controls but executes none, and it creates or replaces no files. The original runs the initializers and the controls with `FINAL`, so it overwrites the results of an earlier run.
+- `rangesim` names a range without values, such as `5:1`, and exits 1. The original runs nothing and exits 0 if it is the first range, and fails with an unrelated message otherwise.
 
 Upstream revisions are commits made to the PeerSim Subversion trunk after 1.0.5 and
 never released.

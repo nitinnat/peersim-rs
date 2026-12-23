@@ -78,6 +78,40 @@ fn continues_after_a_failed_child_and_honors_command_line_overrides() {
 }
 
 #[test]
+fn an_empty_range_is_an_error_wherever_it_stands() {
+    let full = "=network.size;1,2";
+    for (name, others, java) in [
+        ("range.a", vec![], 0),
+        ("range.a", vec!["range.b"], 0),
+        ("range.b", vec!["range.a"], 1),
+        ("range.b", vec!["range.a", "range.c"], 1),
+        ("range.c", vec!["range.a", "range.b"], 1),
+    ] {
+        for values in ["1000:100|-300", "5:1", ","] {
+            let run = |compat| {
+                let output = Command::new(env!("CARGO_BIN_EXE_rangesim"))
+                    .env("PEERSIM_COMPAT", compat)
+                    .args(["random.seed=1", "simulation.cycles=1", "protocol.p=IdleProtocol"])
+                    .arg(format!("{name}=network.size;{values}"))
+                    .args(others.iter().map(|other| format!("{other}{full}")))
+                    .output()
+                    .unwrap();
+                assert!(output.stdout.is_empty());
+                (output.status.code(), String::from_utf8(output.stderr).unwrap())
+            };
+            let (code, stderr) = run("");
+            let error = format!(
+                "Error: Parameter \"{name}\": has no values (a range has to go up, as in 1:10|3)"
+            );
+            assert_eq!((code, stderr.lines().last()), (Some(1), Some(error.as_str())));
+            let (code, stderr) = run("1.0.5");
+            assert_eq!(code, Some(java));
+            assert!(!stderr.contains("Error: "));
+        }
+    }
+}
+
+#[test]
 fn timed_cycle_observer_uses_cycle_clock() {
     let result = sweep(&[
         "simulation.cycles=3",

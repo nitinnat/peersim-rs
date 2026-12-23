@@ -43,8 +43,10 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     controls.extend(default_cycle);
     eprintln!("CDSimulator: loaded controls [{}]", names.join(", "));
 
+    if sim.is_recovering() {
+        return Ok(());
+    }
     eprintln!("CDSimulator: starting simulation");
-    let cycles = if sim.is_recovering() { 0 } else { cycles };
     'cycles: for cycle in 0..cycles {
         sim.state.set_cycle(cycle);
         for (control, schedule) in &mut controls {
@@ -68,9 +70,10 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     Ok(())
 }
 
-/// Builds one experiment without running it. By default every error is reported in `config`'s
-/// format and the result says whether there was none. In compatibility mode the error that
-/// stopped the check is returned instead, and those reported before it do not count.
+/// Builds one experiment without running it. By default no control or initializer is executed,
+/// every error is reported in `config`'s format and the result says whether there was none. In
+/// compatibility mode initializers and `FINAL` controls run, the error that stopped the check is
+/// returned instead, and those reported before it do not count.
 pub fn check_config<C: Components>(mut config: Config, engine: Engine) -> SimResult<bool> {
     let duration = match engine {
         Engine::CycleDriven => "simulation.cycles",
