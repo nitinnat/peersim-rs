@@ -47,6 +47,10 @@ impl<R: SimRng> Protocol<R> for IdleProtocol {
         self.neighbors.iter(node).for_each(visit);
     }
 
+    fn prefetch(&self, node: NodeId) {
+        self.neighbors.prefetch(node);
+    }
+
     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
         None
     }

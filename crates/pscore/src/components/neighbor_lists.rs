@@ -1,4 +1,5 @@
 use crate::network::NodeId;
+use crate::prefetch::prefetch;
 
 /// Words before the neighbors in a row: the length and the Java capacity.
 const HEADER: usize = 2;
@@ -44,6 +45,15 @@ impl NeighborLists {
     #[inline]
     fn row(&self, node: NodeId) -> usize {
         self.start + node.slot() * self.width
+    }
+
+    /// Starts loading the row, but not a list outside of it.
+    #[inline]
+    pub fn prefetch(&self, node: NodeId) {
+        let row = self.row(node);
+        for i in (0..self.width).step_by(LINE) {
+            prefetch(&self.words, row + i);
+        }
     }
 
     fn nodes(&self) -> usize {

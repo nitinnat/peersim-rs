@@ -303,3 +303,19 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Without the size limit, runs at 10,000 to 100,000 nodes changed by -2% to +4%, depending on the message delays. With it, the code must also stay out of line: inlined but never executed, it cost 4% to 8%.
 - Review found that the hook also sees nodes whose event is then dropped. Its documentation now says so.
 - `IdleProtocol` does not prefetch its neighbor lists yet. In an experiment that saved another 5% in `ed_basic` with 250,000 and 1,000,000 nodes, and nothing clear with long delays.
+
+## 2026-12-23 — Prefetching the neighbor lists
+
+- When the next event is a cycle, the engine also prefetches the linkables of its protocol, and `IdleProtocol` prefetches its row of the neighbor table (#68). Messages do not, because handling them reads no neighbors. The limit of 200,000 slots is the same.
+- On ARM64 at 250,000 and 1,000,000 nodes, `ed_basic` takes 12% and 9% less time. With 50 neighbors per node instead of 5 it is 17% and 11%, with message delays 8% and 2% to 5%. Smaller networks and `cd_basic` stay within 1.5%, which is noise.
+- All cache lines of a row are prefetched. Only the first one was 3% slower at 20 neighbors and 7% slower at 50. Lists outside the table are not prefetched, because finding them needs the row first.
+- The linkables come from `FastConfig`, which is read when a component first asks for a linkable or a transport. The prefetch only uses it once it is there and never reads it itself, because an error in it must appear where Java reports it.
+- Review found that the hook now also sees nodes that never get an event of that protocol. Its documentation says so.
+
+## 2026-12-23 — Link-time optimization
+
+- Release builds use `lto = "fat"` (#59). On ARM64 it takes 1% to 6% off `ed_basic`, `cd_basic` and small sweeps at every size from 1,000 to 1,000,000 nodes, on top of the changes above. The gain is largest in short runs and smallest in `ed_basic` at 1,000,000 nodes.
+- Thin link-time optimization is close to that in `cd_basic` but gains nothing in small event-driven runs and sweeps. One codegen unit alone makes `cd_basic` 5% to 12% slower from 250,000 nodes on, and with fat link-time optimization it adds nothing clear.
+- The cost is build time. A clean build of the two tools takes about 11 s instead of 5 s on 15 cores, and a rebuild after a change in `pscore` 8 s instead of 2 s. Building everything with the tests on 4 cores takes about 50 s instead of 20 s, which CI pays as well. The `peersim` binary is a fifth smaller.
+- A program that depends on the crates uses its own profile, so this does not reach it. The README does not mention that, because the gain is small.
+- `panic = "abort"` is out because panics are caught, and `target-cpu=native` because results must not depend on the machine.

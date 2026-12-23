@@ -594,3 +594,92 @@ fn only_large_networks_prefetch_the_node_of_the_next_event() {
         assert_eq!(*order.prefetched.borrow(), expected);
     }
 }
+
+#[test]
+fn a_cycle_prefetches_the_linkable_of_its_protocol() {
+    struct Tick;
+
+    impl Event for Tick {
+        fn java_class(&self) -> &'static str {
+            "user.Tick"
+        }
+    }
+
+    #[derive(Default)]
+    struct Links(RefCell<Vec<NodeId>>);
+
+    impl<R: SimRng> Protocol<R> for Links {
+        fn java_class(&self) -> &'static str {
+            "user.Links"
+        }
+
+        fn clone_node(&mut self, _: NodeId) {}
+
+        fn prefetch(&self, node: NodeId) {
+            self.0.borrow_mut().push(node);
+        }
+
+        fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+            None
+        }
+    }
+
+    #[derive(Default)]
+    struct Cycles(Vec<NodeId>);
+
+    impl<R: SimRng> Protocol<R> for Cycles {
+        fn java_class(&self) -> &'static str {
+            "user.Cycles"
+        }
+
+        fn clone_node(&mut self, _: NodeId) {}
+
+        fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+            Some(self)
+        }
+
+        fn ed(&mut self) -> Option<&mut dyn EdProtocol<R>> {
+            Some(self)
+        }
+    }
+
+    impl<R: SimRng> CdProtocol<R> for Cycles {
+        fn next_cycle(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+            assert_eq!(sim.linkable_pid(pid)?, 0);
+            self.0.push(node);
+            sim.add_event(0, Box::new(Tick), node, pid)
+        }
+    }
+
+    impl<R: SimRng> EdProtocol<R> for Cycles {
+        fn process_event(
+            &mut self,
+            _: NodeId,
+            _: Pid,
+            _: Box<dyn Event>,
+            _: &mut Sim<R>,
+        ) -> SimResult<()> {
+            Ok(())
+        }
+    }
+
+    let mut properties = Properties::new();
+    properties
+        .load_parsed(
+            "random.seed 1\nnetwork.size 200000\nsimulation.endtime 1\n\
+             protocol.a user.Links\nprotocol.b user.Cycles\nprotocol.b.linkable a\n\
+             protocol.b.step 1\ninit.s CDScheduler\ninit.s.protocol b\n",
+        )
+        .unwrap();
+    let mut registry = Registry::new();
+    registry.protocol("user.Links", |_, _| Ok(Box::new(Links::default())));
+    registry.protocol("user.Cycles", |_, _| Ok(Box::new(Cycles::default())));
+    let config = Config::new(properties).unwrap();
+    let mut sim = Sim::untraced(config, registry, Box::new(std::io::sink()));
+    engine::run(&mut sim).unwrap();
+    let cycles = &sim.protocols.column::<Cycles>(1).unwrap().0;
+    assert_eq!(cycles.len(), 200_000);
+    // the linkables are read from the configuration when the first cycle asks for them
+    let links = sim.protocols.column::<Links>(0).unwrap();
+    assert_eq!(*links.0.borrow(), cycles[1..]);
+}

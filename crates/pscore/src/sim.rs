@@ -1454,6 +1454,13 @@ impl<R: SimRng> Sim<R> {
             if let Some(Some(column)) = self.protocols.columns.get(pid) {
                 column.prefetch(node);
             }
+            if let (Queued::NextCycle { .. }, Some(Ok(fast))) = (queued, self.fast.get()) {
+                for &link in fast.linkables(pid as i32) {
+                    if let Some(Some(column)) = self.protocols.columns.get(link as usize) {
+                        column.prefetch(node);
+                    }
+                }
+            }
         }
     }
 
