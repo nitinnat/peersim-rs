@@ -120,6 +120,24 @@ control.avgo.protocol avg
 
 The [corpus](oracle/corpus/configs) has examples of every stock component. File paths inside a configuration are relative to the directory you run from, so run examples that use `corpus/data/` from `oracle/`.
 
+### Faster event-driven runs
+
+`simulation.threads=1` runs an event-driven simulation in short time windows instead of one event at a time:
+
+```sh
+peersim config.txt simulation.threads=1
+```
+
+In the [measured workload](IMPLEMENTATION_LOG.md) it took about half the time with 10,000 nodes and a third with 1,000,000, for about twice the memory. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. It still uses one thread. Results repeat exactly for a seed, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
+
+The run is refused, with the reason, in these cases:
+
+- A protocol with cycles or messages is not a [`LocalProtocol`](crates/pscore/src/local.rs), one that changes only its own node. `AverageED` is one, `SimpleNewscast` is not.
+- The transport is not a `UniformRandomTransport` with a `mindelay` of at least 1, or an `UnreliableTransport` over one.
+- It is a cycle-driven run, a traced run, or a run with `PEERSIM_COMPAT=1.0.5`.
+
+Controls and initializers need no change. A control runs before all messages of its time.
+
 ## Writing a protocol
 
 Your protocols and controls go into a program of your own, which can also use every stock component. With a [Rust toolchain](https://rustup.rs), create one and add the simulator:
@@ -188,7 +206,7 @@ protocol.hello user.Hello
 
 Where to go next:
 
-- The [example crate](examples/own-components) has a cycle-driven protocol, an event-driven one with a timer and messages, controls, configuration files, and the sweep and check commands.
+- The [example crate](examples/own-components) has a cycle-driven protocol, an event-driven one with a timer and messages that can also run in [time windows](#faster-event-driven-runs), controls, configuration files, and the sweep and check commands.
 - The [`pscore` documentation](crates/pscore/src/lib.rs) has a table of Java concepts and their Rust equivalents. `cargo doc --open -p pscore` shows it in a browser.
 
 For parameter sweeps with your own components:

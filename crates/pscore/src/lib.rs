@@ -113,6 +113,12 @@
 //! crate under `examples/` in the repository uses all three, with a cycle-driven protocol,
 //! an event-driven one that sends messages through a transport, and configuration files.
 //!
+//! # Protocols that change only their own node
+//!
+//! If the handlers read and change one node and reach others only by message, write the
+//! protocol as a [`LocalProtocol`]. It takes less code, and event-driven runs can then use time
+//! windows (`simulation.threads`), which are faster.
+//!
 //! # Coming from Java
 //!
 //! The main difference: a Java protocol is one object per node, and a [`Protocol`] here is
@@ -164,16 +170,19 @@ pub mod cli;
 pub mod components;
 pub mod engine;
 mod error;
+mod local;
 mod network;
 mod protocol;
 mod reflect;
 mod registry;
 mod sim;
+mod stream;
 
 pub use error::{catch, throw, SimError, SimResult};
+pub use local::{Local, LocalCtx, LocalProtocol};
 pub use network::{FailState, Network, NodeId};
 pub use protocol::{
-    CdProtocol, Control, EdProtocol, Event, Linkable, NextCycleEvent, NodeInitializer,
+    Cadence, CdProtocol, Control, Delivery, EdProtocol, Event, Linkable, NextCycleEvent, NodeInitializer,
     Num, Pid, Protocol, SingleValue, Transport,
 };
 pub use reflect::{find_action, find_getter, find_setter, JavaNum, JavaType, JavaValue, Method};

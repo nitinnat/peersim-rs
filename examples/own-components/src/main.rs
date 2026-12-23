@@ -4,6 +4,7 @@
 //! ```sh
 //! cargo run -p own-components -- run examples/own-components/cycle.txt
 //! cargo run -p own-components -- run examples/own-components/event.txt
+//! cargo run -p own-components -- run examples/own-components/event.txt simulation.threads=1
 //! cargo run -p own-components -- sweep examples/own-components/cycle.txt 'range.k=init.rnd.k;2,4,8'
 //! cargo run -p own-components -- check examples/own-components/event.txt
 //! ```
@@ -16,7 +17,7 @@ use agreement::Agreement;
 use max_gossip::MaxGossip;
 use max_push::{MaxPush, StartTimers};
 use pscore::cli::{self, Components};
-use pscore::{Registry, SimRng};
+use pscore::{Local, Registry, SimRng};
 
 struct Mine;
 
@@ -26,7 +27,7 @@ impl Components for Mine {
     fn register<R: SimRng>(registry: &mut Registry<R>) {
         registry.protocol("user.MaxGossip", |_, _| Ok(Box::new(MaxGossip::new())));
         registry.protocol("user.MaxPush", |prefix, sim| {
-            Ok(Box::new(MaxPush::new(prefix, sim)?))
+            Ok(Box::new(Local::new(MaxPush::new(prefix, sim)?, 0.0)))
         });
         registry.control("user.StartTimers", |prefix, sim| {
             Ok(Box::new(StartTimers::new(prefix, sim)?))

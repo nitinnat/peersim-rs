@@ -373,13 +373,13 @@ impl<R: SimRng> Drop for CheckedOut<'_, R> {
 
 /// What the cycle event of a node does when it fires while the node is down.
 #[derive(Clone, Copy, Default)]
-pub(crate) struct WhileDown {
+pub struct WhileDown {
     pub reschedule: bool,
     pub execute: bool,
 }
 
 /// What the event queue holds. The target is in the variants so that this takes 24 bytes.
-pub(crate) enum Queued<R: SimRng> {
+pub enum Queued<R: SimRng> {
     /// `ControlEvent` of the control with this order.
     Control(usize),
     NextCycle {
@@ -398,7 +398,7 @@ pub(crate) enum Queued<R: SimRng> {
 const _: () = assert!(std::mem::size_of::<Option<Queued<UntracedRng>>>() <= 24);
 
 impl<R: SimRng> Queued<R> {
-    fn java_class(&self) -> &'static str {
+    pub fn java_class(&self) -> &'static str {
         match self {
             Queued::Control(_) => "peersim.edsim.ControlEvent",
             Queued::NextCycle { event, .. } => event.java_class(),
@@ -1137,17 +1137,18 @@ impl<R: SimRng> Sim<R> {
     }
 
     /// Collects the slots to reuse. The engines call it where no component is running, so
-    /// that every reference is in a column, in the queue or in `state`.
+    /// that every reference is in a column, in the queue or in `state`, or given by `queued`.
     #[inline]
-    pub(crate) fn free_slots(&mut self) {
+    pub(crate) fn free_slots(&mut self, queued: impl FnOnce(&mut dyn FnMut(NodeId))) {
         if self.network.collection_due() && self.reuse_slots {
-            self.collect_slots();
+            self.collect_slots(queued);
         }
     }
 
     #[cold]
-    fn collect_slots(&mut self) {
+    fn collect_slots(&mut self, queued: impl FnOnce(&mut dyn FnMut(NodeId))) {
         let mut roots = vec![NodeId::PROTOTYPE, self.state.node];
+        queued(&mut |node| roots.push(node));
         for queued in self.queue.iter().flat_map(|q| q.heap.payloads()) {
             roots.extend(queued.target().map(|(node, _)| node));
             if let Queued::Message { event, .. } = queued {
@@ -1320,6 +1321,16 @@ impl<R: SimRng> Sim<R> {
             endtime,
             next_checkpoint: 0,
         });
+    }
+
+    /// Empties the queue in no particular order, but the same one in every run. With the time
+    /// of each event comes its priority, scaled to 32 bits.
+    pub(crate) fn take_queue(&mut self) -> Vec<(i64, u32, Queued<R>)> {
+        self.queue.as_mut().map_or(Vec::new(), |q| {
+            let shift = 32 - q.heap.pbits();
+            let events = q.heap.drain();
+            events.map(|(time, priority, event)| (time, (priority as u32) << shift, event)).collect()
+        })
     }
 
     pub(crate) fn queue_len(&self) -> usize {

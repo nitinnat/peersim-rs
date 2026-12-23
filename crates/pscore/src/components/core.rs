@@ -64,6 +64,10 @@ impl<R: SimRng> Protocol<R> for IdleProtocol {
         Some(self)
     }
 
+    fn shared_linkable(&self) -> Option<&(dyn Linkable + Sync)> {
+        Some(self)
+    }
+
     fn linkable_mut(&mut self) -> Option<&mut dyn Linkable> {
         Some(self)
     }
@@ -220,6 +224,10 @@ impl<R: SimRng> Protocol<R> for OracleIdleProtocol {
     }
 
     fn linkable(&self) -> Option<&dyn Linkable> {
+        Some(self)
+    }
+
+    fn shared_linkable(&self) -> Option<&(dyn Linkable + Sync)> {
         Some(self)
     }
 

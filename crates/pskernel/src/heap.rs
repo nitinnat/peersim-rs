@@ -98,6 +98,16 @@ impl<T> Heap<T> {
         places.iter().filter_map(|&place| self.payloads[place as usize].as_ref())
     }
 
+    /// Removes all events, each with its time and priority, in array order.
+    pub fn drain(&mut self) -> impl Iterator<Item = (i64, i64, T)> + '_ {
+        let (pbits, mask) = (self.pbits, self.max_priority());
+        let entries = 1..=std::mem::take(&mut self.len);
+        entries.filter_map(move |i| {
+            let payload = self.payloads[self.places[i] as usize].take()?;
+            Some((self.keys[i] >> pbits, self.keys[i] & mask, payload))
+        })
+    }
+
     pub fn pbits(&self) -> u32 {
         self.pbits
     }

@@ -206,6 +206,11 @@ impl Network {
         self.index.len()
     }
 
+    /// Changes with every new node.
+    pub(crate) fn created(&self) -> i64 {
+        self.next_id
+    }
+
     #[inline]
     pub fn id(&self, node: NodeId) -> i64 {
         self.ids[node.slot()]
