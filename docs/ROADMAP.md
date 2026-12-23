@@ -98,18 +98,18 @@ as one at 250,000 nodes, where a limit set in advance asked for 4 times, and 15 
 than one at 50,000. The code and a TLA+ model are on branch `feature/time-window-threads`.
 
 The [final benchmark set](../bench/results/arm64-final) covers all steps, on one ARM64 machine with
-15 cores. Of [10,000 fresh random configurations](../conformance/results/final.txt) on the same
-revision, 1 differed from Java and 144 were skipped. It is [a run that fails in
-both](QUIRKS.md#not-reproduced), and `parity-1.0.5` has the same difference.
+15 cores. Of [10,000 fresh random configurations](../conformance/results/final.txt) run at abe1786,
+before the last change to the event queue, 1 differed from Java and 144 were skipped. That difference, in a run that fails in both versions, has
+since been fixed (#83), and 20,000 more configurations had none, with 280 skipped.
 
 | Sweep | Nodes | Against `RangeSimulator` | Against 15 Java runs at once | 100 times goal |
 | --- | ---: | ---: | ---: | --- |
-| Cycle-driven | 1,000 | 1,721 | 277 | met |
-| Cycle-driven | 10,000 | 299 | 54 | met |
-| Cycle-driven | 250,000 | 48 | 8.5 | not met |
-| Event-driven | 1,000 | 368 | 69 | met |
+| Cycle-driven | 1,000 | 1,718 | 276 | met |
+| Cycle-driven | 10,000 | 300 | 54 | met |
+| Cycle-driven | 250,000 | 47 | 8.3 | not met |
+| Event-driven | 1,000 | 373 | 71 | met |
 | Event-driven | 10,000 | 61 | 13 | not met |
-| Event-driven | 250,000 | 22 | 2.8 | not met |
+| Event-driven | 250,000 | 27 | 3.4 | not met |
 
 `rangesim` uses all cores and Java's `RangeSimulator` runs one simulation at a time, so the
 comparison with 15 Java runs at once is the fairer one. Only the cycle-driven sweep with 1,000 nodes
