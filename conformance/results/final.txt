@@ -1,0 +1,28 @@
+Final version: PeerSim 1.0.5 against peersim-rs abe1786, Linux ARM64, JDK 21
+
+  conformance/fuzz/run.sh run --seed finalset1 --count 10000 --jobs 8 --minimize 1
+
+seed finalset1: 10000 cases
+  diverge            1
+  invalid_both       4940
+  match              4915
+  skip_jvm           3
+  skip_nondet        102
+  skip_timeout       11
+  skip_unsupported   28
+    skip_jvm: java.lang.OutOfMemoryError x3
+    skip_nondet: no random.seed x42
+    skip_nondet: two Java runs differ x60
+    skip_timeout: Java exceeded time or output limits x1
+    skip_timeout: both sides exceed time or output limits x10
+    skip_unsupported: MemoryObserver x8
+    skip_unsupported: __t x6
+    skip_unsupported: a class of the JDK named as a component x1
+    skip_unsupported: a getter named hashCode reads the identity hash of the JVM x2
+    skip_unsupported: a node class as a protocol: recursion until the JVM stack overflows x11
+1 divergence signatures
+      1  stdout|1>1|java.lang.NullPointerException|java.lang.RuntimeException   e.g. 268
+
+Case 268 fails in both versions with exit code 1, but at different places. MethodInvoker calls
+onKill on a SimpleNewscast that is still in use. Java then fails in GraphStats, while the port
+prints NaN there and fails in a later control. Tag parity-1.0.5 does the same as the port.

@@ -3,28 +3,27 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import statistics
 import subprocess
 import tempfile
-import time
 from pathlib import Path
 
 CASES = {"cd_basic": "network.size", "ed_basic": "SIZE", "ed_delay": "SIZE"}
+LAUNCHER = "/tmp/launch"  # built by run.sh
+WINDOWS = "simulation.threads=1"
+WINDOWS_CASE = "ed_delay"  # the transport of ed_basic can deliver at once, which time windows do not allow
 
 
 def measure(command, env):
-    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-        start = time.perf_counter()
-        with subprocess.Popen(command, stdout=stdout, stderr=stderr, env=env) as process:
-            _, status, usage = os.wait4(process.pid, 0)
-            elapsed = time.perf_counter() - start
-            process.returncode = os.waitstatus_to_exitcode(status)
-            if process.returncode:
-                stderr.seek(0)
-                raise SystemExit(stderr.read().decode())
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr, tempfile.NamedTemporaryFile() as report:
+        code = subprocess.run([LAUNCHER, report.name, *command], stdout=stdout, stderr=stderr, env=env).returncode
         stdout.seek(0)
         stderr.seek(0)
-        return stdout.read(), stderr.read(), elapsed, usage.ru_maxrss / 1024
+        if code:
+            raise SystemExit(f"{command} failed with {code}\n{stderr.read().decode()}")
+        seconds, kib = report.read().split()
+        return stdout.read(), stderr.read(), float(seconds), int(kib) / 1024
 
 
 def command_output(command):
@@ -49,7 +48,7 @@ def provenance(files, cases):
         untracked_hash.update(name)
         untracked_hash.update(Path(os.fsdecode(name)).read_bytes())
     inputs = [
-        Path("Cargo.lock"), Path("Cargo.toml"), Path("bench/compare.py"), Path("bench/run.sh"),
+        Path("Cargo.lock"), Path("Cargo.toml"), Path("bench/compare.py"), Path("bench/run.sh"), Path("bench/launch.c"),
         *files, *Path("/oracle/lib").glob("*.jar"),
     ]
     inputs.extend(Path(f"oracle/corpus/configs/{case}.txt") for case in cases)
@@ -77,6 +76,20 @@ def environment(files, cases):
     }
 
 
+def enter_local_copy(files):
+    # Opening files in a folder shared with the host takes about as long as a small run, and leaves most cores idle in a sweep.
+    directory = tempfile.TemporaryDirectory()
+    for source, name in files.items():
+        shutil.copy(source, Path(directory.name) / name)
+    os.chdir(directory.name)
+    return directory
+
+
+def shape(output):
+    """The observer and the number of nodes in each line, which do not depend on the random numbers."""
+    return [line.split()[:1] + line.split()[3:4] for line in output.splitlines()]
+
+
 def verify_trace(config, binaries):
     with tempfile.TemporaryDirectory() as directory:
         java = Path(directory) / "java.digest"
@@ -94,7 +107,7 @@ def verify_trace(config, binaries):
 
 def observed_mode(binary, env):
     # comparisons in expressions fail in PeerSim 1.0.5
-    probe = subprocess.run([binary, "oracle/corpus/configs/cd_basic.txt", "network.size=10+(2>1)"],
+    probe = subprocess.run([binary, "cd_basic.txt", "network.size=10+(2>1)"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     return {0: "default", 1: "1.0.5"}[probe.returncode]
 
@@ -109,32 +122,43 @@ def main():
     args = parser.parse_args()
     if args.nodes < 6 or args.runs < 1:
         parser.error("use at least 6 nodes and 1 run")
-    commands = {"java": ["java", "peersim.Simulator"], "rust": ["target/conformance/release/peersim"]}
+    files = {"target/conformance/release/peersim": "peersim"} | {f"oracle/corpus/configs/{case}.txt": f"{case}.txt" for case in CASES}
+    default_mode = os.environ | {"PEERSIM_COMPAT": ""}
+    commands = {"java": ["java", "peersim.Simulator"], "rust": ["./peersim"]}
     environments = dict.fromkeys(commands, os.environ)
     if args.fixes_since:
-        commands |= {"rust_compat": commands["rust"], "rust_parity": [args.fixes_since]}
-        environments |= {"rust": os.environ | {"PEERSIM_COMPAT": ""}, "rust_compat": os.environ, "rust_parity": os.environ}
+        files[args.fixes_since] = "peersim-older"
+        commands |= {"rust_compat": commands["rust"], "rust_parity": ["./peersim-older"]}
+        environments |= {"rust": default_mode, "rust_compat": os.environ, "rust_parity": os.environ}
     binaries = {engine: (command[0], environments[engine]) for engine, command in commands.items() if engine != "java"}
+    commands["rust_windows"] = commands["rust"]
+    environments["rust_windows"] = default_mode
     metadata = {
         "parameters": vars(args) | {"output": bool(args.output)},
-        **environment({Path(binary) for binary, _ in binaries.values()}, CASES),
-        "modes": {engine: observed_mode(*binary) for engine, binary in binaries.items()},
+        **environment(map(Path, files), CASES),
         "trace_sha256": {},
         "runs": [],
     }
+    if args.output:
+        args.output = args.output.resolve()
+    directory = enter_local_copy(files)
+    metadata["modes"] = {engine: observed_mode(commands[engine][0], environments[engine]) for engine in commands if engine != "java"}
     print("config\tnodes\truns\tengine\tmedian_seconds\tmedian_peak_MiB")
     for case, key in CASES.items():
-        config = [f"oracle/corpus/configs/{case}.txt", f"{key}={args.nodes}"]
+        config = [f"{case}.txt", f"{key}={args.nodes}"]
         metadata["trace_sha256"][case] = verify_trace(config, binaries)
-        samples = {engine: [] for engine in commands}
-        reference = None
+        samples = {engine: [] for engine in commands if engine != "rust_windows" or case == WINDOWS_CASE}
+        reference = windows = None
         for run in range(args.runs + 1):
-            for engine in (commands if run % 2 == 0 else reversed(commands)):
-                command = commands[engine] + config
+            for engine in (samples if run % 2 == 0 else reversed(samples)):
+                command = commands[engine] + config + [WINDOWS] * (engine == "rust_windows")
                 output, stderr, seconds, memory = measure(command, environments[engine])
-                if reference is None:
-                    reference = output
-                if output != reference:
+                if engine == "rust_windows":
+                    windows = windows or output
+                    # Java runs first, so there is a reference. Equal output would mean that the option had no effect.
+                    if output != windows or output == reference or shape(output) != shape(reference):
+                        raise SystemExit(f"{case}: incomplete or unstable {engine} stdout on run {run}")
+                elif output != (reference := reference or output):
                     raise SystemExit(f"{case}: {engine} stdout mismatch on run {run}")
                 if run:
                     samples[engine].append((seconds, memory))

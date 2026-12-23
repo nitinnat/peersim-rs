@@ -32,7 +32,15 @@
   <a href="#license">License</a>
 </p>
 
-PeerSim is a Java simulator that researchers use to study how gossip, aggregation and overlay protocols behave across thousands of nodes. PeerSim Rust runs the same configuration files. With the same seed it can reproduce PeerSim 1.0.5 exactly, or run with known PeerSim bugs fixed, which is the default. In the [benchmarks](#benchmarks) a single run is 2.6 to 29.6 times faster and uses less memory.
+PeerSim is a Java simulator that researchers use to study how gossip, aggregation and overlay protocols behave across thousands of nodes. PeerSim Rust runs the same configuration files. With the same seed it can reproduce PeerSim 1.0.5 exactly, or run with known PeerSim bugs fixed, which is the default.
+
+On the one machine measured, against Java:
+
+- A **single run** is 3.4 to 61 times faster, with the largest gains on small networks, where Java's startup counts most.
+- A **parameter sweep** on 15 cores completes 22 to 1,721 times as many runs per second as Java's `RangeSimulator`, which uses one core. Against one Java process per core it is 2.8 to 277 times.
+- **1,000 times** is reached in one measured case only: cycle-driven sweeps with 1,000 nodes, the smallest size, against `RangeSimulator`.
+
+The [benchmarks](#benchmarks) have every size.
 
 ## Highlights
 
@@ -158,7 +166,7 @@ The [trace format](docs/TRACE_FORMAT.md) explains the records.
 peersim config.txt simulation.threads=1
 ```
 
-In the [measured workload](IMPLEMENTATION_LOG.md) it took about a third less time with 10,000 nodes and nearly two thirds less with 1,000,000, for about twice the memory. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. It still uses one thread. Results repeat exactly for a seed, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
+In the [measured workload](#in-time-windows) it is 1.4 times as fast as the normal engine with 10,000 nodes and 4 times with 1,000,000, for up to about twice the memory. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. It still uses one thread. Results repeat exactly for a seed, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
 
 The run is refused, with the reason, in these cases:
 
@@ -290,25 +298,36 @@ The current version in default mode against Java:
 
 | Engine | Nodes | Java time | Rust time | Speedup | Java peak memory | Rust peak memory |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cycle-driven | 1,000 | 0.046 s | 0.0016 s | **29.6×** | 49 MiB | 20 MiB |
-| Cycle-driven | 10,000 | 0.060 s | 0.0036 s | **16.5×** | 53 MiB | 20 MiB |
-| Cycle-driven | 50,000 | 0.093 s | 0.013 s | **6.9×** | 64 MiB | 20 MiB |
-| Cycle-driven | 250,000 | 0.422 s | 0.067 s | **6.3×** | 115 MiB | 20 MiB |
-| Cycle-driven | 1,000,000 | 2.166 s | 0.293 s | **7.4×** | 290 MiB | 61 MiB |
-| Event-driven | 1,000 | 0.071 s | 0.0038 s | **18.6×** | 59 MiB | 20 MiB |
-| Event-driven | 10,000 | 0.128 s | 0.030 s | **4.3×** | 72 MiB | 20 MiB |
-| Event-driven | 50,000 | 0.613 s | 0.162 s | **3.8×** | 101 MiB | 20 MiB |
-| Event-driven | 250,000 | 4.548 s | 1.047 s | **4.3×** | 234 MiB | 33 MiB |
-| Event-driven | 1,000,000 | 21.670 s | 6.397 s | **3.4×** | 860 MiB | 125 MiB |
-| Event-driven, long delays | 1,000 | 0.071 s | 0.0034 s | **20.7×** | 56 MiB | 20 MiB |
-| Event-driven, long delays | 10,000 | 0.129 s | 0.036 s | **3.5×** | 69 MiB | 20 MiB |
-| Event-driven, long delays | 50,000 | 0.591 s | 0.224 s | **2.6×** | 101 MiB | 20 MiB |
-| Event-driven, long delays | 250,000 | 5.314 s | 1.800 s | **3.0×** | 324 MiB | 57 MiB |
-| Event-driven, long delays | 1,000,000 | 29.436 s | 10.955 s | **2.7×** | 898 MiB | 220 MiB |
+| Cycle-driven | 1,000 | 0.045 s | 0.00074 s | **61.0×** | 49 MiB | 2.8 MiB |
+| Cycle-driven | 10,000 | 0.062 s | 0.0027 s | **22.9×** | 53 MiB | 3.5 MiB |
+| Cycle-driven | 50,000 | 0.102 s | 0.011 s | **9.3×** | 64 MiB | 5.7 MiB |
+| Cycle-driven | 250,000 | 0.409 s | 0.058 s | **7.0×** | 117 MiB | 17 MiB |
+| Cycle-driven | 1,000,000 | 2.160 s | 0.253 s | **8.5×** | 291 MiB | 61 MiB |
+| Event-driven | 1,000 | 0.069 s | 0.0023 s | **29.2×** | 58 MiB | 2.8 MiB |
+| Event-driven | 10,000 | 0.142 s | 0.022 s | **6.4×** | 73 MiB | 4.0 MiB |
+| Event-driven | 50,000 | 0.559 s | 0.119 s | **4.7×** | 100 MiB | 8.6 MiB |
+| Event-driven | 250,000 | 4.443 s | 0.925 s | **4.8×** | 234 MiB | 33 MiB |
+| Event-driven | 1,000,000 | 21.602 s | 5.955 s | **3.6×** | 856 MiB | 125 MiB |
+| Event-driven, long delays | 1,000 | 0.070 s | 0.0024 s | **29.2×** | 58 MiB | 3.0 MiB |
+| Event-driven, long delays | 10,000 | 0.131 s | 0.022 s | **5.9×** | 69 MiB | 5.1 MiB |
+| Event-driven, long delays | 50,000 | 0.579 s | 0.146 s | **4.0×** | 102 MiB | 14 MiB |
+| Event-driven, long delays | 250,000 | 5.222 s | 1.382 s | **3.8×** | 326 MiB | 62 MiB |
+| Event-driven, long delays | 1,000,000 | 30.866 s | 8.971 s | **3.4×** | 897 MiB | 232 MiB |
 
 - Each value is the median of five runs after one warmup. Times include process startup, which accounts for much of Java's time on small networks.
 - The benchmark first checks that both versions produce the same trace, then alternates which one runs first. None of the workloads hits a fixed bug, so default mode matches Java too.
-- Rust figures of 20 MiB are the floor of the measurement, not the simulator's own use.
+
+#### In time windows
+
+The workload with long delays can also run in [time windows](#faster-event-driven-runs). The output differs from Java's, so the benchmark checks that it is complete and the same in every run:
+
+| Nodes | Normal engine | Time windows | Against the normal engine | Against Java | Normal peak memory | Peak memory in windows |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.0024 s | 0.0021 s | 1.1× | **33.4×** | 3.0 MiB | 3.3 MiB |
+| 10,000 | 0.022 s | 0.016 s | 1.4× | **8.0×** | 5.1 MiB | 7.2 MiB |
+| 50,000 | 0.146 s | 0.085 s | 1.7× | **6.8×** | 14 MiB | 31 MiB |
+| 250,000 | 1.382 s | 0.464 s | 3.0× | **11.2×** | 62 MiB | 134 MiB |
+| 1,000,000 | 8.971 s | 2.247 s | 4.0× | **13.7×** | 232 MiB | 463 MiB |
 
 ### Three stages
 
@@ -316,20 +335,22 @@ Each stage has its own results, so the gains are not mixed. The table gives the 
 
 - **One-to-one**: PeerSim's bugs reproduced, before any optimization ([raw results](bench/results/arm64-scaling)).
 - **Fixes on**: default mode with the bugs fixed ([raw results](bench/results/arm64-scaling-fixes)).
-- **After the speed work**: default mode of the current version ([raw results](bench/results/arm64-after-speed-work)).
+- **Final**: default mode after the speed work ([raw results](bench/results/arm64-final)).
 
-| Engine | Nodes | One-to-one | Fixes on | After the speed work |
+| Engine | Nodes | One-to-one | Fixes on | Final |
 | --- | ---: | ---: | ---: | ---: |
-| Cycle-driven | 10,000 | 0.0046 s (12.8×) | 0.0045 s (15.1×) | 0.0036 s (**16.5×**) |
-| Cycle-driven | 50,000 | 0.018 s (5.0×) | 0.018 s (5.8×) | 0.013 s (**6.9×**) |
-| Cycle-driven | 250,000 | 0.090 s (4.2×) | 0.090 s (4.3×) | 0.067 s (**6.3×**) |
-| Cycle-driven | 1,000,000 | 0.393 s (5.4×) | 0.383 s (5.6×) | 0.293 s (**7.4×**) |
-| Event-driven | 10,000 | 0.045 s (3.1×) | 0.045 s (2.9×) | 0.030 s (**4.3×**) |
-| Event-driven | 50,000 | 0.254 s (2.2×) | 0.257 s (2.3×) | 0.162 s (**3.8×**) |
-| Event-driven | 250,000 | 2.250 s (2.0×) | 2.303 s (1.9×) | 1.047 s (**4.3×**) |
-| Event-driven | 1,000,000 | 12.729 s (1.7×) | 12.666 s (1.7×) | 6.397 s (**3.4×**) |
+| Cycle-driven | 10,000 | 0.0046 s (12.8×) | 0.0045 s (15.1×) | 0.0027 s (**22.9×**) |
+| Cycle-driven | 50,000 | 0.018 s (5.0×) | 0.018 s (5.8×) | 0.011 s (**9.3×**) |
+| Cycle-driven | 250,000 | 0.090 s (4.2×) | 0.090 s (4.3×) | 0.058 s (**7.0×**) |
+| Cycle-driven | 1,000,000 | 0.393 s (5.4×) | 0.383 s (5.6×) | 0.253 s (**8.5×**) |
+| Event-driven | 10,000 | 0.045 s (3.1×) | 0.045 s (2.9×) | 0.022 s (**6.4×**) |
+| Event-driven | 50,000 | 0.254 s (2.2×) | 0.257 s (2.3×) | 0.119 s (**4.7×**) |
+| Event-driven | 250,000 | 2.250 s (2.0×) | 2.303 s (1.9×) | 0.925 s (**4.8×**) |
+| Event-driven | 1,000,000 | 12.729 s (1.7×) | 12.666 s (1.7×) | 5.955 s (**3.6×**) |
 
-The fixes cost nothing measurable. The speed work did not depend on them: the last session also timed compatibility mode, which is as fast as default mode, and the `parity-1.0.5` version. From 10,000 nodes on, the current version takes 21% to 56% less time than `parity-1.0.5`.
+The fixes cost nothing measurable. The speed work did not depend on them: the last session also timed compatibility mode, which is as fast as default mode, and the `parity-1.0.5` version. From 10,000 nodes on, the current version takes 28% to 61% less time than `parity-1.0.5`.
+
+The first two stages read their files through a folder shared with macOS, which adds about 0.8 ms to each Rust run. That matters only at 10,000 nodes. The comparison with `parity-1.0.5` does not have this difference.
 
 ### Parameter sweeps
 
@@ -337,16 +358,16 @@ Runs completed per second in a sweep over random seeds, with Rust in default mod
 
 | Engine | Nodes | Java `RangeSimulator` | Java, 15 at once | Rust `rangesim` | Against `RangeSimulator` | Against 15 at once |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cycle-driven | 1,000 | 20.8 | 124 | 15,138 | **728×** | **123×** |
-| Cycle-driven | 10,000 | 14.7 | 80.6 | 3,587 | **244×** | **45×** |
-| Cycle-driven | 250,000 | 2.3 | 13.3 | 101 | **44×** | **7.6×** |
-| Event-driven | 1,000 | 13.4 | 70.9 | 4,026 | **301×** | **57×** |
-| Event-driven | 10,000 | 7.0 | 32.5 | 350 | **50×** | **11×** |
-| Event-driven | 250,000 | 0.22 | 1.7 | 5.2 | **24×** | **3.1×** |
+| Cycle-driven | 1,000 | 21.5 | 133 | 36,988 | **1,721×** | **277×** |
+| Cycle-driven | 10,000 | 15.1 | 83.3 | 4,499 | **299×** | **54×** |
+| Cycle-driven | 250,000 | 2.4 | 13.3 | 113 | **48×** | **8.5×** |
+| Event-driven | 1,000 | 13.6 | 72.1 | 4,992 | **368×** | **69×** |
+| Event-driven | 10,000 | 7.1 | 32.4 | 430 | **61×** | **13×** |
+| Event-driven | 250,000 | 0.21 | 1.7 | 4.8 | **22×** | **2.8×** |
 
-The [goal](docs/ROADMAP.md#3-performance) of 100 times the throughput of `RangeSimulator` is met at 1,000 nodes for both engines and at 10,000 nodes in cycle-driven sweeps. Larger sweeps do not reach it. With all cores used on both sides, the lead is 3 to 123 times. Java runs with its default options, and tuned ones can make its short runs faster. The [raw results](bench/results/arm64-after-speed-work/sweep.json) have every round.
+The [goal](docs/ROADMAP.md#3-performance) of 100 times the throughput of `RangeSimulator` is met at 1,000 nodes for both engines and at 10,000 nodes in cycle-driven sweeps. Larger sweeps do not reach it. Only the cycle-driven sweep with 1,000 nodes passes 1,000 times. With all cores used on both sides, the lead is 2.8 to 277 times. Java runs with its default options, and tuned ones can make its short runs faster. The [raw results](bench/results/arm64-final/sweep.json) have every round.
 
-In Docker on a Mac, keep the files of a sweep inside the container. Small sweeps were about seven times slower when they read their configuration through a shared folder.
+In Docker on a Mac, keep the files of a sweep inside the container. A cycle-driven sweep with 1,000 nodes was about 15 times slower when it read its configuration through a shared folder.
 
 ### Run them yourself
 
@@ -363,7 +384,7 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results -w /work peersim-
 '
 ```
 
-`bench/run.sh` runs Rust in compatibility mode, except in sweeps. For default mode, add `--fixes-since BINARY` with the path of an older `peersim` binary, relative to the clone and inside it. It also times compatibility mode and that binary.
+`bench/run.sh` runs Rust in compatibility mode, except in sweeps. For default mode, add `--fixes-since BINARY` with the path of an older `peersim` binary, relative to the clone and inside it. It also times compatibility mode and that binary. Time windows always run in default mode.
 
 ## Project layout
 
@@ -383,7 +404,7 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results -w /work peersim-
 - [Quirks](docs/QUIRKS.md): PeerSim behavior that is reproduced on purpose, and what is not reproduced
 - [Trace format](docs/TRACE_FORMAT.md): what traces contain and how they are compared
 - [Licensing](docs/LICENSING.md): where each part of the code comes from
-- [Roadmap](docs/ROADMAP.md): bug fixes and performance work planned next
+- [Roadmap](docs/ROADMAP.md): bug fixes and performance work, done and planned
 - [Implementation log](IMPLEMENTATION_LOG.md): how the port was built and tested
 
 ## Contributing
