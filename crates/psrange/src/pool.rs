@@ -1,9 +1,9 @@
 //! Runs the points of a sweep on several worker processes and prints what they print in the
 //! order of the points.
 //!
-//! A worker is the calling program, started again. It reads points from stdin, each as a list
-//! of extra simulator arguments, and marks in its output where a point ends. Stdout and stderr
-//! are one pipe, so the order of their lines is kept.
+//! A worker is the calling program, started again with the arguments of its first point. It
+//! reads those of further points from stdin and marks in its output where a point ends. Stdout
+//! and stderr are one pipe, so the order of their lines is kept.
 //!
 //! Workers are processes and not threads because a point can end its whole process: when an
 //! allocation fails, when the system runs out of memory and when a component calls `exit`.
@@ -12,16 +12,30 @@
 use crate::restart;
 use pscore::cli::{self, Components, UNREAD_WARNING};
 use std::collections::{HashSet, VecDeque};
+use std::hash::{BuildHasher, RandomState};
 use std::io::{self, BufRead, BufReader, PipeReader, Write};
 use std::process::{exit, Child, ChildStdin, Stdio};
 use std::rc::Rc;
 use std::sync::{mpsc, Condvar, Mutex};
 use std::thread;
 
-const PASSED: &str = "\0passed\n";
-const FAILED: &str = "\0failed\n";
-/// Asks for an empty message once all earlier points have ended.
-const TURN: &str = "\0turn\n";
+/// The environment variable with the text that sets a worker's markers apart from its output.
+const TOKEN: &str = "PEERSIM_WORKER_TOKEN";
+
+/// The lines a worker adds to the output of its points.
+struct Markers {
+    passed: String,
+    failed: String,
+    /// Asks for an empty message once all earlier points have ended.
+    turn: String,
+}
+
+impl Markers {
+    fn new(token: &str) -> Self {
+        let marker = |name| format!("\0{token} {name}\n");
+        Self { passed: marker("passed"), failed: marker("failed"), turn: marker("turn") }
+    }
+}
 
 /// How much output of later points is kept before they have to wait for the earlier ones.
 const MAX_BUFFERED: usize = 64 << 20;
@@ -97,6 +111,8 @@ struct Pool<'a, F> {
     args: &'a [String],
     runs: usize,
     compat_1_0_5: bool,
+    token: String,
+    markers: Markers,
     state: Mutex<State<F>>,
     /// Signals new output of the point that is printed.
     printable: Condvar,
@@ -117,7 +133,7 @@ struct Worker {
 impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
     fn send(&self, slot: usize, message: &[u8]) {
         if let Some(stdin) = &mut *self.stdins[slot].lock().unwrap() {
-            // fails if the worker has ended, which its exit status explains better
+            // fails if the worker has ended, which its output shows
             let _ = stdin.write_all(message);
         }
     }
@@ -204,10 +220,12 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         }));
     }
 
-    fn start_worker(&self, slot: usize) -> io::Result<Worker> {
+    fn start_worker(&self, slot: usize, point: &[String]) -> io::Result<Worker> {
         let _starting = self.starting.lock().unwrap();
         let (reader, writer) = io::pipe()?;
         let mut process = restart(self.args)?
+            .args(point)
+            .env(TOKEN, &self.token)
             .stdin(Stdio::piped())
             .stdout(writer.try_clone()?)
             .stderr(writer)
@@ -219,6 +237,16 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         Ok(Worker { process, output: BufReader::with_capacity(1 << 16, reader) })
     }
 
+    /// Gives an idle worker its next point, or that point to a new worker if it has died.
+    fn reuse_worker(&self, mut worker: Worker, slot: usize, point: &[String]) -> io::Result<Worker> {
+        self.send(slot, ([self.args, point].concat().join("\0") + "\0\0").as_bytes());
+        if worker.output.fill_buf()?.is_empty() {
+            worker.process.wait()?;
+            return self.start_worker(slot, point);
+        }
+        Ok(worker)
+    }
+
     /// Passes on what a point prints until it ends, and returns whether the worker lives on.
     fn relay(&self, index: usize, slot: usize, worker: &mut Worker) -> io::Result<bool> {
         let mut output = Output::default();
@@ -227,14 +255,14 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         let status = loop {
             let mut status = None;
             let ended = worker.output.read_until(b'\n', &mut line)? == 0;
-            if line.ends_with(TURN.as_bytes()) {
-                line.truncate(line.len() - TURN.len());
+            if line.ends_with(self.markers.turn.as_bytes()) {
+                line.truncate(line.len() - self.markers.turn.len());
                 self.publish(index, &mut output)?;
                 self.await_turn(index);
                 self.send(slot, b"\0");
                 continue;
             }
-            for (marker, passed) in [(PASSED, true), (FAILED, false)] {
+            for (marker, passed) in [(&self.markers.passed, true), (&self.markers.failed, false)] {
                 if line.ends_with(marker.as_bytes()) {
                     line.truncate(line.len() - marker.len());
                     status = Some(passed);
@@ -289,7 +317,7 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         let mut idle = None;
         loop {
             let mut header = Output::default();
-            let (index, message) = {
+            let (index, args) = {
                 let mut state = self.state.lock().unwrap();
                 let index = state.started;
                 if index == self.runs || state.error.is_some() {
@@ -299,14 +327,13 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
                 state.outputs.push_back(Output::default());
                 let point = (state.next_point)(index);
                 header.line(Stream::Err, point.header.as_bytes());
-                (index, point.args.join("\0") + "\0\0")
+                (index, point.args)
             };
             self.publish(index, &mut header)?;
             let mut worker = match idle.take() {
-                Some(worker) => worker,
-                None => self.start_worker(slot)?,
+                Some(worker) => self.reuse_worker(worker, slot, &args)?,
+                None => self.start_worker(slot, &args)?,
             };
-            self.send(slot, message.as_bytes());
             if self.relay(index, slot, &mut worker)? {
                 idle = Some(worker);
             }
@@ -329,7 +356,10 @@ pub fn run(
     next_point: impl FnMut(usize) -> Point + Send,
 ) -> io::Result<Summary> {
     let jobs = jobs.min(runs);
+    let token = format!("{:016x}", RandomState::new().hash_one(0));
     let pool = Pool {
+        markers: Markers::new(&token),
+        token,
         args,
         runs,
         compat_1_0_5,
@@ -380,8 +410,11 @@ fn receive(input: &mut impl BufRead) -> io::Result<Vec<String>> {
     }
 }
 
-/// The worker's side: runs the points it reads from stdin and returns the exit status.
-pub fn work<C: Components>(args: Vec<String>) -> i32 {
+/// The worker's side: runs the point in `args`, then those it reads from stdin if its process
+/// may be used again, and returns the exit status.
+pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
+    let markers = Markers::new(&std::env::var(TOKEN).unwrap_or_default());
+    std::env::remove_var(TOKEN);
     let (sender, messages) = mpsc::channel();
     // reads during a run too, so that the worker ends as soon as the sweep does
     thread::spawn(move || {
@@ -392,17 +425,21 @@ pub fn work<C: Components>(args: Vec<String>) -> i32 {
         exit(1);
     });
     let messages = Rc::new(messages);
-    while let Ok(point) = messages.recv() {
+    loop {
         let turn = Rc::clone(&messages);
+        let marker = markers.turn.clone();
         let before_files = Box::new(move || {
-            print!("{TURN}");
+            print!("{marker}");
             let _ = turn.recv();
         });
-        let code = cli::run_point::<C>([&args[..], &point].concat(), Some(before_files));
+        let code = cli::run_point::<C>(args, Some(before_files));
         if !C::REUSE_PROCESS {
             return code;
         }
-        print!("{}", if code == 0 { PASSED } else { FAILED });
+        print!("{}", if code == 0 { &markers.passed } else { &markers.failed });
+        match messages.recv() {
+            Ok(message) => args = message,
+            Err(_) => return 1,
+        }
     }
-    1
 }

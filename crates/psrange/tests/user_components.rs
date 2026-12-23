@@ -55,7 +55,7 @@ impl<R: SimRng> Control<R> for Probe {
         match self.does.as_str() {
             "count" => sim.println(format_args!("run {run} of this process")),
             "print" => {
-                eprintln!("direct {}", self.n);
+                eprintln!("\0failed\ndirect {}", self.n);
                 sim.println(format_args!("simulated {}", self.n));
                 print!("unfinished {}", self.n);
             }
@@ -186,7 +186,8 @@ fn only_reused_processes_keep_statics() {
 
 fn direct_output_keeps_its_place() {
     let expected = probe("sweep", "1", "print", "1:40");
-    assert!(expected.2.contains("direct 7\n"), "{}", expected.2);
+    assert_eq!(expected.0, Some(0));
+    assert!(expected.2.contains("\0failed\ndirect 7\n"), "{}", expected.2);
     assert!(expected.2.contains("unfinished 7"), "{}", expected.2);
     for (command, jobs) in [("sweep", "8"), ("sweep-reused", "1"), ("sweep-reused", "8")] {
         assert_eq!(probe(command, jobs, "print", "1:40"), expected, "{command} {jobs}");
