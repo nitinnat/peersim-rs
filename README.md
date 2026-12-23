@@ -195,7 +195,7 @@ For parameter sweeps with your own components:
 
 - Create files with `sim.create_file(path)`. With `File::create`, points that run at the same time overwrite each other's file.
 - Each point gets a new process. If your components keep nothing in a `static`, set `const REUSE_PROCESS: bool = true` in `impl Components` so that short runs do not spend their time starting processes.
-- Standard input is empty for components.
+- Components must not read standard input. It is empty on Linux and macOS, but on Windows a read waits forever.
 
 Two things to know when nodes come and go:
 

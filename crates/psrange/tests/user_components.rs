@@ -131,7 +131,9 @@ fn main() {
             only_reused_processes_keep_statics();
             direct_output_keeps_its_place();
             a_point_can_end_its_process();
-            stdin_is_empty();
+            if cfg!(unix) {
+                stdin_is_empty();
+            }
             the_last_point_writes_a_shared_file_last();
             checks();
             check_continues_after_a_bad_schedule();
