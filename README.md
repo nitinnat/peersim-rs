@@ -255,7 +255,7 @@ The table above is the one-to-one comparison, with PeerSim's bugs reproduced. A 
 | Cycle-driven | 10,000 | 0.069 s | 0.005 s | 15.1× |
 | Cycle-driven | 50,000 | 0.102 s | 0.018 s | 5.8× |
 | Cycle-driven | 250,000 | 0.385 s | 0.090 s | 4.3× |
-| Cycle-driven | 1,000,000 | 2.142 s | 0.384 s | 5.6× |
+| Cycle-driven | 1,000,000 | 2.142 s | 0.383 s | 5.6× |
 | Event-driven | 10,000 | 0.129 s | 0.045 s | 2.9× |
 | Event-driven | 50,000 | 0.587 s | 0.257 s | 2.3× |
 | Event-driven | 250,000 | 4.432 s | 2.303 s | 1.9× |
@@ -276,7 +276,7 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results:ro -w /work peers
 '
 ```
 
-Add `--fixes-since BINARY`, with an older `peersim` binary inside the clone, to run Rust in default mode and also time compatibility mode and that binary.
+To run Rust in default mode, add `--fixes-since BINARY` to `bench/run.sh`, with the path of an older `peersim` binary inside the clone. It also times compatibility mode and that binary. Skip `plot.py` for these results, because the chart shows the one-to-one comparison.
 
 ## Project layout
 

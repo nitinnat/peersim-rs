@@ -18,7 +18,9 @@ n = data["parameters"]["runs"]
 expected_modes = {"rust": "1.0.5"}
 if data["parameters"].get("fixes_since"):
     expected_modes = {"rust": "default", "rust_compat": "1.0.5", "rust_parity": "1.0.5"}
-require(data.get("modes", expected_modes) == expected_modes, "Wrong compatibility mode")
+# results from before the modes were recorded have none
+if "modes" in data or data["parameters"].get("fixes_since"):
+    require(data.get("modes") == expected_modes, "Wrong compatibility mode")
 engines = ("java", *expected_modes)
 rows_per_run = 2 * len(engines)
 require(len(data["runs"]) == rows_per_run * (n + 1) and len(data["summary"]) == rows_per_run, "Incomplete benchmark")

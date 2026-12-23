@@ -92,7 +92,7 @@ def main():
     parser.add_argument("--nodes", type=int, default=10000)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--output", type=Path, help="write reproducibility data to DIR/benchmark.json")
-    parser.add_argument("--fixes-since", metavar="BINARY",
+    parser.add_argument("--fixes-since", metavar="BINARY", type=os.path.abspath,
                         help="run Rust in default mode, and also time compatibility mode and this older peersim binary")
     args = parser.parse_args()
     if args.nodes < 6 or args.runs < 1:
