@@ -98,8 +98,8 @@ as one at 250,000 nodes, where a limit set in advance asked for 4 times, and 15 
 than one at 50,000. The code and a TLA+ model are on branch `feature/time-window-threads`.
 
 The [final benchmark set](../bench/results/arm64-final) covers all steps, on one ARM64 machine with
-15 cores. Of [10,000 fresh random configurations](../conformance/results/final.txt) run with it, 1
-differed from Java and 144 were skipped. That difference, in a run that fails in both versions, has
+15 cores. Of [10,000 fresh random configurations](../conformance/results/final.txt) run at abe1786,
+before the last change to the event queue, 1 differed from Java and 144 were skipped. That difference, in a run that fails in both versions, has
 since been fixed (#83), and 20,000 more configurations had none, with 280 skipped.
 
 | Sweep | Nodes | Against `RangeSimulator` | Against 15 Java runs at once | 100 times goal |

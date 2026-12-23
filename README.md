@@ -365,7 +365,7 @@ Runs completed per second in a sweep over random seeds, with Rust in default mod
 | Event-driven | 10,000 | 7.1 | 32.8 | 432 | **61×** | **13×** |
 | Event-driven | 250,000 | 0.21 | 1.7 | 5.7 | **27×** | **3.4×** |
 
-The [goal](docs/ROADMAP.md#3-performance) of 100 times the throughput of `RangeSimulator` is met at 1,000 nodes for both engines and at 10,000 nodes in cycle-driven sweeps. Larger sweeps do not reach it. Only the cycle-driven sweep with 1,000 nodes passes 1,000 times. With all cores used on both sides, the lead is 3.4 to 276 times. Java runs with its default options, and tuned ones can make its short runs faster. The [raw results](bench/results/arm64-final/sweep.json) have every round.
+The [goal](docs/ROADMAP.md#3-performance-done) of 100 times the throughput of `RangeSimulator` is met at 1,000 nodes for both engines and at 10,000 nodes in cycle-driven sweeps. Larger sweeps do not reach it. Only the cycle-driven sweep with 1,000 nodes passes 1,000 times. With all cores used on both sides, the lead is 3.4 to 276 times. Java runs with its default options, and tuned ones can make its short runs faster. The [raw results](bench/results/arm64-final/sweep.json) have every round.
 
 In Docker on a Mac, keep the files of a sweep inside the container. A cycle-driven sweep with 1,000 nodes was about 15 times slower when it read its configuration through a shared folder.
 
