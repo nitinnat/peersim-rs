@@ -1,4 +1,4 @@
-use crate::{child_args, range_parts, restart, usage, values};
+use crate::{child_args, range_parts, restart, usage, values, NO_VALUES};
 use psconfig::{Config, ConfigError, Properties};
 use pscore::cli::{compat_from_env, Components};
 use pscore::engine::{cd, Engine};
@@ -41,7 +41,7 @@ fn use_first_value(config: &mut Config, range: &str) -> Result<(), String> {
         ListError::NullExpression => format!("cannot evaluate \"{list}\""),
         error => error.to_string(),
     })?;
-    config.set_property(parameter, values.first().ok_or("has no values")?);
+    config.set_property(parameter, values.first().ok_or(NO_VALUES)?);
     Ok(())
 }
 

@@ -43,8 +43,10 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     controls.extend(default_cycle);
     eprintln!("CDSimulator: loaded controls [{}]", names.join(", "));
 
+    if sim.is_recovering() {
+        return Ok(());
+    }
     eprintln!("CDSimulator: starting simulation");
-    let cycles = if sim.is_recovering() { 0 } else { cycles };
     'cycles: for cycle in 0..cycles {
         sim.state.set_cycle(cycle);
         for (control, schedule) in &mut controls {
@@ -68,9 +70,11 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     Ok(())
 }
 
-/// Builds one experiment without running it. By default every error is reported in `config`'s
-/// format and the result says whether there was none. In compatibility mode the error that
-/// stopped the check is returned instead, and those reported before it do not count.
+/// Builds one experiment without running it. Initializers run, because some errors
+/// show up only then. By default no control runs, the output of components is discarded, also
+/// that to [`Sim::create_file`], every error is reported in `config`'s format and the result says whether there was none. In
+/// compatibility mode `FINAL` controls run too, the error that stopped the check is returned
+/// instead, and those reported before it do not count.
 pub fn check_config<C: Components>(mut config: Config, engine: Engine) -> SimResult<bool> {
     let duration = match engine {
         Engine::CycleDriven => "simulation.cycles",
@@ -82,7 +86,12 @@ pub fn check_config<C: Components>(mut config: Config, engine: Engine) -> SimRes
     let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
     let mut registry = Registry::new();
     C::register(&mut registry);
-    let mut sim = Sim::new(config, registry, rng, Box::new(std::io::stdout()), 0);
+    let stdout: Box<dyn std::io::Write> = if config.properties().compat_1_0_5 {
+        Box::new(std::io::stdout())
+    } else {
+        Box::new(std::io::sink())
+    };
+    let mut sim = Sim::new(config, registry, rng, stdout, 0);
     let result = crate::catch(|| match engine {
         Engine::CycleDriven => next_experiment(&mut sim),
         Engine::EventDriven => ed::next_experiment(&mut sim),

@@ -639,10 +639,15 @@ impl<R: SimRng> Sim<R> {
     }
 
     /// `File::create`. In a parallel sweep it first waits for the points before this one to end,
-    /// so files with the same name in several points end up as in a sequential sweep.
+    /// so files with the same name in several points end up as in a sequential sweep. When a
+    /// configuration is only checked, it touches no file and discards what is written.
     pub fn create_file(&mut self, path: impl AsRef<Path>) -> std::io::Result<File> {
         if let Some(wait) = self.before_files.take() {
             wait();
+        }
+        if self.is_recovering() {
+            let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+            return File::options().write(true).open(null);
         }
         File::create(path)
     }

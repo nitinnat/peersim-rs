@@ -57,7 +57,9 @@ The header differs from a full trace's so the two can be told apart even with no
 
 ## Running
 
-The harness entry point is `trace.Main`, which takes the same arguments as `peersim.Simulator`.
+`peersim` writes a trace with `--trace-out FILE`, `--trace-mode digest|full` and `--trace-step N`, which mean the same as the properties below. The [README](../README.md#comparing-two-runs) has an example with `tracediff`.
+
+The entry point of the Java harness is `trace.Main`, which takes the same arguments as `peersim.Simulator`.
 
 | System property | Meaning |
 |---|---|

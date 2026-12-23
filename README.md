@@ -57,7 +57,7 @@ git clone https://github.com/nitinnat/peersim-rs.git && cd peersim-rs
 
 docker run --rm --user "$(id -u):$(id -g)" -e CARGO_HOME=/tmp/cargo \
   -v "$PWD:/work" -w /work rust:1 sh -ec '
-    cargo build --locked --release -p peersim-cli -p psrange
+    cargo build --locked --release -p peersim-cli -p psrange -p pstrace
     target/release/peersim oracle/corpus/configs/cd_basic.txt network.size=1000
   '
 ```
@@ -73,11 +73,12 @@ control.avgo: 14 50.368413305980404 50.60854932594916 1000 50.50000000000003 6.8
 
 ## Installation
 
-With a [Rust toolchain](https://rustup.rs), install the three commands from a clone:
+With a [Rust toolchain](https://rustup.rs), install the four commands from a clone:
 
 ```sh
 cargo install --locked --path crates/peersim-cli   # peersim
 cargo install --locked --path crates/psrange       # rangesim, checkconfig
+cargo install --locked --path crates/pstrace       # tracediff
 ```
 
 Without one, use the Docker command above. It leaves Linux binaries in `target/release`.
@@ -87,8 +88,9 @@ Without one, use the Docker command above. It leaves Linux binaries in `target/r
 | Command | What it does |
 | --- | --- |
 | `peersim <config> [key=value ...]` | Runs a simulation, with optional property overrides. |
-| `rangesim [--jobs N] <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)) on all cores, or `N` points at a time. Exits with 1 if any run failed. |
-| `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. Exits with 1 if there is any error. |
+| `rangesim [--jobs N] <config> [key=value ...]` | Runs a parameter sweep ([example](crates/psrange/tests/sweep.conf)) on all cores, or `N` points at a time. Exits with 1 if any run failed or a range has no values. |
+| `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. It builds and initializes the network but runs no controls, so it misses errors that show up only when they run. It leaves files alone. Exits with 1 if there is any error. |
+| `tracediff <a> <b>` | Finds the first difference between two [traces](#comparing-two-runs). |
 
 The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.
 
@@ -119,6 +121,34 @@ control.avgo.protocol avg
 ```
 
 The [corpus](oracle/corpus/configs) has examples of every stock component. File paths inside a configuration are relative to the directory you run from, so run examples that use `corpus/data/` from `oracle/`.
+
+### Comparing two runs
+
+A trace records all random draws, events and output of a run, and the state of the network at checkpoints. From the root of the clone, this finds the point where a run with fewer neighbors departs from the original one:
+
+```sh
+config=oracle/corpus/configs/cd_basic.txt
+peersim --trace-out a.trace --trace-mode full $config
+peersim --trace-out b.trace --trace-mode full $config init.rnd.k=3
+tracediff a.trace b.trace
+```
+
+```text
+different
+first differing line: 308
+  a: [R random draw] R 31 705577134
+  b: [O stdout line] O control.avgo: 0 1.0 100.0 100 50.5 841.6666666666667 1 1
+enclosing checkpoint: none, before the first checkpoint
+...
+```
+
+Up to there the traces are equal. The first run then still draws neighbors, while the second has all of them and prints its first result. `tracediff` exits with 0 if the traces are equal, 1 if they differ and 2 if it cannot read one.
+
+- `--trace-mode digest`, the default, stores only a hash per checkpoint. The files are small, but `tracediff` can then name only the first checkpoint that differs. It can also compare a digest with a full trace.
+- Event-driven configurations need `--trace-step N`, the simulation time between checkpoints. Use the same value for both runs. Cycle-driven runs have a checkpoint in every cycle and ignore it.
+- Set `random.seed`, or every run draws different numbers.
+
+The [trace format](docs/TRACE_FORMAT.md) explains the records.
 
 ### Faster event-driven runs
 
