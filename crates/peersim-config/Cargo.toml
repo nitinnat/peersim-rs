@@ -5,6 +5,10 @@ edition = "2021"
 description = "PeerSim configuration files, expressions and class-name lookup"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories = ["simulation", "config"]
 
 [dependencies]
 num-bigint = "0.4"

@@ -5,5 +5,9 @@ edition = "2021"
 description = "Bit-exact java.lang.Math and StrictMath functions of JDK 21 on ARM64"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords = ["java", "jdk", "peersim", "simulation"]
+categories = ["mathematics"]
 
 [dependencies]
