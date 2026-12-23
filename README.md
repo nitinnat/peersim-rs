@@ -289,14 +289,16 @@ Runs completed per second in a sweep over random seeds, with Rust in default mod
 
 | Engine | Nodes | Java `RangeSimulator` | Java, 15 at once | Rust `rangesim` | Against `RangeSimulator` | Against 15 at once |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cycle-driven | 1,000 | 20.9 | 126 | 2,478 | **118.6×** | **19.6×** |
-| Cycle-driven | 10,000 | 14.5 | 79.1 | 1,434 | **99.1×** | **18.1×** |
-| Cycle-driven | 250,000 | 2.4 | 13.1 | 99.4 | **42.3×** | **7.6×** |
-| Event-driven | 1,000 | 13.5 | 71.7 | 1,528 | **113.6×** | **21.3×** |
-| Event-driven | 10,000 | 7.0 | 31.6 | 314 | **45.0×** | **9.9×** |
-| Event-driven | 250,000 | 0.21 | 1.7 | 5.2 | **24.8×** | **3.2×** |
+| Cycle-driven | 1,000 | 20.8 | 124 | 15,138 | **728×** | **123×** |
+| Cycle-driven | 10,000 | 14.7 | 80.6 | 3,587 | **244×** | **45×** |
+| Cycle-driven | 250,000 | 2.3 | 13.3 | 101 | **44×** | **7.6×** |
+| Event-driven | 1,000 | 13.4 | 70.9 | 4,026 | **301×** | **57×** |
+| Event-driven | 10,000 | 7.0 | 32.5 | 350 | **50×** | **11×** |
+| Event-driven | 250,000 | 0.22 | 1.7 | 5.2 | **24×** | **3.1×** |
 
-The [goal](docs/ROADMAP.md#3-performance) of 100 times the throughput of `RangeSimulator` is met at 1,000 nodes for both engines. It is just missed at 10,000 nodes in cycle-driven sweeps, by less than sessions differ, and clearly missed in event-driven sweeps at that size and in both at 250,000 nodes. With all cores used on both sides, the lead is 3 to 21 times. Java runs with its default options, and tuned ones can make its short runs faster. The [raw results](bench/results/arm64-after-speed-work/sweep.json) have every round.
+The [goal](docs/ROADMAP.md#3-performance) of 100 times the throughput of `RangeSimulator` is met at 1,000 nodes for both engines and at 10,000 nodes in cycle-driven sweeps. Larger sweeps do not reach it. With all cores used on both sides, the lead is 3 to 123 times. Java runs with its default options, and tuned ones can make its short runs faster. The [raw results](bench/results/arm64-after-speed-work/sweep.json) have every round.
+
+In Docker on a Mac, keep the files of a sweep inside the container. Small sweeps were about seven times slower when they read their configuration through a shared folder.
 
 ### Run them yourself
 

@@ -97,12 +97,12 @@ had no divergences from Java on the same revision, with 136 skipped.
 
 | Sweep | Nodes | Against `RangeSimulator` | Against 15 Java runs at once | 100 times goal |
 | --- | ---: | ---: | ---: | --- |
-| Cycle-driven | 1,000 | 118.6 | 19.6 | met |
-| Cycle-driven | 10,000 | 99.1 | 18.1 | just missed |
-| Cycle-driven | 250,000 | 42.3 | 7.6 | not met |
-| Event-driven | 1,000 | 113.6 | 21.3 | met |
-| Event-driven | 10,000 | 45.0 | 9.9 | not met |
-| Event-driven | 250,000 | 24.8 | 3.2 | not met |
+| Cycle-driven | 1,000 | 728 | 123 | met |
+| Cycle-driven | 10,000 | 244 | 45 | met |
+| Cycle-driven | 250,000 | 44 | 7.6 | not met |
+| Event-driven | 1,000 | 301 | 57 | met |
+| Event-driven | 10,000 | 50 | 11 | not met |
+| Event-driven | 250,000 | 24 | 3.1 | not met |
 
 `rangesim` uses all cores and Java's `RangeSimulator` runs one simulation at a time, so the
 comparison with 15 Java runs at once is the fairer one. Single runs are now 6.3 to 29.6 times faster than Java in the

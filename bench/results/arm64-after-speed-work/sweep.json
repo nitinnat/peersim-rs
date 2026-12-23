@@ -24,13 +24,13 @@
     "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS\nOpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)\nOpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
   },
   "container": {
-    "image_id": "sha256:1adaa195a0d726150eea45f9ba4d9e002205df1195e9d19339d8e0bbeb67764b",
+    "image_id": "sha256:34cb2218f02eee909704582086b9e9745a95c8db7421cd5f636e784af572cc8a",
     "memory_limit": null,
     "cpu_quota": "max 100000",
     "cpu_set": "0-14"
   },
   "source": {
-    "revision": "3a448c04159a2af08bacec9ddca132847283f7e9",
+    "revision": "a718a7b71ce4219c445af14978bea1ee63aceeed",
     "dirty": false,
     "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "untracked_files_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -42,25 +42,25 @@
       "/oracle/lib/peersim-doclet.jar": "4150c86b92bfdf1ac04326b1faff9d94f8d10ce6cf1afdc0e24da63b95021976",
       "Cargo.lock": "bd4ad0d839147301d69832f14c65ac036f2b5a09671e4c1aa2cee44a27fd9782",
       "Cargo.toml": "3622ddd1d9b2e9286e96fb682beaf0d02004c129547806722b5cb8923126c739",
-      "bench/compare.py": "1c2ef29be1ce32bd7b8566eda1bad527845a4a9ec620d9ad4cc4f86f091a701c",
+      "bench/compare.py": "bd914c93ec8edebf59273fbca09a3e6a0e70557c89ba547f1b5f4173233db64f",
       "bench/run.sh": "32066e5284400362199ffcfa7db8fd219385fcdb95d815bc0d4b20f302efa314",
-      "bench/sweep.py": "4ad1644152483a060af8ce7c1ffab4dfdcf2a36d267875629949410d549d0067",
+      "bench/sweep.py": "833e8df1fbecbd305091f2d42b650a6fefccfb362bbd0ee3e7c5eb866fac58b1",
       "oracle/corpus/configs/cd_basic.txt": "e60c295aea0b97cba75cba8824cbd9778c35c575b63377272020bb1a46a8c575",
       "oracle/corpus/configs/ed_basic.txt": "debbbad8520a7b020da9cc4974b947aebc1dcdafceb6af33f20664e29ba62c63",
       "target/conformance/release/rangesim": "6dfe5e69ecd55ef29bdb1f76129665f3ff5e4c4b77683dce3c9c5fd7db488d49"
     }
   },
   "load_average": {
-    "host_before": "2.05 2.30 2.75",
+    "host_before": "4.66 3.14 2.80",
     "container_before": [
-      1.6591796875,
-      1.7890625,
-      2.234375
+      1.04931640625,
+      1.13037109375,
+      2.08251953125
     ],
     "container_after": [
-      10.09716796875,
-      12.85400390625,
-      9.15283203125
+      11.95166015625,
+      13.9765625,
+      9.9072265625
     ]
   },
   "runs": [
@@ -69,240 +69,240 @@
       "nodes": 1000,
       "engine": "java",
       "round": 1,
-      "points": 124,
-      "seconds": 5.875256710998656
+      "points": 116,
+      "seconds": 5.7143588780018035
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 1,
-      "points": 780,
-      "seconds": 6.178121878001548
+      "points": 810,
+      "seconds": 7.083723169998848
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 1,
-      "points": 14955,
-      "seconds": 5.986971460995846
+      "points": 112725,
+      "seconds": 7.426428879000014
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 2,
-      "points": 14955,
-      "seconds": 6.064639377997082
+      "points": 112725,
+      "seconds": 7.446360961002938
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 2,
-      "points": 780,
-      "seconds": 6.143444294997607
+      "points": 810,
+      "seconds": 6.555141710996395
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java",
       "round": 2,
-      "points": 124,
-      "seconds": 5.9772543360013515
+      "points": 116,
+      "seconds": 5.613107919998583
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java",
       "round": 3,
-      "points": 124,
-      "seconds": 5.961672543999157
+      "points": 116,
+      "seconds": 5.574763752003491
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 3,
-      "points": 780,
-      "seconds": 6.074317586993857
+      "points": 810,
+      "seconds": 6.534263460998773
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 3,
-      "points": 14955,
-      "seconds": 6.14690233500005
+      "points": 112725,
+      "seconds": 7.7730889189988375
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 4,
-      "points": 14955,
-      "seconds": 6.027643961002468
+      "points": 112725,
+      "seconds": 7.672273337004299
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 4,
-      "points": 780,
-      "seconds": 6.277559460999328
+      "points": 810,
+      "seconds": 6.780288586000097
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java",
       "round": 4,
-      "points": 124,
-      "seconds": 5.9337566690010135
+      "points": 116,
+      "seconds": 5.423348210999393
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java",
       "round": 5,
-      "points": 124,
-      "seconds": 5.849127045003115
+      "points": 116,
+      "seconds": 5.402826876998006
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 5,
-      "points": 780,
-      "seconds": 6.1825297940013115
+      "points": 810,
+      "seconds": 6.225524960005714
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 5,
-      "points": 14955,
-      "seconds": 6.034790211997461
+      "points": 112725,
+      "seconds": 7.17019221100054
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 1,
-      "points": 84,
-      "seconds": 5.833720253001957
+      "points": 85,
+      "seconds": 5.7694475859971135
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 1,
-      "points": 495,
-      "seconds": 6.423935211998469
+      "points": 465,
+      "seconds": 5.582585169002414
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 1,
-      "points": 8205,
-      "seconds": 5.790569169999799
+      "points": 22125,
+      "seconds": 6.1682703780024895
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 2,
-      "points": 8205,
-      "seconds": 5.798159960999328
+      "points": 22125,
+      "seconds": 6.404549170001701
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 2,
-      "points": 495,
-      "seconds": 6.456553627998801
+      "points": 465,
+      "seconds": 6.134908086001815
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 2,
-      "points": 84,
-      "seconds": 5.8847864199997275
+      "points": 85,
+      "seconds": 6.074684169994725
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 3,
-      "points": 84,
-      "seconds": 5.731819127999188
+      "points": 85,
+      "seconds": 5.7775277530017775
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 3,
-      "points": 495,
-      "seconds": 6.135613753001962
+      "points": 465,
+      "seconds": 5.619719670001359
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 3,
-      "points": 8205,
-      "seconds": 5.721453377002035
+      "points": 22125,
+      "seconds": 5.809031751996372
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 4,
-      "points": 8205,
-      "seconds": 5.666646752993984
+      "points": 22125,
+      "seconds": 5.991510295003536
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 4,
-      "points": 495,
-      "seconds": 6.258948170005169
+      "points": 465,
+      "seconds": 5.7714311689996975
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 4,
-      "points": 84,
-      "seconds": 5.787356461005402
+      "points": 85,
+      "seconds": 5.616610794000735
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 5,
-      "points": 84,
-      "seconds": 5.804138210995006
+      "points": 85,
+      "seconds": 5.883509628001775
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 5,
-      "points": 495,
-      "seconds": 6.138114836001478
+      "points": 465,
+      "seconds": 6.124197543998889
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 5,
-      "points": 8205,
-      "seconds": 5.629899335996015
+      "points": 22125,
+      "seconds": 6.194773377996171
     },
     {
       "config": "cd_basic",
@@ -310,7 +310,7 @@
       "engine": "java",
       "round": 1,
       "points": 13,
-      "seconds": 5.5998785859992495
+      "seconds": 5.702687961005722
     },
     {
       "config": "cd_basic",
@@ -318,7 +318,7 @@
       "engine": "java_at_once",
       "round": 1,
       "points": 90,
-      "seconds": 6.871027711997158
+      "seconds": 6.860891087002528
     },
     {
       "config": "cd_basic",
@@ -326,7 +326,7 @@
       "engine": "rust",
       "round": 1,
       "points": 630,
-      "seconds": 6.351369587006047
+      "seconds": 6.267456752997532
     },
     {
       "config": "cd_basic",
@@ -334,7 +334,7 @@
       "engine": "rust",
       "round": 2,
       "points": 630,
-      "seconds": 6.3397623779965215
+      "seconds": 6.272593419998884
     },
     {
       "config": "cd_basic",
@@ -342,7 +342,7 @@
       "engine": "java_at_once",
       "round": 2,
       "points": 90,
-      "seconds": 6.8894268779986305
+      "seconds": 7.784735795001325
     },
     {
       "config": "cd_basic",
@@ -350,7 +350,7 @@
       "engine": "java",
       "round": 2,
       "points": 13,
-      "seconds": 5.521487418998731
+      "seconds": 5.743205585997202
     },
     {
       "config": "cd_basic",
@@ -358,7 +358,7 @@
       "engine": "java",
       "round": 3,
       "points": 13,
-      "seconds": 5.558620627998607
+      "seconds": 5.510036003004643
     },
     {
       "config": "cd_basic",
@@ -366,7 +366,7 @@
       "engine": "java_at_once",
       "round": 3,
       "points": 90,
-      "seconds": 6.8927447110036155
+      "seconds": 6.777701461003744
     },
     {
       "config": "cd_basic",
@@ -374,7 +374,7 @@
       "engine": "rust",
       "round": 3,
       "points": 630,
-      "seconds": 6.213782252998499
+      "seconds": 5.99938054499944
     },
     {
       "config": "cd_basic",
@@ -382,7 +382,7 @@
       "engine": "rust",
       "round": 4,
       "points": 630,
-      "seconds": 6.507062502001645
+      "seconds": 6.154562836003606
     },
     {
       "config": "cd_basic",
@@ -390,7 +390,7 @@
       "engine": "java_at_once",
       "round": 4,
       "points": 90,
-      "seconds": 6.873674836002465
+      "seconds": 6.753870462001942
     },
     {
       "config": "cd_basic",
@@ -398,7 +398,7 @@
       "engine": "java",
       "round": 4,
       "points": 13,
-      "seconds": 5.528234002995305
+      "seconds": 6.004079628000909
     },
     {
       "config": "cd_basic",
@@ -406,7 +406,7 @@
       "engine": "java",
       "round": 5,
       "points": 13,
-      "seconds": 5.518592293999973
+      "seconds": 5.533152001997223
     },
     {
       "config": "cd_basic",
@@ -414,7 +414,7 @@
       "engine": "java_at_once",
       "round": 5,
       "points": 90,
-      "seconds": 6.785278253002616
+      "seconds": 6.759218712002621
     },
     {
       "config": "cd_basic",
@@ -422,247 +422,247 @@
       "engine": "rust",
       "round": 5,
       "points": 630,
-      "seconds": 6.268014628003584
+      "seconds": 6.479451044004236
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java",
       "round": 1,
-      "points": 77,
-      "seconds": 5.823222920000262
+      "points": 78,
+      "seconds": 5.855631252001331
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 1,
-      "points": 420,
-      "seconds": 5.858468336002261
+      "points": 450,
+      "seconds": 6.282672002998879
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 1,
-      "points": 9150,
-      "seconds": 6.062346669001272
+      "points": 23925,
+      "seconds": 5.9431330029983656
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 2,
-      "points": 9150,
-      "seconds": 5.9939710030012066
+      "points": 23925,
+      "seconds": 5.970550461002858
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 2,
-      "points": 420,
-      "seconds": 5.867624752005213
+      "points": 450,
+      "seconds": 6.5320131269982085
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java",
       "round": 2,
-      "points": 77,
-      "seconds": 5.773823710995202
+      "points": 78,
+      "seconds": 5.921543460994144
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java",
       "round": 3,
-      "points": 77,
-      "seconds": 5.654246793994389
+      "points": 78,
+      "seconds": 5.66166125300515
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 3,
-      "points": 420,
-      "seconds": 5.914420670000254
+      "points": 450,
+      "seconds": 6.199110711000685
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 3,
-      "points": 9150,
-      "seconds": 5.990165336006612
+      "points": 23925,
+      "seconds": 5.942032170001767
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 4,
-      "points": 9150,
-      "seconds": 5.981659377001051
+      "points": 23925,
+      "seconds": 5.940656086000672
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 4,
-      "points": 420,
-      "seconds": 5.844346543999563
+      "points": 450,
+      "seconds": 6.4711494610019145
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java",
       "round": 4,
-      "points": 77,
-      "seconds": 5.724353127996437
+      "points": 78,
+      "seconds": 5.832170668996696
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java",
       "round": 5,
-      "points": 77,
-      "seconds": 5.634402502000739
+      "points": 78,
+      "seconds": 5.678397835996293
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java_at_once",
       "round": 5,
-      "points": 420,
-      "seconds": 5.75971962800395
+      "points": 450,
+      "seconds": 6.343931377996341
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "rust",
       "round": 5,
-      "points": 9150,
-      "seconds": 5.962468959995022
+      "points": 23925,
+      "seconds": 5.851442752995354
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 1,
-      "points": 43,
-      "seconds": 6.15434100299899
+      "points": 40,
+      "seconds": 6.088571585998579
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 1,
-      "points": 210,
-      "seconds": 6.635914253005467
+      "points": 195,
+      "seconds": 5.998865378001938
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 1,
-      "points": 1920,
-      "seconds": 6.036655461997725
+      "points": 2085,
+      "seconds": 5.9644113359972835
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 2,
-      "points": 1920,
-      "seconds": 6.1051737110028625
+      "points": 2085,
+      "seconds": 6.06073475300218
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 2,
-      "points": 210,
-      "seconds": 6.8573108359996695
+      "points": 195,
+      "seconds": 6.190213920002861
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 2,
-      "points": 43,
-      "seconds": 6.333496751998609
+      "points": 40,
+      "seconds": 5.745229043997824
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 3,
-      "points": 43,
-      "seconds": 6.061753168993164
+      "points": 40,
+      "seconds": 5.599793585999578
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 3,
-      "points": 210,
-      "seconds": 6.517847086994152
+      "points": 195,
+      "seconds": 5.793354585999623
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 3,
-      "points": 1920,
-      "seconds": 6.364340002997778
+      "points": 2085,
+      "seconds": 5.885789753003337
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 4,
-      "points": 1920,
-      "seconds": 6.147432794998167
+      "points": 2085,
+      "seconds": 6.004294794001908
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 4,
-      "points": 210,
-      "seconds": 6.889983585999289
+      "points": 195,
+      "seconds": 6.183728377996886
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 4,
-      "points": 43,
-      "seconds": 6.236343336000573
+      "points": 40,
+      "seconds": 5.751973378006369
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java",
       "round": 5,
-      "points": 43,
-      "seconds": 6.0934962120009
+      "points": 40,
+      "seconds": 5.583146543998737
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java_at_once",
       "round": 5,
-      "points": 210,
-      "seconds": 6.613231335999444
+      "points": 195,
+      "seconds": 5.8132421690024785
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "rust",
       "round": 5,
-      "points": 1920,
-      "seconds": 6.039831169000536
+      "points": 2085,
+      "seconds": 5.8242680030016345
     },
     {
       "config": "ed_basic",
@@ -670,7 +670,7 @@
       "engine": "java",
       "round": 1,
       "points": 2,
-      "seconds": 9.454682838004373
+      "seconds": 9.0713037539972
     },
     {
       "config": "ed_basic",
@@ -678,7 +678,7 @@
       "engine": "java_at_once",
       "round": 1,
       "points": 15,
-      "seconds": 8.955184961996565
+      "seconds": 8.961503921003896
     },
     {
       "config": "ed_basic",
@@ -686,7 +686,7 @@
       "engine": "rust",
       "round": 1,
       "points": 45,
-      "seconds": 8.593735337002727
+      "seconds": 8.846519379003439
     },
     {
       "config": "ed_basic",
@@ -694,7 +694,7 @@
       "engine": "rust",
       "round": 2,
       "points": 45,
-      "seconds": 8.573635962005937
+      "seconds": 8.688842504001514
     },
     {
       "config": "ed_basic",
@@ -702,7 +702,7 @@
       "engine": "java_at_once",
       "round": 2,
       "points": 15,
-      "seconds": 9.208351129003859
+      "seconds": 9.193245295995439
     },
     {
       "config": "ed_basic",
@@ -710,7 +710,7 @@
       "engine": "java",
       "round": 2,
       "points": 2,
-      "seconds": 9.409986753998965
+      "seconds": 9.34786279599939
     },
     {
       "config": "ed_basic",
@@ -718,7 +718,7 @@
       "engine": "java",
       "round": 3,
       "points": 2,
-      "seconds": 9.486008795000089
+      "seconds": 9.179131379001774
     },
     {
       "config": "ed_basic",
@@ -726,7 +726,7 @@
       "engine": "java_at_once",
       "round": 3,
       "points": 15,
-      "seconds": 8.881872546000523
+      "seconds": 8.653785337002773
     },
     {
       "config": "ed_basic",
@@ -734,7 +734,7 @@
       "engine": "rust",
       "round": 3,
       "points": 45,
-      "seconds": 8.56927017000271
+      "seconds": 9.197523504000856
     },
     {
       "config": "ed_basic",
@@ -742,7 +742,7 @@
       "engine": "rust",
       "round": 4,
       "points": 45,
-      "seconds": 8.592159838000953
+      "seconds": 8.523259963003511
     },
     {
       "config": "ed_basic",
@@ -750,7 +750,7 @@
       "engine": "java_at_once",
       "round": 4,
       "points": 15,
-      "seconds": 9.07271696299722
+      "seconds": 8.99215533700044
     },
     {
       "config": "ed_basic",
@@ -758,7 +758,7 @@
       "engine": "java",
       "round": 4,
       "points": 2,
-      "seconds": 9.521434212998429
+      "seconds": 9.13017437900271
     },
     {
       "config": "ed_basic",
@@ -766,7 +766,7 @@
       "engine": "java",
       "round": 5,
       "points": 2,
-      "seconds": 9.399988087003294
+      "seconds": 9.349019588000374
     },
     {
       "config": "ed_basic",
@@ -774,7 +774,7 @@
       "engine": "java_at_once",
       "round": 5,
       "points": 15,
-      "seconds": 9.01447696199466
+      "seconds": 8.857094337996386
     },
     {
       "config": "ed_basic",
@@ -782,7 +782,7 @@
       "engine": "rust",
       "round": 5,
       "points": 45,
-      "seconds": 8.52555687900167
+      "seconds": 8.55151241999556
     }
   ],
   "summary": [
@@ -790,109 +790,109 @@
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java",
-      "median_runs_per_second": 20.897385403044545
+      "median_runs_per_second": 20.80805665680653
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "java_at_once",
-      "median_runs_per_second": 126.25196061239059
+      "median_runs_per_second": 123.56712268191046
     },
     {
       "config": "cd_basic",
       "nodes": 1000,
       "engine": "rust",
-      "median_runs_per_second": 2478.130883534066
+      "median_runs_per_second": 15138.266945471478
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java",
-      "median_runs_per_second": 14.472432762003411
+      "median_runs_per_second": 14.712175109126447
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "java_at_once",
-      "median_runs_per_second": 79.08677090061143
+      "median_runs_per_second": 80.56927066854263
     },
     {
       "config": "cd_basic",
       "nodes": 10000,
       "engine": "rust",
-      "median_runs_per_second": 1434.076179486288
+      "median_runs_per_second": 3586.905022662914
     },
     {
       "config": "cd_basic",
       "nodes": 250000,
       "engine": "java",
-      "median_runs_per_second": 2.351564711796995
+      "median_runs_per_second": 2.279626745999851
     },
     {
       "config": "cd_basic",
       "nodes": 250000,
       "engine": "java_at_once",
-      "median_runs_per_second": 13.093432864848966
+      "median_runs_per_second": 13.278838042340013
     },
     {
       "config": "cd_basic",
       "nodes": 250000,
       "engine": "rust",
-      "median_runs_per_second": 99.37280964765296
+      "median_runs_per_second": 100.51924166827165
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java",
-      "median_runs_per_second": 13.451301531942795
+      "median_runs_per_second": 13.374094214121872
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "java_at_once",
-      "median_runs_per_second": 71.69109328780674
+      "median_runs_per_second": 70.93393247613082
     },
     {
       "config": "ed_basic",
       "nodes": 1000,
       "engine": "rust",
-      "median_runs_per_second": 1527.5037476845198
+      "median_runs_per_second": 4026.400281167257
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java",
-      "median_runs_per_second": 6.986938159430269
+      "median_runs_per_second": 6.962298577423809
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "java_at_once",
-      "median_runs_per_second": 31.64597853338582
+      "median_runs_per_second": 32.50614703158238
     },
     {
       "config": "ed_basic",
       "nodes": 10000,
       "engine": "rust",
-      "median_runs_per_second": 314.4873661071656
+      "median_runs_per_second": 349.5734754939359
     },
     {
       "config": "ed_basic",
       "nodes": 250000,
       "engine": "java",
-      "median_runs_per_second": 0.21153538772984856
+      "median_runs_per_second": 0.217885540300165
     },
     {
       "config": "ed_basic",
       "nodes": 250000,
       "engine": "java_at_once",
-      "median_runs_per_second": 1.6639900532488472
+      "median_runs_per_second": 1.6738261939319279
     },
     {
       "config": "ed_basic",
       "nodes": 250000,
       "engine": "rust",
-      "median_runs_per_second": 5.248648321367676
+      "median_runs_per_second": 5.179055780936982
     }
   ]
 }
