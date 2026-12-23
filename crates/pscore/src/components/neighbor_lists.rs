@@ -118,6 +118,14 @@ impl NeighborLists {
         }
     }
 
+    /// Frees what a list outside the rows has allocated beyond its length.
+    pub fn shrink(&mut self, node: NodeId) {
+        if self.len(node) > self.width - HEADER {
+            let index = self.words[self.row(node) + HEADER];
+            self.spilled[index as usize].shrink_to_fit();
+        }
+    }
+
     pub fn clear(&mut self, node: NodeId) {
         let start = self.row(node);
         if self.len(node) > self.width - HEADER {
@@ -255,6 +263,9 @@ mod tests {
         assert_eq!(fill(13..=30, 14), (2 * STEP, 9));
         assert_eq!(fill(31..=40, 100), (2 * STEP, 19));
         assert!(lists.iter(NodeId(9)).eq((0..1000).map(NodeId)));
+        lists.shrink(NodeId(9));
+        let index = lists.words[lists.row(NodeId(9)) + HEADER];
+        assert_eq!(lists.spilled[index as usize].capacity(), 1000);
         lists.clear(NodeId(9));
         lists.clone_into(NodeId(1), NodeId(9));
         assert_eq!(lists.get(NodeId(9), 999), NodeId(999));

@@ -118,6 +118,7 @@ impl Linkable for IdleProtocol {
             throw(SimError::null_pointer(NULL_NEIGHBORS));
         }
         self.neighbors.set_capacity(node, Some(self.neighbors.len(node) as u32));
+        self.neighbors.shrink(node);
     }
 }
 
