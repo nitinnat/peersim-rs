@@ -296,7 +296,7 @@ Runs completed per second in a sweep over random seeds, with Rust in default mod
 | Event-driven | 10,000 | 7.0 | 31.6 | 314 | **45.0×** | **9.9×** |
 | Event-driven | 250,000 | 0.21 | 1.7 | 5.2 | **24.8×** | **3.2×** |
 
-The [goal](docs/ROADMAP.md#3-performance) of 100 times the throughput of `RangeSimulator` is met at 1,000 nodes for both engines. It is just missed at 10,000 nodes in cycle-driven sweeps, and clearly missed in event-driven sweeps at that size and in both at 250,000 nodes. With all cores used on both sides, the lead is 3 to 21 times. Java runs with its default options, and tuned ones can make its short runs faster. The [raw results](bench/results/arm64-after-speed-work/sweep.json) have every round.
+The [goal](docs/ROADMAP.md#3-performance) of 100 times the throughput of `RangeSimulator` is met at 1,000 nodes for both engines. It is just missed at 10,000 nodes in cycle-driven sweeps, by less than sessions differ, and clearly missed in event-driven sweeps at that size and in both at 250,000 nodes. With all cores used on both sides, the lead is 3 to 21 times. Java runs with its default options, and tuned ones can make its short runs faster. The [raw results](bench/results/arm64-after-speed-work/sweep.json) have every round.
 
 ### Run them yourself
 
