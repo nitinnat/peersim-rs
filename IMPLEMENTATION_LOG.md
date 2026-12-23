@@ -287,3 +287,10 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 
 - A component that reads stdin in a sweep gets an end of file at once again, not a wait for work that is meant for the worker (#65). A worker moves the pipe with its work to another descriptor and opens `/dev/null` as stdin before it runs its first point.
 - This needs one call of `dup2`, through `libc`, which the lock file already had. The standard library has no stable way to replace stdin. Outside Unix the worker still reads its work from stdin.
+
+## 2026-12-22 — Message allocations
+
+- `AverageED`, the only stock protocol that sends messages, answers in the box it received and keeps the boxes of answers for its next messages (#55). A run allocates only as many boxes as are under way together. The `Event` API and the queue did not change, and there is no `unsafe`.
+- Four designs were measured on `ed_basic` and on the same run with delays of 100 to 900. A pooling global allocator was about as fast as reuse, but needs `unsafe` and every program would have to install it. Storing messages of up to 16 bytes in the 32-byte queue entry was slower than reuse, both with the API unchanged and with a message type in place of `Box<dyn Event>`.
+- On ARM64, `ed_basic` takes 4% to 8% less time from 1,000 to 250,000 nodes and 19% less at 1,000,000. With the delays it takes 5% to 10% less up to 150,000 nodes, 15% at 250,000 and 24% at 1,000,000.
+- User protocols can reuse boxes in the same way; the `pscore` docs say how. `tests/messages.rs` counts the allocations.
