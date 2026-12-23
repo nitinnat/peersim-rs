@@ -258,6 +258,7 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - Below 8,192 entries a removal goes down to a leaf without comparing the moved entry, then back up. It is a third faster there, and slower in larger heaps, where predicting the comparison starts the next loads early.
 - The moves need `unsafe`, in `pskernel/src/heap/sift.rs`. `ed_basic` takes 20%, 26% and 23% less time at 1,000, 10,000 and 250,000 nodes. The two best safe versions took 8%, 20% and 13% (payloads taken out of an `Option`) and 7%, 13% and 16% (16-byte entries with the payloads in a slab), because of extra stores or an extra cache miss. Checking the bounds at each step cost much of the gain too.
 - `pskernel/tests/heap.rs` compares the arrays, the removed events and the ownership of payloads with the old swapping loops, for every `pbits`. It also runs under Miri: `cargo +nightly miri test -p pskernel --test heap`.
+
 ## 2026-12-22 — Column checkout
 
 - `FullNextCycle` checks a column out once per cycle when only one active protocol has a cycle (#58). With more than one, each must be reachable while another runs, so they still go in and out per node. `DaemonProtocol` still runs without a checkout.
