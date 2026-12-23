@@ -1,6 +1,7 @@
 //! `peersim.core.Network` and the node part of `GeneralNode`.
 
 use crate::error::{SimError, SimResult};
+use crate::prefetch::prefetch;
 use javarand::RandomSource;
 pub use pstrace::FailState;
 
@@ -220,6 +221,11 @@ impl Network {
     #[inline]
     pub fn fail_state(&self, node: NodeId) -> FailState {
         self.fail[node.slot()]
+    }
+
+    #[inline]
+    pub(crate) fn prefetch(&self, node: NodeId) {
+        prefetch(&self.fail, node.slot());
     }
 
     #[inline]

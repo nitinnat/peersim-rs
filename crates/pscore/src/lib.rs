@@ -143,6 +143,7 @@
 //! | `transport.send(src, dest, msg, pid)` | `sim.send(transport_pid, src, dest, Box::new(msg), pid)?` |
 //! | Any object as an event | A type that implements [`Event`] |
 //! | `event instanceof Ping`, `(Ping) event` | `event.is::<Ping>()`, `event.downcast_ref::<Ping>()` |
+//! | Very many small messages | To save an allocation per message, change the box from `event.downcast::<Ping>()?` and send it again, or keep it in the protocol for a later message |
 //! | `System.out.println(x)` | `sim.println(x)`, which also reaches traces and sweeps |
 //! | Static fields | [`sim.statics::<T>()`](Sim::statics) |
 //! | `new FileOutputStream(path)` | [`sim.create_file(path)`](Sim::create_file), which keeps files correct in parallel sweeps |
@@ -157,6 +158,7 @@ pub mod components;
 pub mod engine;
 mod error;
 mod network;
+mod prefetch;
 mod protocol;
 mod reflect;
 mod registry;
@@ -164,6 +166,7 @@ mod sim;
 
 pub use error::{catch, throw, SimError, SimResult};
 pub use network::{FailState, Network, NodeId};
+pub use prefetch::prefetch;
 pub use protocol::{
     CdProtocol, Control, EdProtocol, Event, Linkable, NextCycleEvent, NodeInitializer,
     Num, Pid, Protocol, SingleValue, Transport,

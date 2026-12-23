@@ -5,6 +5,7 @@ use crate::components::OutputFiles;
 use crate::engine::Schedule;
 use crate::error::{catch, SimError, SimResult};
 use crate::network::{FailState, Network, NodeId};
+use crate::prefetch::prefetch_ref;
 use crate::protocol::{
     Control, Event, Linkable, NextCycleEvent, NodeInitializer, Pid, Protocol, SingleValue,
 };
@@ -415,6 +416,11 @@ impl<R: SimRng> Queued<R> {
         }
     }
 }
+
+/// The number of slots from which prefetching saves time whatever the delays of the messages.
+/// Removed nodes keep their slots, so a network that shrinks goes on prefetching. In smaller
+/// networks the caches hold most of what an event uses.
+const PREFETCH_NODES: usize = 200_000;
 
 pub(crate) struct EventQueue<R: SimRng> {
     heap: Heap<Queued<R>>,
@@ -1401,6 +1407,9 @@ impl<R: SimRng> Sim<R> {
 
     /// `heap.removeFirst()`, with the checkpoint the tracing queue takes.
     pub(crate) fn next_event(&mut self) -> Option<(i64, Queued<R>)> {
+        if self.network.slots() >= PREFETCH_NODES {
+            self.prefetch_event();
+        }
         let Some(removed) = self.queue.as_mut()?.heap.remove_first() else {
             self.rng.tracer().queue_empty();
             return None;
@@ -1428,6 +1437,24 @@ impl<R: SimRng> Sim<R> {
             );
         }
         Some(removed)
+    }
+
+    /// Starts loading what the next event will use. Its removal from a large queue takes long
+    /// enough for that. Inlining this slows down small networks, which never call it.
+    #[inline(never)]
+    fn prefetch_event(&self) {
+        let Some(queued) = self.queue.as_ref().and_then(|q| q.heap.first()) else {
+            return;
+        };
+        if let Queued::Message { event, .. } = queued {
+            prefetch_ref(event.as_ref());
+        }
+        if let Some((node, pid)) = queued.target() {
+            self.network.prefetch(node);
+            if let Some(Some(column)) = self.protocols.columns.get(pid) {
+                column.prefetch(node);
+            }
+        }
     }
 
     // ---- tracing ----

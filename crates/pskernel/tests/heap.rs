@@ -84,7 +84,9 @@ impl Pair {
     }
 
     fn remove(&mut self) -> Option<i64> {
+        let first = self.heap.first().map(|id| **id);
         let removed = self.heap.remove_first().map(|(time, id)| (time, *id));
+        assert_eq!(first, removed.map(|(_, id)| id));
         assert_eq!(removed, self.reference.remove_first());
         removed.map(|(time, _)| time)
     }

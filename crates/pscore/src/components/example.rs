@@ -4,6 +4,7 @@ use super::stats_string;
 use super::vector::{value_stats, SingleValueHolder};
 use crate::error::SimResult;
 use crate::network::NodeId;
+use crate::prefetch::prefetch;
 use crate::protocol::{CdProtocol, Control, EdProtocol, Event, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng};
 
@@ -128,6 +129,9 @@ impl<R: SimRng> Control<R> for PeakDistributionInitializer {
 /// neighbour, which answers with its own; both then move half way.
 pub struct AverageED {
     holder: SingleValueHolder,
+    /// Boxes of answered messages, to send the next ones in. At most as many as were once
+    /// under way together.
+    spare: Vec<Box<AverageMessage>>,
 }
 
 impl AverageED {
@@ -135,6 +139,7 @@ impl AverageED {
     pub fn new() -> Self {
         AverageED {
             holder: SingleValueHolder::new("example.edaggregation.AverageED"),
+            spare: Vec::new(),
         }
     }
 }
@@ -168,6 +173,10 @@ impl<R: SimRng> Protocol<R> for AverageED {
         self.holder.clone_into(from, to);
     }
 
+    fn prefetch(&self, node: NodeId) {
+        prefetch(&self.holder.value, node.slot());
+    }
+
     fn single_value(&self) -> Option<&dyn SingleValue> {
         Some(&self.holder)
     }
@@ -199,7 +208,14 @@ impl<R: SimRng> CdProtocol<R> for AverageED {
                 value: self.holder.value[node.slot()],
                 sender: Some(node),
             };
-            sim.send(sim.transport_pid(pid)?, node, peer, Box::new(msg), pid)?;
+            let msg = match self.spare.pop() {
+                Some(mut spare) => {
+                    *spare = msg;
+                    spare
+                }
+                None => Box::new(msg),
+            };
+            sim.send(sim.transport_pid(pid)?, node, peer, msg, pid)?;
         }
         Ok(())
     }
@@ -213,16 +229,16 @@ impl<R: SimRng> EdProtocol<R> for AverageED {
         event: Box<dyn Event>,
         sim: &mut Sim<R>,
     ) -> SimResult<()> {
-        let msg = event.downcast::<AverageMessage>()?;
+        let mut msg = event.downcast::<AverageMessage>()?;
         let value = &mut self.holder.value[node.slot()];
-        if let Some(sender) = msg.sender {
-            let answer = AverageMessage {
-                value: *value,
-                sender: None,
-            };
-            sim.send(sim.transport_pid(pid)?, node, sender, Box::new(answer), pid)?;
+        let received = msg.value;
+        if let Some(sender) = msg.sender.take() {
+            msg.value = *value;
+            sim.send(sim.transport_pid(pid)?, node, sender, msg, pid)?;
+        } else {
+            self.spare.push(msg);
         }
-        *value = (*value + msg.value) / 2.0;
+        *value = (*value + received) / 2.0;
         Ok(())
     }
 }
