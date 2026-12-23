@@ -330,6 +330,8 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - A calendar or radix queue in front of the heap was rejected. Equal keys are common with the default 8 priority bits: in a model of the two workloads, 39% to 42% of the events of `ed_basic` share their key with the one before or after, and 1%, 11% and 42% of those of `ed_delay` at 1,000, 10,000 and 50,000 nodes. Their order depends on where all other entries are, even ones long removed (`other_events_change_the_order_of_equal_keys`). Falling back to the exact heap would need its array at that moment, so it would have to be kept up to date all along.
 - Also rejected by measurement: one bit per entry for the smaller child, payloads that move with the keys, 16-byte entries, keys aligned to cache lines, prefetching the keys, and class names read only on errors in dispatch. The rest of the time is spread over dispatch, handlers and random numbers, with no other large part.
 - Traces, stdout and stderr of all 166 corpus entries are the same as before in both modes, and so are digest traces up to 250,000 nodes. The full suite passed and 3,000 fresh random configurations had no divergences.
+- The time windows (#60) were measured against the slower queue. Against this one they are 1.3, 1.6, 1.8, 2.6 and 2.7 times faster at 1,000, 10,000, 50,000, 250,000 and 1,000,000 nodes, not 1.4 to 3.3 times.
+- Review found that the branch no longer merged with main. The time windows empty the queue with `Heap::drain`, which now works on the new arrays, and its test checks the order.
 
 ## 2026-12-23 — Fixed cost of a run in a sweep
 
