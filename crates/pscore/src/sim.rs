@@ -17,7 +17,9 @@ use std::any::{Any, TypeId};
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::fmt::{self, Write as _};
+use std::fs::File;
 use std::io::Write;
+use std::path::Path;
 use std::rc::Rc;
 
 /// The global generator together with the tracer that sees its draws. A simulation is
@@ -480,6 +482,7 @@ pub struct Sim<R: SimRng> {
     transport_depth: u32,
     statics: HashMap<TypeId, Box<dyn Any>>,
     out: Out,
+    pub(crate) before_files: Option<Box<dyn FnOnce()>>,
     trace_step: i64,
 }
 
@@ -560,6 +563,7 @@ impl<R: SimRng> Sim<R> {
                 scratch: String::new(),
                 tags: None,
             },
+            before_files: None,
             trace_step,
         }
     }
@@ -579,7 +583,7 @@ impl<R: SimRng> Sim<R> {
         let class = self.class_name("simulation.stdout")?;
         if class == "java.io.PrintStream" {
             self.out.sink =
-                Box::new(OutputFiles::open("simulation.stdout").map_err(SimError::runtime)?);
+                Box::new(OutputFiles::open(self, "simulation.stdout").map_err(SimError::runtime)?);
             self.out.lines = None;
             return Ok(());
         }
@@ -612,6 +616,15 @@ impl<R: SimRng> Sim<R> {
         out.scratch.clear();
         let _ = writeln!(out.scratch, "{text}");
         out.emit(self.rng.tracer(), self.state.clock.time());
+    }
+
+    /// `File::create`. In a parallel sweep it first waits for the points before this one to end,
+    /// so files with the same name in several points end up as in a sequential sweep.
+    pub fn create_file(&mut self, path: impl AsRef<Path>) -> std::io::Result<File> {
+        if let Some(wait) = self.before_files.take() {
+            wait();
+        }
+        File::create(path)
     }
 
     /// Flushes stdout and ends the trace. Call once, whether the run failed or not.
@@ -781,7 +794,7 @@ impl<R: SimRng> Sim<R> {
             }
         }
         match class {
-            "java.io.PrintStream" => OutputFiles::open(name).map(drop).map_err(SimError::runtime),
+            "java.io.PrintStream" => OutputFiles::open(self, name).map(drop).map_err(SimError::runtime),
             "peersim.config.NullPrintStream" => Err(SimError::illegal_parameter(
                 name,
                 "Class NullPrintStream has no NullPrintStream(String) constructor",

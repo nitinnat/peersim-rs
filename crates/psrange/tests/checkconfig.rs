@@ -156,7 +156,8 @@ fn both_commands_print_their_usage() {
                 .output()
                 .unwrap()
         };
-        let usage = format!("usage: {name} <config> [key=value ...]\n");
+        let jobs = if name == "rangesim" { " [--jobs N]" } else { "" };
+        let usage = format!("usage: {name}{jobs} <config> [key=value ...]\n");
         for flag in ["--help", "-h"] {
             let output = run("", &[flag]);
             assert_eq!(output.status.code(), Some(0));

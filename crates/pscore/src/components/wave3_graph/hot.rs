@@ -162,7 +162,7 @@ impl<R: SimRng> Control<R> for InetObserver {
         self.base.update_graph(sim)?;
         sim.print(format_args!("{}: ", self.base.name));
         let path = self.files.next("dat");
-        let mut file = OutputFiles::create(&path).map_err(SimError::runtime)?;
+        let mut file = OutputFiles::create(sim, &path).map_err(SimError::runtime)?;
         sim.println(format_args!("Writing to file {path}"));
 
         catch(|| -> SimResult<()> {

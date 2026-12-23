@@ -3,7 +3,11 @@
 
 use pscore::cli::{self, Components};
 use pscore::{CdProtocol, Control, NodeId, Pid, Protocol, Registry, Sim, SimResult, SimRng};
-use std::process::{exit, Command, Output};
+use std::io::Write;
+use std::path::Path;
+use std::process::{abort, exit, Command, Output};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 struct Hello;
 
@@ -38,12 +42,66 @@ impl<R: SimRng> Control<R> for Early {
     }
 }
 
+/// Does what `does` says, in the point of a sweep with the number `n`.
+struct Probe {
+    does: String,
+    n: i32,
+}
+
+impl<R: SimRng> Control<R> for Probe {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        static RUNS: AtomicU32 = AtomicU32::new(0);
+        let run = RUNS.fetch_add(1, Ordering::Relaxed);
+        match self.does.as_str() {
+            "count" => sim.println(format_args!("run {run} of this process")),
+            "print" => {
+                eprintln!("direct {}", self.n);
+                sim.println(format_args!("simulated {}", self.n));
+                print!("unfinished {}", self.n);
+            }
+            "exit" => exit(self.n - 1),
+            "abort" if self.n == 2 => abort(),
+            "write" => {
+                print!("before");
+                // later points get here first
+                std::thread::sleep(Duration::from_millis(100 / self.n as u64));
+                let mut file = sim.create_file("last.txt").unwrap();
+                write!(file, "{}", self.n).unwrap();
+                println!(" and after");
+            }
+            "meet" => {
+                std::fs::write(format!("met{}", self.n), "").unwrap();
+                let start = Instant::now();
+                while !Path::new(&format!("met{}", 3 - self.n)).exists() {
+                    assert!(start.elapsed() < Duration::from_secs(20), "ran alone");
+                }
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+}
+
 struct Mine;
 
 impl Components for Mine {
     fn register<R: SimRng>(registry: &mut Registry<R>) {
         registry.protocol("user.Hello", |_, _| Ok(Box::new(Hello)));
         registry.control("user.Early", |_, _| Ok(Box::new(Early)));
+        registry.control("user.Probe", |prefix, sim| {
+            let does = sim.config.get_string(&format!("{prefix}.does"))?;
+            Ok(Box::new(Probe { does, n: sim.config.get_int("n")? }))
+        });
+    }
+}
+
+struct Reused;
+
+impl Components for Reused {
+    const REUSE_PROCESS: bool = true;
+
+    fn register<R: SimRng>(registry: &mut Registry<R>) {
+        Mine::register(registry);
     }
 }
 
@@ -54,10 +112,16 @@ fn main() {
     match command.as_deref() {
         Some("run") => exit(cli::run::<Mine>(args)),
         Some("sweep") => exit(psrange::sweep::run::<Mine>(args)),
+        Some("sweep-reused") => exit(psrange::sweep::run::<Reused>(args)),
         Some("check") => exit(psrange::check::run::<Mine>(args)),
         Some("sweep-fixed") => exit(psrange::sweep::run::<Mine>(CONFIG.map(String::from).into())),
         _ => {
             sweeps();
+            points_run_at_once();
+            only_reused_processes_keep_statics();
+            direct_output_keeps_its_place();
+            a_point_can_end_its_process();
+            the_last_point_writes_a_shared_file_last();
             checks();
             check_continues_after_a_bad_schedule();
         }
@@ -85,6 +149,71 @@ fn sweeps() {
         assert!(output.status.success(), "{output:?}");
         let stdout = String::from_utf8(output.stdout).unwrap();
         assert_eq!(stdout.matches("hello from").count(), 3, "{stdout}");
+    }
+}
+
+fn probe(command: &str, jobs: &str, does: &str, points: &str) -> (Option<i32>, String, String) {
+    let output = Command::new(std::env::current_exe().unwrap())
+        .current_dir(env!("CARGO_TARGET_TMPDIR"))
+        .args([command, "--jobs", jobs, "random.seed=1", "simulation.cycles=1"])
+        .args(["network.size=1", "control.p=user.Probe", "control.p.at=0"])
+        .args([format!("control.p.does={does}"), format!("range.n=n;{points}")])
+        .env("PEERSIM_COMPAT", "")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    (output.status.code(), stdout, stderr)
+}
+
+fn points_run_at_once() {
+    for command in ["sweep", "sweep-reused"] {
+        for n in [1, 2] {
+            let _ = std::fs::remove_file(format!("{}/met{n}", env!("CARGO_TARGET_TMPDIR")));
+        }
+        let (status, _, stderr) = probe(command, "2", "meet", "1,2");
+        assert_eq!(status, Some(0), "{stderr}");
+    }
+}
+
+fn only_reused_processes_keep_statics() {
+    for (command, last) in [("sweep", 0), ("sweep-reused", 2)] {
+        let (status, stdout, _) = probe(command, "1", "count", "1:3");
+        assert_eq!(status, Some(0));
+        assert!(stdout.ends_with(&format!("run {last} of this process\n")), "{stdout}");
+    }
+}
+
+fn direct_output_keeps_its_place() {
+    let expected = probe("sweep", "1", "print", "1:40");
+    assert!(expected.2.contains("direct 7\n"), "{}", expected.2);
+    assert!(expected.2.contains("unfinished 7"), "{}", expected.2);
+    for (command, jobs) in [("sweep", "8"), ("sweep-reused", "1"), ("sweep-reused", "8")] {
+        assert_eq!(probe(command, jobs, "print", "1:40"), expected, "{command} {jobs}");
+    }
+}
+
+fn a_point_can_end_its_process() {
+    for command in ["sweep", "sweep-reused"] {
+        for jobs in ["1", "3"] {
+            for (does, failed, first) in [("exit", 3, 2), ("abort", 1, 2)] {
+                let (status, _, stderr) = probe(command, jobs, does, "1:4");
+                assert_eq!(status, Some(1));
+                let summary = format!("rangesim: {failed} of 4 runs failed, the first at n {first}");
+                assert_eq!(stderr.lines().last(), Some(summary.as_str()), "{stderr}");
+                assert_eq!(stderr.matches("Experiment: ").count(), 4);
+            }
+        }
+    }
+}
+
+fn the_last_point_writes_a_shared_file_last() {
+    for command in ["sweep", "sweep-reused"] {
+        let (status, _, stderr) = probe(command, "8", "write", "1:8");
+        assert_eq!(status, Some(0), "{stderr}");
+        assert_eq!(stderr.matches("before and after\n").count(), 8, "{stderr}");
+        let path = format!("{}/last.txt", env!("CARGO_TARGET_TMPDIR"));
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "8");
     }
 }
 

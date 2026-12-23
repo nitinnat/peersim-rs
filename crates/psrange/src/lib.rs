@@ -1,9 +1,13 @@
 //! Parameter sweeps and configuration checks, for the stock components or a binary's own.
 //!
 //! [`sweep::run`] and [`check::run`] start the calling program again with its own arguments,
-//! so its `main` has to reach the same call whenever it is given the same arguments.
+//! so its `main` has to reach the same call whenever it is given the same arguments. A sweep
+//! runs several points at once, each in a process of its own unless
+//! [`Components::REUSE_PROCESS`](pscore::cli::Components::REUSE_PROCESS) is set. Components
+//! that write a file should create it with [`Sim::create_file`](pscore::Sim::create_file).
 
 pub mod check;
+mod pool;
 pub mod sweep;
 
 use psconfig::{constant_number, ConfigError, Number};
