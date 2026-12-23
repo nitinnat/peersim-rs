@@ -1,0 +1,898 @@
+{
+  "parameters": {
+    "nodes": [
+      1000,
+      10000,
+      250000
+    ],
+    "rounds": 5,
+    "seconds": 5,
+    "output": true,
+    "jobs": {
+      "java": 1,
+      "java_at_once": 15,
+      "rust": 15
+    }
+  },
+  "platform": {
+    "system": "Linux",
+    "architecture": "aarch64",
+    "python": "3.13.5"
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS\nOpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)\nOpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+  },
+  "container": {
+    "image_id": "sha256:1adaa195a0d726150eea45f9ba4d9e002205df1195e9d19339d8e0bbeb67764b",
+    "memory_limit": null,
+    "cpu_quota": "max 100000",
+    "cpu_set": "0-14"
+  },
+  "source": {
+    "revision": "3a448c04159a2af08bacec9ddca132847283f7e9",
+    "dirty": false,
+    "worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "untracked_files_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "rust_sources_sha256": "9b69cd0885b2b55b1fb5555038e20f593dd1f796d0246823a6193680812e24d3",
+    "inputs_sha256": {
+      "/oracle/lib/djep-1.0.0.jar": "693557e888d8dc9e2f945c23f9fbb916698ae0e41377c0c5bb75d3494b677deb",
+      "/oracle/lib/jep-2.3.0.jar": "9ad94c3787e845b9ea78f06825291ab0f466e85e312191674ac9680028ce83da",
+      "/oracle/lib/peersim-1.0.5.jar": "3a00f7310d1ec03e119a5728bc54fdac8c68b4e1820b3177a9a57c485dc6afa7",
+      "/oracle/lib/peersim-doclet.jar": "4150c86b92bfdf1ac04326b1faff9d94f8d10ce6cf1afdc0e24da63b95021976",
+      "Cargo.lock": "bd4ad0d839147301d69832f14c65ac036f2b5a09671e4c1aa2cee44a27fd9782",
+      "Cargo.toml": "3622ddd1d9b2e9286e96fb682beaf0d02004c129547806722b5cb8923126c739",
+      "bench/compare.py": "1c2ef29be1ce32bd7b8566eda1bad527845a4a9ec620d9ad4cc4f86f091a701c",
+      "bench/run.sh": "32066e5284400362199ffcfa7db8fd219385fcdb95d815bc0d4b20f302efa314",
+      "bench/sweep.py": "4ad1644152483a060af8ce7c1ffab4dfdcf2a36d267875629949410d549d0067",
+      "oracle/corpus/configs/cd_basic.txt": "e60c295aea0b97cba75cba8824cbd9778c35c575b63377272020bb1a46a8c575",
+      "oracle/corpus/configs/ed_basic.txt": "debbbad8520a7b020da9cc4974b947aebc1dcdafceb6af33f20664e29ba62c63",
+      "target/conformance/release/rangesim": "6dfe5e69ecd55ef29bdb1f76129665f3ff5e4c4b77683dce3c9c5fd7db488d49"
+    }
+  },
+  "load_average": {
+    "host_before": "2.05 2.30 2.75",
+    "container_before": [
+      1.6591796875,
+      1.7890625,
+      2.234375
+    ],
+    "container_after": [
+      10.09716796875,
+      12.85400390625,
+      9.15283203125
+    ]
+  },
+  "runs": [
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 1,
+      "points": 124,
+      "seconds": 5.875256710998656
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 1,
+      "points": 780,
+      "seconds": 6.178121878001548
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 1,
+      "points": 14955,
+      "seconds": 5.986971460995846
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 2,
+      "points": 14955,
+      "seconds": 6.064639377997082
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 2,
+      "points": 780,
+      "seconds": 6.143444294997607
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 2,
+      "points": 124,
+      "seconds": 5.9772543360013515
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 3,
+      "points": 124,
+      "seconds": 5.961672543999157
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 3,
+      "points": 780,
+      "seconds": 6.074317586993857
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 3,
+      "points": 14955,
+      "seconds": 6.14690233500005
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 4,
+      "points": 14955,
+      "seconds": 6.027643961002468
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 4,
+      "points": 780,
+      "seconds": 6.277559460999328
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 4,
+      "points": 124,
+      "seconds": 5.9337566690010135
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 5,
+      "points": 124,
+      "seconds": 5.849127045003115
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 5,
+      "points": 780,
+      "seconds": 6.1825297940013115
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 5,
+      "points": 14955,
+      "seconds": 6.034790211997461
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 1,
+      "points": 84,
+      "seconds": 5.833720253001957
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 1,
+      "points": 495,
+      "seconds": 6.423935211998469
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 1,
+      "points": 8205,
+      "seconds": 5.790569169999799
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 2,
+      "points": 8205,
+      "seconds": 5.798159960999328
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 2,
+      "points": 495,
+      "seconds": 6.456553627998801
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 2,
+      "points": 84,
+      "seconds": 5.8847864199997275
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 3,
+      "points": 84,
+      "seconds": 5.731819127999188
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 3,
+      "points": 495,
+      "seconds": 6.135613753001962
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 3,
+      "points": 8205,
+      "seconds": 5.721453377002035
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 4,
+      "points": 8205,
+      "seconds": 5.666646752993984
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 4,
+      "points": 495,
+      "seconds": 6.258948170005169
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 4,
+      "points": 84,
+      "seconds": 5.787356461005402
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 5,
+      "points": 84,
+      "seconds": 5.804138210995006
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 5,
+      "points": 495,
+      "seconds": 6.138114836001478
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 5,
+      "points": 8205,
+      "seconds": 5.629899335996015
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 1,
+      "points": 13,
+      "seconds": 5.5998785859992495
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 1,
+      "points": 90,
+      "seconds": 6.871027711997158
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 1,
+      "points": 630,
+      "seconds": 6.351369587006047
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 2,
+      "points": 630,
+      "seconds": 6.3397623779965215
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 2,
+      "points": 90,
+      "seconds": 6.8894268779986305
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 2,
+      "points": 13,
+      "seconds": 5.521487418998731
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 3,
+      "points": 13,
+      "seconds": 5.558620627998607
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 3,
+      "points": 90,
+      "seconds": 6.8927447110036155
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 3,
+      "points": 630,
+      "seconds": 6.213782252998499
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 4,
+      "points": 630,
+      "seconds": 6.507062502001645
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 4,
+      "points": 90,
+      "seconds": 6.873674836002465
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 4,
+      "points": 13,
+      "seconds": 5.528234002995305
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 5,
+      "points": 13,
+      "seconds": 5.518592293999973
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 5,
+      "points": 90,
+      "seconds": 6.785278253002616
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 5,
+      "points": 630,
+      "seconds": 6.268014628003584
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 1,
+      "points": 77,
+      "seconds": 5.823222920000262
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 1,
+      "points": 420,
+      "seconds": 5.858468336002261
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 1,
+      "points": 9150,
+      "seconds": 6.062346669001272
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 2,
+      "points": 9150,
+      "seconds": 5.9939710030012066
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 2,
+      "points": 420,
+      "seconds": 5.867624752005213
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 2,
+      "points": 77,
+      "seconds": 5.773823710995202
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 3,
+      "points": 77,
+      "seconds": 5.654246793994389
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 3,
+      "points": 420,
+      "seconds": 5.914420670000254
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 3,
+      "points": 9150,
+      "seconds": 5.990165336006612
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 4,
+      "points": 9150,
+      "seconds": 5.981659377001051
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 4,
+      "points": 420,
+      "seconds": 5.844346543999563
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 4,
+      "points": 77,
+      "seconds": 5.724353127996437
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "round": 5,
+      "points": 77,
+      "seconds": 5.634402502000739
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "round": 5,
+      "points": 420,
+      "seconds": 5.75971962800395
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "round": 5,
+      "points": 9150,
+      "seconds": 5.962468959995022
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 1,
+      "points": 43,
+      "seconds": 6.15434100299899
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 1,
+      "points": 210,
+      "seconds": 6.635914253005467
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 1,
+      "points": 1920,
+      "seconds": 6.036655461997725
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 2,
+      "points": 1920,
+      "seconds": 6.1051737110028625
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 2,
+      "points": 210,
+      "seconds": 6.8573108359996695
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 2,
+      "points": 43,
+      "seconds": 6.333496751998609
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 3,
+      "points": 43,
+      "seconds": 6.061753168993164
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 3,
+      "points": 210,
+      "seconds": 6.517847086994152
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 3,
+      "points": 1920,
+      "seconds": 6.364340002997778
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 4,
+      "points": 1920,
+      "seconds": 6.147432794998167
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 4,
+      "points": 210,
+      "seconds": 6.889983585999289
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 4,
+      "points": 43,
+      "seconds": 6.236343336000573
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "round": 5,
+      "points": 43,
+      "seconds": 6.0934962120009
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "round": 5,
+      "points": 210,
+      "seconds": 6.613231335999444
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "round": 5,
+      "points": 1920,
+      "seconds": 6.039831169000536
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 1,
+      "points": 2,
+      "seconds": 9.454682838004373
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 1,
+      "points": 15,
+      "seconds": 8.955184961996565
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 1,
+      "points": 45,
+      "seconds": 8.593735337002727
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 2,
+      "points": 45,
+      "seconds": 8.573635962005937
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 2,
+      "points": 15,
+      "seconds": 9.208351129003859
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 2,
+      "points": 2,
+      "seconds": 9.409986753998965
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 3,
+      "points": 2,
+      "seconds": 9.486008795000089
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 3,
+      "points": 15,
+      "seconds": 8.881872546000523
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 3,
+      "points": 45,
+      "seconds": 8.56927017000271
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 4,
+      "points": 45,
+      "seconds": 8.592159838000953
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 4,
+      "points": 15,
+      "seconds": 9.07271696299722
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 4,
+      "points": 2,
+      "seconds": 9.521434212998429
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "round": 5,
+      "points": 2,
+      "seconds": 9.399988087003294
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "round": 5,
+      "points": 15,
+      "seconds": 9.01447696199466
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "round": 5,
+      "points": 45,
+      "seconds": 8.52555687900167
+    }
+  ],
+  "summary": [
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "median_runs_per_second": 20.897385403044545
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "median_runs_per_second": 126.25196061239059
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "median_runs_per_second": 2478.130883534066
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "median_runs_per_second": 14.472432762003411
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "median_runs_per_second": 79.08677090061143
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "median_runs_per_second": 1434.076179486288
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "median_runs_per_second": 2.351564711796995
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "median_runs_per_second": 13.093432864848966
+    },
+    {
+      "config": "cd_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "median_runs_per_second": 99.37280964765296
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java",
+      "median_runs_per_second": 13.451301531942795
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "java_at_once",
+      "median_runs_per_second": 71.69109328780674
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 1000,
+      "engine": "rust",
+      "median_runs_per_second": 1527.5037476845198
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java",
+      "median_runs_per_second": 6.986938159430269
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "java_at_once",
+      "median_runs_per_second": 31.64597853338582
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 10000,
+      "engine": "rust",
+      "median_runs_per_second": 314.4873661071656
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java",
+      "median_runs_per_second": 0.21153538772984856
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "java_at_once",
+      "median_runs_per_second": 1.6639900532488472
+    },
+    {
+      "config": "ed_basic",
+      "nodes": 250000,
+      "engine": "rust",
+      "median_runs_per_second": 5.248648321367676
+    }
+  ]
+}

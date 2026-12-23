@@ -80,13 +80,31 @@ never released.
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 
-## 3. Performance
+## 3. Performance (in progress)
 
 The target is 100 times faster than Java for parameter sweeps, measured as runs
 completed per second. It is a goal, not a prediction. Single-run speed is reported
 separately. Steps, each measured before the next:
 
-1. Profile the event-driven engine, whose lead over Java falls from 3.1 to 1.7 times as networks grow.
-2. Improve the event queue and memory layout, keeping results identical.
+1. Profile the event-driven engine, whose lead over Java fell from 3.1 to 1.7 times as networks grew (done).
+2. Improve the event queue and memory layout, keeping results identical (done).
 3. Run independent simulations in a sweep on all cores (done in `rangesim`).
 4. Add an optional parallel mode within one simulation. It uses separate random streams, so its results are reproducible but differ from Java's.
+
+A [third benchmark set](../bench/results/arm64-after-speed-work) covers steps 1 to 3, on one
+ARM64 machine with 15 cores. [10,000 fresh random configurations](../conformance/results/after-speed-work.txt)
+had no differences from Java on the same revision.
+
+| Sweep | Nodes | Against `RangeSimulator` | Against 15 Java runs at once | 100 times goal |
+| --- | ---: | ---: | ---: | --- |
+| Cycle-driven | 1,000 | 118.6 | 19.6 | met |
+| Cycle-driven | 10,000 | 99.1 | 18.1 | just missed |
+| Cycle-driven | 250,000 | 42.3 | 7.6 | not met |
+| Event-driven | 1,000 | 113.6 | 21.3 | met |
+| Event-driven | 10,000 | 45.0 | 9.9 | not met |
+| Event-driven | 250,000 | 24.8 | 3.2 | not met |
+
+`rangesim` uses all cores and Java's `RangeSimulator` runs one simulation at a time, so the
+second column is the fairer one. Single runs are now 6.3 to 29.6 times faster than Java in the
+cycle-driven workload and 3.4 to 18.6 times in the event-driven one, or 2.6 to 20.7 times with
+long message delays.

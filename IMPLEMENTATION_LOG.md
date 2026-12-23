@@ -319,3 +319,12 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
 - The cost is build time. A clean build of the two tools takes about 11 s instead of 5 s on 15 cores, and a rebuild after a change in `pscore` 8 s instead of 2 s. Building everything with the tests on 4 cores takes about 50 s instead of 20 s, which CI pays as well. The `peersim` binary is a fifth smaller.
 - A program that depends on the crates uses its own profile, so this does not reach it. The README does not mention that, because the gain is small.
 - `panic = "abort"` is out because panics are caught, and `target-cpu=native` because results must not depend on the machine.
+
+## 2026-12-23 — Third benchmark set
+
+- `bench/results/arm64-after-speed-work` has the default mode after the speed work, with compatibility mode and `parity-1.0.5` in the same session (#70). It adds 1,000 nodes and `ed_delay`, whose messages take 100 to 2,000 time units. Traces and output match Java everywhere.
+- Against `parity-1.0.5`, `cd_basic` takes 21% to 27% less time from 10,000 nodes on, `ed_basic` 30% to 56% and `ed_delay` 21% to 47%.
+- `bench/run.sh --sweep` measures sweeps over `random.seed` in runs per second: Java's `RangeSimulator`, one Java process per core at once, and `rangesim`. Each sweep is made long enough to take 5 seconds, so the numbers of points differ, and the outputs must agree on the points they share.
+- The goal of 100 times `RangeSimulator` is met at 1,000 nodes (119 and 114 times), just missed in `cd_basic` at 10,000 (99) and not met elsewhere (25 to 45). Against 15 Java runs at once it is 3 to 21 times.
+- Java runs with its default options. In a quick trial that is not stored, the serial collector with only the first compiler made 15 `ed_basic` runs at once about 1.7 times faster at 1,000 nodes but a fifth slower at 250,000. The serial collector alone gained about 10%. Tuned options would shrink the lead in short runs.
+- `bench/plot.py` draws one Rust bar per stage. 10,000 fresh random configurations on the same revision had no differences from Java (`conformance/results/after-speed-work.txt`).
