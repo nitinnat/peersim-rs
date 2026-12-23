@@ -2,6 +2,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -50,7 +51,7 @@ def main():
     engines = {
         "java": (1, lambda *sweep_args: sweep(["java", "peersim.rangesim.RangeSimulator"], *sweep_args)),
         "java_at_once": (jobs, lambda *sweep_args: java_at_once(*sweep_args, jobs)),
-        "rust": (jobs, lambda *sweep_args: sweep([RANGESIM, "--jobs", str(jobs)], *sweep_args)),
+        "rust": (jobs, lambda *sweep_args: sweep(["./rangesim", "--jobs", str(jobs)], *sweep_args)),
     }
     report = {
         "parameters": vars(args) | {"output": bool(args.output), "jobs": {name: engine[0] for name, engine in engines.items()}},
@@ -58,10 +59,17 @@ def main():
         "runs": [],
         "summary": [],
     }
+    if args.output:
+        args.output = args.output.resolve()
+    # A sweep opens files for every run, and a folder shared with the host is slow enough at that to leave most cores idle.
+    directory = tempfile.TemporaryDirectory()
+    for path in [RANGESIM, *(f"oracle/corpus/configs/{case}.txt" for case in CASES)]:
+        shutil.copy(path, directory.name)
+    os.chdir(directory.name)
     print("config\tnodes\tengine\tpoints\tmedian_runs_per_second")
     for case, key in CASES.items():
         for nodes in args.nodes:
-            config = [f"oracle/corpus/configs/{case}.txt", f"{key}={nodes}"]
+            config = [f"{case}.txt", f"{key}={nodes}"]
             longest = b""
 
             def timed(engine, points):
