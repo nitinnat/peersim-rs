@@ -395,6 +395,6 @@ Astra coordinates and reviews integration. Assign difficult implementation work 
   | 250,000 | 413 ms | 1.63 / 1.71 | 2.46 / 2.76 | 2.77 / 3.16 | 2.58 / 2.93 |
   | 1,000,000 | 2,618 ms | 1.74 / 1.79 | 2.94 / 3.20 | 3.57 / 4.02 | 3.86 / 4.42 |
 
-- What limits it at 250,000 nodes: a window is only about 60 µs of work per thread, and every window waits for the slowest thread. Threads on the slower cores take about 1.5 times as long for the same number of events. Setup and controls stay on one thread and take about 50 ms.
+- What limits it at 250,000 nodes: a window is only about 30 to 50 µs of work per thread, and every window waits for the slowest thread. Threads on the slower cores take about 1.5 times as long for the same number of events. Setup and controls stay on one thread and take about 50 ms.
 - What did not help: more parts than threads with work stealing, with and without a preference for the last thread, one large part per thread and small shared ones, larger parts for faster threads, a barrier without a mutex, prefetching the neighbor lists. Moving a part to another core costs more than the wait it saves. Buffers of fixed size made the first cycle faster but one thread slower.
 - What helped: spinning for about 0.2 ms before sleeping (270 to 154 ms), windows of exactly the smallest delay, and growing buffers in the memory of the thread that uses them.
