@@ -73,7 +73,8 @@ pub struct Plan {
     /// The most parts that have not been too slow.
     limit: usize,
     stage: Stage,
-    /// Whether the threads were too slow in the last trial.
+    /// Whether the threads were too slow the last time. Once can be chance, or the start of the
+    /// threads.
     warned: bool,
     /// The events and nanoseconds measured in this stage, and whether with threads.
     measured: (f64, f64),
@@ -155,6 +156,7 @@ impl Plan {
         self.total += events as f64;
         if self.total >= self.check_at && self.stage == Stage::Checked {
             self.limit = self.threads.min(2 * self.limit);
+            self.warned = false;
             self.enter(Stage::Trial);
             return;
         }
@@ -170,12 +172,18 @@ impl Plan {
         }
         let pace = nanos / events;
         if threaded {
+            let slow = self.stage == Stage::Checked && !self.pays(pace);
             self.enter(match self.stage {
                 Stage::Warmup => Stage::Trial,
                 Stage::Trial => Stage::Probe(pace),
-                Stage::Checked if !self.pays(pace) => Stage::Trial,
+                Stage::Checked if slow && self.warned => Stage::Trial,
                 stage => stage,
             });
+            if self.stage == Stage::Checked {
+                self.warned = slow;
+            } else if slow {
+                self.warned = false;
+            }
             return;
         }
         self.cost = pace;
@@ -186,7 +194,6 @@ impl Plan {
         if self.pays(threads_pace) {
             self.enter(Stage::Checked);
         } else if !self.warned {
-            // once can be chance
             self.warned = true;
             self.enter(Stage::Trial);
             return;
@@ -570,6 +577,23 @@ mod tests {
             plan.time(threaded, 1_000, nanos);
         }
         plan.parts
+    }
+
+    #[test]
+    fn a_slow_start_is_no_reason_to_measure_again() {
+        let mut plan = Plan::new(4, OVERHEAD, true);
+        plan.split(4, 1_000);
+        (plan.cost, plan.stage, plan.check_at) = (1_000.0, Stage::Checked, f64::MAX);
+        for nanos in [2e6, 3e5, 2e6, 3e5, 3e5] {
+            plan.time(true, 1_000, nanos);
+            while plan.measured.0 > 0.0 {
+                plan.time(true, 1_000, nanos);
+            }
+            assert!(plan.stage == Stage::Checked);
+        }
+        plan.time(true, 1_000, 2e6);
+        plan.time(true, 1_000, 2e6);
+        assert!(plan.stage == Stage::Trial);
     }
 
     #[test]

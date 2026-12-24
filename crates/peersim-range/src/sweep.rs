@@ -379,15 +379,25 @@ fn sweep(
 
 /// As many points at once as there are cores for all their threads.
 fn default_jobs(config: &Config, axes: &[Axis]) -> usize {
-    let swept = axes.iter().filter(|(name, _)| name == THREADS).flat_map(|(_, values)| values);
-    let most = swept.map(String::as_str).chain(config.properties().get(THREADS));
-    let threads = most.filter_map(|value| match value.trim() {
+    let threads = |properties: &Properties| match properties.get(THREADS)?.trim() {
         AUTO => Some(automatic_threads()),
-        value => value.parse().ok(),
-    });
-    let threads = threads.max();
+        // it can be an expression
+        _ => usize::try_from(Config::new(properties.clone()).ok()?.get_int(THREADS).ok()?).ok(),
+    };
+    let properties = config.properties();
+    let mut most = threads(properties).unwrap_or(1);
+    if properties.contains_key(THREADS) || axes.iter().any(|(name, _)| name == THREADS) {
+        // a range can also be over a constant in the expression
+        for (name, values) in axes {
+            for value in values {
+                let mut properties = properties.clone();
+                let _ = properties.load_property_string(&format!("{name}={value}"));
+                most = most.max(threads(&properties).unwrap_or(1));
+            }
+        }
+    }
     let cores = available_parallelism().map_or(1, NonZero::get);
-    (cores / threads.unwrap_or(1).max(1)).max(1)
+    (cores / most.max(1)).max(1)
 }
 
 struct Options {
@@ -475,6 +485,8 @@ mod tests {
         assert_eq!(jobs("simulation.threads 1\n"), cores);
         assert_eq!(jobs("simulation.threads 2\n"), (cores / 2).max(1));
         assert_eq!(jobs("simulation.threads 100000\n"), 1);
+        assert_eq!(jobs("T 2\nsimulation.threads T*2\n"), (cores / 4).max(1));
+        assert_eq!(jobs("T 1\nsimulation.threads T\nrange.0 T;1,3\n"), (cores / 3).max(1));
         assert_eq!(jobs("simulation.threads auto\n"), cores / automatic_threads());
         assert_eq!(jobs("simulation.threads 1\nrange.0 simulation.threads;1,3\n"), (cores / 3).max(1));
     }

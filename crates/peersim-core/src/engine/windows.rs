@@ -484,7 +484,8 @@ impl Owners {
         if part == usize::from(self.last) {
             return slots;
         }
-        self.parts.partition_point(|&owner| usize::from(owner) <= part) << self.shift
+        // the last block can reach beyond the slots
+        (self.parts.partition_point(|&owner| usize::from(owner) <= part) << self.shift).min(slots)
     }
 }
 
@@ -1297,6 +1298,18 @@ mod tests {
                     let most = counts.iter().max().unwrap() * parts;
                     assert!(most < events.len() * 3 / 2, "{slots} slots: {counts:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn any_part_can_have_the_last_nodes() {
+        for slots in [4_097, 5_001, 100_001] {
+            let hub = vec![NodeId(slots as u32 - 1); 100];
+            for parts in [2, 3, 8] {
+                let owners = Owners::new(parts, slots, (0..50).map(NodeId).chain(hub.iter().copied()));
+                let ends = (0..parts).map(|part| owners.end(part, slots));
+                assert!(ends.is_sorted_by(|a, b| a <= b && *b <= slots), "{slots} slots, {parts} parts");
             }
         }
     }
