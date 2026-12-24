@@ -1,0 +1,29 @@
+# Lookups in a stable Kademlia network. Times are in milliseconds.
+random.seed 42
+simulation.endtime 60000
+network.size 10000
+
+protocol.net UniformRandomTransport
+protocol.net.mindelay 20
+protocol.net.maxdelay 100
+
+protocol.dht Kademlia
+protocol.dht.transport net
+protocol.dht.timeout 500
+protocol.dht.k 20
+protocol.dht.alpha 3
+
+init.tables KademliaInit
+init.tables.protocol dht
+
+control.load KademliaLookups
+control.load.protocol dht
+control.load.count 10
+control.load.step 100
+
+# time lookups given_up success hops max_hops latency latency_median latency_p95 requests timeouts
+control.lookups KademliaObserver
+control.lookups.protocol dht
+control.lookups.from 10000
+control.lookups.step 10000
+control.lookups.FINAL

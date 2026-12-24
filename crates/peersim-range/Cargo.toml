@@ -16,6 +16,7 @@ peersim-core = { version = "0.2.0", path = "../peersim-core" }
 peersim-javafmt = { version = "0.2.0", path = "../peersim-javafmt" }
 peersim-javarand = { version = "0.2.0", path = "../peersim-javarand" }
 peersim-kernel = { version = "0.2.0", path = "../peersim-kernel" }
+peersim-protocols = { version = "0.2.0", path = "../peersim-protocols" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

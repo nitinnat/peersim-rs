@@ -166,3 +166,12 @@ fn time_windows_are_refused_with_the_reason() {
         assert!(stderr.contains("simulation.threads") && stderr.contains(reason), "{stderr}");
     }
 }
+
+#[test]
+fn runs_the_protocol_library_in_both_modes() {
+    let config = concat!(env!("CARGO_MANIFEST_DIR"), "/../peersim-protocols/configs/kademlia.txt");
+    let [fixed, compat] = ["", "1.0.5"].map(|compat| peersim(&[config, "network.size=200"], compat));
+    assert!(fixed.status.success(), "{fixed:?}");
+    assert!(fixed.stdout.trim_ascii_start().starts_with(b"control.lookups: 10000 "), "{fixed:?}");
+    assert_eq!(fixed.stdout, compat.stdout);
+}

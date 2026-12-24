@@ -150,6 +150,7 @@ name = "peersim-cli"
 version = "0.2.0"
 dependencies = [
  "peersim-core",
+ "peersim-protocols",
 ]
 
 [[package]]
@@ -210,6 +211,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "peersim-protocols"
+version = "0.2.0"
+dependencies = [
+ "peersim-core",
+]
+
+[[package]]
 name = "peersim-range"
 version = "0.2.0"
 dependencies = [
@@ -219,6 +227,7 @@ dependencies = [
  "peersim-javafmt",
  "peersim-javarand",
  "peersim-kernel",
+ "peersim-protocols",
 ]
 
 [[package]]

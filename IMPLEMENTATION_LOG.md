@@ -13,6 +13,7 @@ Goal: a Rust port of the PeerSim 1.0.5 P2P simulator. Stage 1 is a faithful port
 - `crates/peersim-config`: PeerSim config language.
 - `crates/peersim-trace`: trace writer and trace diff tool.
 - `crates/peersim-kernel`: event heap and scheduler.
+- `crates/peersim-protocols`: protocols that PeerSim does not ship.
 - `docs/TRACE_FORMAT.md`: the trace contract both sides implement.
 
 Everything runs in Docker: `eclipse-temurin:21-jdk` for the oracle, `rust:1` for the port.
@@ -424,6 +425,23 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - `psconfig`, `pscore`, `psgraph`, `pskernel`, `psrange` and `pstrace` became `peersim-config`, `peersim-core`, `peersim-graph`, `peersim-kernel`, `peersim-range` and `peersim-trace`.
 - The folders in `crates` and `oracle/vectors` have the same names. Older entries here, release v0.1.0 and tag `parity-1.0.5` use the old ones.
 - Release v0.2.0 is the first with these names.
+
+## 2026-12-23 — Protocol library with Kademlia
+
+- New crate `peersim-protocols` (#91). `peersim`, `rangesim` and `checkconfig` register its `Library`, in both modes. `peersim-core` and its `Registry::new` are still the PeerSim classes only. The front page of the crate has the conventions for further protocols. Class names start with `protocols.`, not `peersim.`, so that they cannot be taken for PeerSim's.
+- Kademlia is a `LocalProtocol`, so it also runs in time windows. The IDs are a hash of the node ID that can be computed anywhere, so a contact takes 8 bytes. `LocalProtocol::on_kill` is new: without it the tables of dead nodes keep each other in memory (10,101 slots instead of under 2,500 for 200 nodes in a long run with churn).
+- Mean hops in a stable network follow the formula of Stutzbach and Rejaie (INFOCOM 2006) for k = 1, 2, 8 and 20 and for digits of 1, 2 and 4 bits. The growth from 1,024 to 16,384 nodes is within 8% of it. The tests also cover the effect of alpha, k, churn and loss, joins, and both engines. They take about 10 seconds in CI.
+- A lost request or answer is not sent again, as the paper does not mention it. With one replica the success under loss p is therefore about (1 - p)^2.
+- A network built by joins needs 2.2 hops for 1,000 nodes and one from `KademliaInit` 1.9. A joining node fills its far buckets by one lookup each, so a bucket covers 4.6 of 16 equal parts of its range instead of 11.7. This is a property of the protocol, not a defect.
+- Run time and peak memory on ARM64, setup included, medians of 5 runs and for churn with 100,000 nodes a single run. Stable is 6,000 lookups in a minute of simulated time. Churn is an hour with joins of all nodes, refreshes every 10 minutes and 1% of the nodes replaced per minute:
+
+  | Example | Nodes | Normal engine | Time windows |
+  | --- | ---: | ---: | ---: |
+  | Stable | 10,000 | 0.27 s, 26 MiB | 0.26 s, 27 MiB |
+  | Stable | 100,000 | 1.35 s, 286 MiB | 1.17 s, 288 MiB |
+  | Churn | 10,000 | 25.8 s, 63 MiB | 20.7 s, 71 MiB |
+  | Churn | 100,000 | 522 s, 809 MiB | 404 s, 837 MiB |
+- Review found that a refresh made the next one skip its buckets, that one-by-one losses emptied the tables of networks with fewer than about 10 nodes, and an overflow of very long refresh periods. All fixed. The last contact of a node now stays until there is a replacement. Lookups of a node that is set down stay uncounted, which is documented.
 
 ## 2026-12-23 — Releases, Homebrew, crates.io and x86-64
 

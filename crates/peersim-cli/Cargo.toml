@@ -13,6 +13,7 @@ categories = ["simulation", "command-line-utilities"]
 
 [dependencies]
 peersim-core = { version = "0.2.0", path = "../peersim-core" }
+peersim-protocols = { version = "0.2.0", path = "../peersim-protocols" }
 
 [[bin]]
 name = "peersim"

@@ -1,6 +1,6 @@
 # Roadmap
 
-The work runs in three stages. Each keeps its own numbers, so gains from fixes and
+The work runs in stages. Each of the first three keeps its own numbers, so gains from fixes and
 gains from optimization are never mixed with the one-to-one comparison.
 
 ## 1. Parity baseline (done)
@@ -118,3 +118,9 @@ passes 1,000 times.
 Single runs are now 7.0 to 61 times faster than Java in the cycle-driven workload and 3.6 to 29
 times in the event-driven one. With long message delays it is 3.4 to 29 times, or 6.8 to 33 times
 in time windows.
+
+## 4. Protocol library (in progress)
+
+Crate [`peersim-protocols`](../crates/peersim-protocols/src/lib.rs) has protocols that PeerSim does
+not ship. Kademlia is done. Chord, GossipSub, HyParView and Raft are planned. Each is checked
+against published results in its tests.

@@ -485,11 +485,11 @@ pub struct Sim<R: SimRng> {
     pub(crate) compat_1_0_5: bool,
     /// Gives the slots of nodes that nothing refers to any more to new nodes, so that memory
     /// follows the nodes in use. References are looked for between cycles and events. On if
-    /// every component is one of this crate's. A program with its own components can turn it
-    /// on before the run, here or in the [`Registry`], if its protocols implement [`Protocol::clone_into`] and
-    /// [`Protocol::node_refs`], its events [`Event::node_refs`], it passes any other
-    /// [`NodeId`] it keeps between calls to [`Network::pin`], and it orders nodes by
-    /// [`Network::id`] rather than by `NodeId`.
+    /// every component is one of this crate's or of `peersim-protocols`. A program with its
+    /// own components can turn it on before the run, here or in the [`Registry`], if its
+    /// protocols implement [`Protocol::clone_into`] and [`Protocol::node_refs`], its events
+    /// [`Event::node_refs`], it passes any other [`NodeId`] it keeps between calls to
+    /// [`Network::pin`], and it orders nodes by [`Network::id`] rather than by `NodeId`.
     pub reuse_slots: bool,
     /// `CommonState.r`.
     pub rng: R,

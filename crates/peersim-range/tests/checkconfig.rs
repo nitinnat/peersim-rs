@@ -251,3 +251,15 @@ fn both_commands_print_their_usage() {
         }
     }
 }
+
+#[test]
+fn accepts_the_examples_of_the_protocol_library() {
+    let configs = concat!(env!("CARGO_MANIFEST_DIR"), "/../peersim-protocols/configs");
+    let mut checked = 0;
+    for file in std::fs::read_dir(configs).unwrap() {
+        let output = check("", &[file.unwrap().path().to_str().unwrap(), "network.size=100"]);
+        assert!(output.status.success() && errors(&output).is_empty(), "{output:?}");
+        checked += 1;
+    }
+    assert!(checked >= 2);
+}
