@@ -309,10 +309,14 @@ fn dead_nodes_do_not_stay_in_memory() {
 fn small_networks_survive_churn() {
     for size in [1, 2, 3, 5] {
         for seed in 1..=10 {
-            for fail in ["control.churn.fail", "control.churn.unused"] {
+            for leaves in [
+                "control.churn.leaves=0.01",
+                "control.churn.leaves=0 control.leave=ChordChurn control.leave.protocol=dht \
+                 control.leave.leaves=0.01 control.leave.from=600000 control.leave.step=1000",
+            ] {
                 let changes = format!(
-                    "network.size={size} random.seed={seed} protocol.net.drop=0 {fail} \
-                     control.churn.joins=0.02 control.churn.leaves=0.01"
+                    "network.size={size} random.seed={seed} protocol.net.drop=0 \
+                     control.churn.joins=0.02 {leaves}"
                 );
                 let ended = run("chord_churn.txt", &changes);
                 let ring = ring(&ended.output);
@@ -341,6 +345,13 @@ fn wrong_parameters_are_named() {
         let error = try_run("chord_churn.txt", &format!("{parameter}={value}"), false, true).err().unwrap();
         assert!(error.message().contains(parameter), "{}", error.message());
     }
+}
+
+#[test]
+fn joins_need_stabilization() {
+    let changes = "init.new=ChordJoin init.new.protocol=dht init.new.within=1000";
+    let error = try_run("chord.txt", changes, false, true).err().unwrap();
+    assert!(error.message().contains("protocol.dht.stabilize"), "{}", error.message());
 }
 
 #[test]

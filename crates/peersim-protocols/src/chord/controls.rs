@@ -89,8 +89,13 @@ impl Join {
     }
 
     pub fn one<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        let pid = pid_of(prefix, sim)?;
+        if protocol(sim, pid)?.stabilize.is_none() {
+            let name = format!("{}.stabilize", sim.protocols.name(pid));
+            return Err(SimError::illegal_parameter(name, "must be set if nodes join"));
+        }
         Ok(Join {
-            pid: pid_of(prefix, sim)?,
+            pid,
             contacts: int_in(prefix, "contacts", 3, 1..=i32::MAX, sim)? as usize,
             within: 0,
         })

@@ -36,7 +36,8 @@
 //! - looks up the next `fix` fingers. It has about log2(n) that differ from its successor.
 //!
 //! Without `stabilize`, a node never drops another one that fails. Failures then have the effect
-//! that they have before any repair, as in section V-D of the paper.
+//! that they have before any repair, as in section V-D of the paper. `ChordJoin` needs it, because
+//! the ring takes in new nodes by stabilization.
 //!
 //! It is a [`LocalProtocol`], so it also runs in time windows (`simulation.threads=1`).
 //!
