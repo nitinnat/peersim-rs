@@ -123,6 +123,12 @@ def test_ranges_replace_and_join_those_of_the_configuration():
         peersim.sweep(SWEEP, jobs=0)
 
 
+def test_string_range_errors_name_the_parameter():
+    with pytest.raises(peersim.SimulationError, match='Parameter "network.size": has no values') as caught:
+        peersim.sweep(CONFIG, {"network.size": "5:1"})
+    assert "zzzz" not in str(caught.value)
+
+
 def test_text_and_paths():
     expected = peersim.run(CONFIG).columns
     assert peersim.run(str(CONFIG)).columns == expected
