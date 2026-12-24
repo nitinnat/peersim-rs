@@ -1,6 +1,6 @@
 [package]
 name = "peersim-javarand"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Bit-exact java.util.Random and PeerSim's ExtendedRandom"
 license.workspace = true
@@ -11,7 +11,7 @@ keywords = ["java", "jdk", "peersim", "simulation"]
 categories = ["algorithms", "simulation"]
 
 [dependencies]
-peersim-javamath = { version = "0.2.0", path = "../peersim-javamath" }
+peersim-javamath = { version = "0.3.0", path = "../peersim-javamath" }
 
 [[bench]]
 name = "next_int_bound"

@@ -1,7 +1,7 @@
 [workspace]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "GPL-2.0-only"
 repository = "https://github.com/nitinnat/peersim-rs"
@@ -19,8 +19,8 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-peersim-protocols = { version = "0.2.0", path = "../crates/peersim-protocols" }
-peersim-python = { version = "0.2.0", path = "glue" }
+peersim-protocols = { version = "0.3.0", path = "../crates/peersim-protocols" }
+peersim-python = { version = "0.3.0", path = "glue" }
 
 [profile.release]
 lto = "fat"
