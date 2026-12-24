@@ -12,7 +12,7 @@ mkdir -p "$out/licenses"
 
 packages=(-p peersim-cli -p peersim-range -p peersim-trace)
 CARGO_PROFILE_RELEASE_STRIP=symbols cargo build --locked --release "${packages[@]}"
-cp "${CARGO_TARGET_DIR:-target}"/release/{peersim,rangesim,checkconfig,tracediff} "$out"
+cp "${CARGO_TARGET_DIR:-target}"/release/{peersim,peersim-plot,rangesim,checkconfig,tracediff} "$out"
 cp README.md LICENSE "$out"
 
 cp crates/peersim-javamath/NOTICE "$out/licenses/fdlibm-NOTICE"

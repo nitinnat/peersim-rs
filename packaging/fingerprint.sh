@@ -12,7 +12,8 @@ failed=0
 
 # Commands run in an empty directory from which the relative paths in the configurations work.
 run() { # <label> <command...>
-	local label=$1 code=0
+	local label=$1
+	code=0
 	shift
 	rm -rf "$scratch/run"
 	mkdir "$scratch/run"
@@ -48,4 +49,9 @@ while IFS=$'\t' read -r name config step extra; do
 	done
 done < <(grep -vE '^(#|$)' "$root/oracle/corpus/manifest.tsv")
 run "sweep rangesim" "$bin/rangesim" crates/peersim-range/tests/sweep.conf
+((code == 0)) || failed=1
+run "table rangesim peersim-plot" bash -ec '
+	"$0/rangesim" --results table.csv corpus/configs/cd_basic.txt "range.k=init.rnd.k;2,5,20"
+	"$0/peersim-plot" --y variance --log table.csv' "$bin"
+((code == 0)) || failed=1
 exit $failed

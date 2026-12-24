@@ -88,7 +88,7 @@ brew tap nitinnat/peersim-rs https://github.com/nitinnat/peersim-rs
 brew install nitinnat/peersim-rs/peersim
 ```
 
-Version 0.2.0 has binaries only for Linux, so on a Mac Homebrew downloads Rust and builds it. Later releases will have Mac binaries too.
+Version 0.2.0 has binaries only for Linux, so on a Mac Homebrew downloads Rust and builds it. Later releases will have Mac binaries too. `peersim-plot` and `--results` came after 0.2.0 and need a build from a clone.
 
 Without Homebrew, unpack an archive from the [latest release](https://github.com/nitinnat/peersim-rs/releases/latest). The Linux binaries, for ARM64 and x86-64, need glibc 2.34 or later, as in Ubuntu 22.04, Debian 12 or RHEL 9. macOS blocks binaries that a browser downloaded until you run `xattr -d com.apple.quarantine` on them.
 

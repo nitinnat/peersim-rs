@@ -432,6 +432,7 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - CI also runs the full comparison with Java on x86-64. Java reproduces all goldens there even with its default `Math` intrinsics, although these differ from ARM64 in `exp`, `log`, `pow`, `sin` and `cos`. The oracle image turns them off on x86-64, which leaves only `sin` and `cos` (QUIRKS, Platform). `-XX:DisableIntrinsic` does the same. No Rust code changed for this. One test compared the sign of a NaN, which depends on the processor.
 - `Formula/peersim.rb` makes this repository a Homebrew tap. On macOS it builds 0.2.0 from source, because that release has no Mac binaries. `packaging/formula.sh` writes the formula for later releases.
 - All 11 crates package and build from their packages with `cargo publish --workspace --dry-run`. The `LICENSE` of every crate and the README of `peersim-core` are symbolic links, which Cargo replaces with the files. `rust-version` is 1.88 because of `sha2`. Nothing is published. crates.io accepts five new crates at once and then one every ten minutes, so the first publication takes about an hour.
+
 ## 2026-12-23 — Structured results
 
 - Controls report rows of named values with `Sim::report` (#93). Every stock observer does, next to what it prints, except `GraphPrinter` and `InetObserver`, which write whole graphs. Column names follow the getters and documentation of PeerSim's `IncrementalStats` and observers. Without a sink a report is one check per call, and per-node rows that need extra work ask `is_reporting` first.

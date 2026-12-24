@@ -42,7 +42,7 @@ $(archive linux-x86_64)
   end
 
   def install
-    bin.install "peersim", "rangesim", "checkconfig", "tracediff"
+    bin.install "peersim", "peersim-plot", "rangesim", "checkconfig", "tracediff"
     pkgshare.install "licenses"
   end
 
