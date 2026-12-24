@@ -91,7 +91,7 @@ impl<R: SimRng> Control<R> for Init {
             let state = sim.protocols.column_mut::<Local<Kademlia>>(self.pid)?.node_mut(node);
             state.table.fill(contacts.iter().copied());
             if let Some(delay) = delay {
-                state.next_refresh = time + delay;
+                state.next_refresh = time.saturating_add(delay);
                 sim.add_event(delay, Box::new(Message::Refresh), node, self.pid)?;
             }
         }

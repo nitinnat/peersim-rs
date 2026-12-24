@@ -437,7 +437,8 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 
   | Example | Nodes | Normal engine | Time windows |
   | --- | ---: | ---: | ---: |
-  | Stable | 10,000 | 0.29 s, 26 MiB | 0.28 s, 27 MiB |
-  | Stable | 100,000 | 1.33 s, 286 MiB | 1.30 s, 288 MiB |
-  | Churn | 10,000 | 13.1 s, 53 MiB | 11.0 s, 61 MiB |
-  | Churn | 100,000 | 283 s, 643 MiB | 225 s, 675 MiB |
+  | Stable | 10,000 | 0.27 s, 26 MiB | 0.26 s, 27 MiB |
+  | Stable | 100,000 | 1.35 s, 286 MiB | 1.17 s, 288 MiB |
+  | Churn | 10,000 | 25.8 s, 63 MiB | 20.7 s, 71 MiB |
+  | Churn | 100,000 | 522 s, 809 MiB | 404 s, 837 MiB |
+- Review found that a refresh made the next one skip its buckets, that one-by-one losses emptied the tables of networks with fewer than about 10 nodes, and an overflow of very long refresh periods. All fixed. The last contact of a node now stays until there is a replacement. Lookups of a node that is set down stay uncounted, which is documented.

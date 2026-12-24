@@ -113,13 +113,14 @@ impl Table {
     }
 
     /// `node` has not answered. After `stale` times in a row the last seen node of the
-    /// replacement cache takes its place.
+    /// replacement cache takes its place. The last contact stays without one, or a node with an
+    /// empty table could never find the network again.
     pub fn failed(&mut self, node: NodeId, bucket: u16, stale: u8) {
         let (range, contacts) = self.bucket_mut(bucket);
         let Some(i) = contacts.iter().position(|c| c.node == node) else {
             return;
         };
-        contacts[i].failures += 1;
+        contacts[i].failures = contacts[i].failures.saturating_add(1);
         if contacts[i].failures < stale {
             return;
         }
@@ -127,7 +128,7 @@ impl Table {
             contacts[i] = contacts[contacts.len() - 1];
             contacts[i].spare = false;
             self.0.remove(range.end - 1);
-        } else {
+        } else if self.0.len() > 1 {
             self.0.remove(range.start + i);
         }
     }
@@ -253,6 +254,7 @@ mod tests {
         table.failed(nodes[4], 4, 1);
         table.failed(nodes[5], 4, 1);
         table.failed(nodes[1], 4, 1);
+        table.failed(nodes[3], 4, 1);
         assert_eq!(show(&table), [(3, false)]);
     }
 }

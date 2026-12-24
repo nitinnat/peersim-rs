@@ -46,7 +46,8 @@
 //! Performance in Kademlia-type Systems" (2014), study this effect of the diversity in a bucket.
 //!
 //! A node that is down (not removed) loses its timers, as in PeerSim. It answers again when it is
-//! back up, but does not go on with its own lookups and refreshes.
+//! back up, but does not go on with its own lookups and refreshes. Observers do not count the
+//! lookups that this leaves unfinished.
 //!
 //! # Measuring
 //!
@@ -93,7 +94,7 @@
 //! - Only the lookup of nodes is simulated, not `STORE` and `FIND_VALUE`.
 //! - Full buckets are handled as in section 4.1: a node that does not fit goes to the replacement
 //!   cache, and contacts are checked only by the requests that lookups send. A contact that fails
-//!   `stale` times goes even if no replacement is known.
+//!   `stale` times goes even if no replacement is known, unless it is the last one of the node.
 //! - The switch from `alpha` to `k` parallel requests comes after `alpha` answers in a row that
 //!   had no closer node, because there are no rounds.
 //! - Digits of `b` bits split the table into 2^b - 1 buckets per digit, not only near the node.
@@ -175,7 +176,7 @@ pub struct Node {
     table: Table,
     lookups: Vec<Lookup>,
     started: u32,
-    /// The buckets that lookups have used since the last refresh.
+    /// The buckets that measured lookups have used since the last refresh.
     used: Vec<u16>,
     /// Any other timer is one from before the node joined again.
     next_refresh: i64,
@@ -350,9 +351,10 @@ impl Kademlia {
         purpose: Purpose,
         ctx: &mut impl LocalCtx<Message>,
     ) -> SimResult<()> {
-        let own = self.key(ctx.node(), ctx.network());
-        if let Some(bucket) = self.digits.bucket(own ^ target) {
-            if self.refresh.is_some() && !node.used.contains(&bucket) {
+        // a refresh must not make the next one skip its bucket
+        if self.refresh.is_some() && matches!(purpose, Purpose::Measure { .. }) {
+            let own = self.key(ctx.node(), ctx.network());
+            if let Some(bucket) = self.digits.bucket(own ^ target).filter(|bucket| !node.used.contains(bucket)) {
                 node.used.push(bucket);
             }
         }
@@ -511,7 +513,7 @@ impl Kademlia {
     /// Sets the timer for the next refresh.
     fn schedule_refresh(&self, node: &mut Node, delay: i64, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
         node.used.clear();
-        node.next_refresh = ctx.time() + delay;
+        node.next_refresh = ctx.time().saturating_add(delay);
         ctx.send_self(delay, Message::Refresh)
     }
 }
@@ -575,5 +577,32 @@ impl LocalProtocol for Kademlia {
     fn on_kill(&self, node: &mut Node) {
         self.give_up(node);
         *node = Node::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_unused_bucket_is_refreshed_in_every_period() {
+        let args = [
+            concat!(env!("CARGO_MANIFEST_DIR"), "/configs/kademlia.txt"),
+            "network.size=200",
+            "simulation.endtime=50000",
+            "control.load.count=0",
+            "protocol.dht.refresh=10000",
+        ];
+        let properties = Properties::from_args(&args.map(String::from), false).unwrap().properties;
+        let mut registry = Registry::new();
+        register(&mut registry);
+        let mut sim = Sim::untraced(Config::new(properties).unwrap(), registry, Box::new(std::io::sink()));
+        engine::run(&mut sim).unwrap();
+        let pid = sim.config.lookup_pid("dht").unwrap() as Pid;
+        let column = sim.protocols.column::<Local<Kademlia>>(pid).unwrap();
+        for &node in sim.network.nodes() {
+            let node = column.node(node);
+            assert_eq!(node.started, 5 * (u32::from(node.table.deepest().unwrap()) + 1));
+        }
     }
 }

@@ -246,6 +246,22 @@ fn nodes_join_in_spite_of_heavy_loss() {
     assert!(last(&lossy, "control.tables")[4] > 0.5, "{lossy}");
 }
 
+/// Every lost message drops a contact, and a bucket of a small network has no replacements.
+#[test]
+fn small_networks_survive_loss() {
+    for size in [2, 3, 5] {
+        for seed in 1..=8 {
+            let changes = format!(
+                "network.size={size} random.seed={seed} protocol.net.drop=0.2 control.churn.add=0 \
+                 control.load.replicas=10"
+            );
+            let output = run("kademlia_churn.txt", &changes);
+            let result = lookups(&output);
+            assert!(result.success > 0.5, "{size} nodes, seed {seed}: {output}");
+        }
+    }
+}
+
 #[test]
 fn wrong_parameters_are_named() {
     for (parameter, value) in [
