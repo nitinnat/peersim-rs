@@ -35,7 +35,12 @@ class Peersim < Formula
       random.seed 1
       simulation.cycles 2
       network.size 10
+      protocol.lnk IdleProtocol
       protocol.avg example.aggregation.AverageFunction
+      protocol.avg.linkable lnk
+      init.rnd WireKOut
+      init.rnd.protocol lnk
+      init.rnd.k 3
       init.lin LinearDistribution
       init.lin.protocol avg
       init.lin.max 10

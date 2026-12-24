@@ -11,7 +11,7 @@
   <a href="LICENSE"><img alt="License: GPL v2" src="https://img.shields.io/badge/license-GPL_v2-blue"></a>
   <a href="https://peersim.sourceforge.net/"><img alt="Reference: PeerSim 1.0.5" src="https://img.shields.io/badge/reference-PeerSim_1.0.5-475569"></a>
   <a href="https://www.rust-lang.org/"><img alt="Built with Rust" src="https://img.shields.io/badge/built_with-Rust-b7410e?logo=rust"></a>
-  <img alt="Platform: Linux ARM64" src="https://img.shields.io/badge/verified_on-Linux_ARM64-2563eb">
+  <img alt="Platforms: Linux ARM64 and x86-64" src="https://img.shields.io/badge/verified_on-Linux_ARM64_%7C_x86--64-2563eb">
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@ The [benchmarks](#benchmarks) have every size.
 ### When to use the Java version
 
 - Your experiment depends on your own Java protocol classes. They need a Rust implementation to run here.
-- You are not on Linux ARM64 and need floating-point output identical to Java's. That is the only platform checked so far.
+- You need results identical to those of Java on an x86-64 machine down to the last bit. Java's own `Math` functions [differ between processors](docs/QUIRKS.md#platform), and the Rust version always gives the ARM64 results.
 
 ## Quick start
 
@@ -81,7 +81,16 @@ control.avgo: 14 50.368413305980404 50.60854932594916 1000 50.50000000000003 6.8
 
 ## Installation
 
-The [latest release](https://github.com/nitinnat/peersim-rs/releases/latest) has Linux binaries for ARM64 and x86-64. They need glibc 2.34 or later, as in Ubuntu 22.04, Debian 12 or RHEL 9.
+With [Homebrew](https://brew.sh), on macOS or Linux:
+
+```sh
+brew tap nitinnat/peersim-rs https://github.com/nitinnat/peersim-rs
+brew install nitinnat/peersim-rs/peersim
+```
+
+Version 0.2.0 has binaries only for Linux, so on a Mac Homebrew downloads Rust and builds it. Later releases will have Mac binaries too.
+
+Without Homebrew, unpack an archive from the [latest release](https://github.com/nitinnat/peersim-rs/releases/latest). The Linux binaries, for ARM64 and x86-64, need glibc 2.34 or later, as in Ubuntu 22.04, Debian 12 or RHEL 9. macOS blocks binaries that a browser downloaded until you run `xattr -d com.apple.quarantine` on them.
 
 With a [Rust toolchain](https://rustup.rs), install the four commands from a clone:
 
@@ -91,7 +100,7 @@ cargo install --locked --path crates/peersim-range   # rangesim, checkconfig
 cargo install --locked --path crates/peersim-trace   # tracediff
 ```
 
-Without one, use the Docker command above. It leaves Linux binaries in `target/release`.
+Without Rust, use the Docker command above. It leaves Linux binaries in `target/release`.
 
 ## Usage
 
@@ -270,7 +279,7 @@ By default, a few [PeerSim bugs are fixed](docs/ROADMAP.md#fixed), so runs that 
 PEERSIM_COMPAT=1.0.5 peersim config.txt
 ```
 
-The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JDK 21, Linux ARM64.
+The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JDK 21. All ran on Linux ARM64. CI repeats all but the generated configurations on x86-64 too.
 
 | Check | Result |
 | --- | --- |
@@ -281,7 +290,7 @@ The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JD
 
 The generated configurations include many invalid ones: 49,904 of the agreements are successful runs and 48,543 are runs that both versions reject with the same error. Of the 1,549 exclusions, 1,094 had no seed or gave different output on two Java runs, and all of them agreed once replayed with a fixed seed. The rest include Java timeouts, memory failures and JVM-specific output. The [baseline](conformance/results/stock100k-baseline.txt) and [follow-up](conformance/results/stock100k-closeout.txt) reports give the full breakdown.
 
-[Known differences](docs/QUIRKS.md) cover JVM memory readings, object identities and some diagnostics. Floating-point results can vary between processor architectures, so compare stored traces on Linux ARM64.
+[Known differences](docs/QUIRKS.md) cover JVM memory readings, object identities and some diagnostics. The Rust version gives the same results on ARM64 and x86-64, but [Java does not always](docs/QUIRKS.md#platform).
 
 Run the whole suite, or look into one case (needs Docker, Bash, curl, unzip and shasum):
 
