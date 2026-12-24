@@ -7,9 +7,9 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 import warnings
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import pandas
@@ -264,44 +264,101 @@ def test_columns_have_one_type():
     assert len(pandas.read_csv(io.StringIO(text), header=None)) == len(results.to_polars())
 
 
-def slow(cycles):
-    return {"network.size": 20000, "simulation.cycles": cycles}
+@contextmanager
+def pipe(write):
+    """A pipe that `write` fills in another thread, as soon as something opens it for reading."""
+
+    def fill():
+        with open("pipe", "w") as file:
+            write(file)
+
+    os.mkfifo("pipe")
+    # a daemon, because it waits forever if a failing test opens no pipe
+    thread = threading.Thread(target=fill, daemon=True)
+    thread.start()
+    yield "pipe"
+    thread.join()
+    os.unlink("pipe")
+
+
+def ctrl_c():
+    # unlike with os.kill, the signal has arrived when this returns
+    signal.raise_signal(signal.SIGINT)
+
+
+def interrupted_config(text):
+    def write(file):
+        ctrl_c()
+        file.write(text)
+
+    return pipe(write)
+
+
+WIRE = TEXT.replace("WireKOut", "WireFromFile") + "init.rnd.file pipe\n"
+EDGES = "\n".join(f"{i} {(i + 1) % 100}" for i in range(100))
 
 
 def test_other_threads_run_during_a_simulation():
-    thread = threading.Thread(target=peersim.run, args=(CONFIG, slow(300)))
-    thread.start()
-    longest = 0.0
-    before = time.perf_counter()
-    while thread.is_alive():
-        time.sleep(0.001)
-        now = time.perf_counter()
-        longest = max(longest, now - before)
-        before = now
-    started = time.perf_counter()
-    peersim.run(CONFIG, slow(300))
-    assert longest < (time.perf_counter() - started) / 2
+    # the thread that writes needs the GIL while the simulation waits for the pipe
+    with pipe(lambda file: file.write(EDGES)):
+        assert len(peersim.run(WIRE)) == 15
 
 
 def test_interrupt_stops_a_sweep():
-    timer = threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGINT))
-    started = time.perf_counter()
-    timer.start()
-    with pytest.raises(KeyboardInterrupt) as caught:
-        peersim.sweep(CONFIG, {"random.seed": "1:100000"}, jobs=2, overrides=slow(20))
-    assert time.perf_counter() - started < 10
+    # in the configuration, because Python can raise the exception while overrides become text
+    text = TEXT + "\nnetwork.size 20000\nsimulation.cycles 20\n"
+    with interrupted_config(text) as config, pytest.raises(KeyboardInterrupt) as caught:
+        peersim.sweep(config, {"random.seed": "1:100000"}, jobs=2)
     results = caught.value.results
     seeds = max(results.columns["random.seed"])
-    expected = peersim.sweep(CONFIG, {"random.seed": f"1:{seeds}"}, overrides=slow(20))
+    assert seeds < 100000
+    expected = peersim.sweep(text, {"random.seed": f"1:{seeds}"})
     assert (results.columns, results.stdout) == (expected.columns, expected.stdout)
 
 
-def test_interrupted_run_keeps_its_results():
-    timer = threading.Timer(0.2, os.kill, (os.getpid(), signal.SIGINT))
-    timer.start()
-    with pytest.raises(KeyboardInterrupt) as caught:
-        peersim.run(CONFIG, slow(1000))
-    assert max(caught.value.results.columns["time"]) == 999
+@pytest.mark.parametrize("call", [peersim.run, peersim.sweep])
+def test_interrupt_of_a_short_call_keeps_its_results(call):
+    with interrupted_config(TEXT) as config, pytest.raises(KeyboardInterrupt) as caught:
+        call(config)
+    assert caught.value.results.columns == call(CONFIG).columns
+
+    with interrupted_config(TEXT + "\ncontrol.avgo.protocol none\n") as config:
+        with pytest.raises(KeyboardInterrupt) as caught:
+            call(config)
+    assert "CDSimulator: resetting" in caught.value.results.stderr
+
+
+@pytest.mark.parametrize("call", [peersim.run, peersim.sweep])
+def test_second_interrupt_keeps_the_results(call):
+    handled = threading.Event()
+
+    def handler(*_):
+        handled.set()
+        raise KeyboardInterrupt
+
+    def write(file):
+        ctrl_c()
+        handled.wait()
+        ctrl_c()
+        file.write(EDGES)
+
+    previous = signal.signal(signal.SIGINT, handler)
+    try:
+        with pipe(write), pytest.raises(KeyboardInterrupt) as caught:
+            call(WIRE)
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    assert len(caught.value.results) == 15
+
+
+@pytest.mark.parametrize("call", [peersim.run, peersim.sweep])
+def test_interrupt_during_a_warning_keeps_the_results(call, monkeypatch):
+    with warnings.catch_warnings():
+        warnings.simplefilter("always")
+        monkeypatch.setattr(warnings, "showwarning", lambda *_, **__: ctrl_c())
+        with pytest.raises(KeyboardInterrupt) as caught:
+            call(CONFIG, overrides={"network.sise": 5})
+    assert len(caught.value.results) == 15
 
 
 def test_child_process():

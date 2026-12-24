@@ -26,7 +26,8 @@ def run(
 
     Raises `SimulationError` if the simulation fails, and `OSError` if the file cannot be read.
     Other Python threads go on during the run. Ctrl-C takes effect at its end. The
-    `KeyboardInterrupt` then has the results in an attribute `results`.
+    `KeyboardInterrupt` then has the results in an attribute `results`, which can be missing if
+    Ctrl-C arrives before the simulation starts or just as the call returns.
     """
 
 def sweep(
@@ -49,7 +50,8 @@ def sweep(
 
     If simulations fail, the others still run. `SimulationError` is raised at the end, with all
     results in its attribute `results`. Ctrl-C stops the sweep as soon as the simulations that are
-    running have ended. The `KeyboardInterrupt` has the results so far in an attribute `results`.
+    running have ended. The `KeyboardInterrupt` has the results so far in an attribute `results`,
+    which can be missing in the same cases as for `run`.
     """
 
 class SimulationError(RuntimeError):

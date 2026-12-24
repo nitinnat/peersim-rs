@@ -567,3 +567,9 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - The release workflow calls the Python workflow and attaches its wheels (#109). The Python workflow no longer runs on tags by itself.
 - The Linux binaries of the release workflow ran on Debian 10, which has glibc 2.28, on both processors (#113).
 - GitHub often has no free ARM64 macOS runner. The job then fails after 15 minutes without having started, with `macos-15` as with `macos-26`. Running the failed jobs again is the only remedy.
+
+## 2026-12-24 — Interrupts of the Python package
+
+- `run` and `sweep` looked for Ctrl-C every 50 ms and not at the end, so one from the last 50 ms came out of the call as a plain `KeyboardInterrupt` without `results` (#125). Calls shorter than 50 ms never had them. They now look again once the results are built and after the warnings. An exception from inside a warning and a second Ctrl-C during the run get the results too.
+- `results` can still be missing if Python raises the exception before the first simulation starts (nothing ran), or in the few instructions between the last check and the next statement of the caller, which an extension module cannot close. The README and the docstrings say so. Python handles signals in its main thread only, so a call in another thread is never interrupted.
+- The tests of interrupts and of the GIL no longer use timers. A named pipe that the package or the simulation reads holds the call until the signal has arrived.

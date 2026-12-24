@@ -67,7 +67,8 @@ print(results.to_pandas()[["time", "success", "hops", "latency"]])
 
 ### Limits
 
-- Ctrl-C, or the stop button of a notebook, ends a sweep once the simulations that are running have ended. A single run goes on to its end first. The `KeyboardInterrupt` has the results so far in its attribute `results`: catch it, or look at `sys.last_value.results` in a notebook.
+- Ctrl-C, or the stop button of a notebook, ends a sweep once the simulations that are running have ended. A single run goes on to its end first. The `KeyboardInterrupt` has the results so far in its attribute `results`: catch it, or look at `sys.last_value.results` in a notebook. It can be missing if Ctrl-C arrives before the first simulation starts or just as the call returns, which `getattr(error, "results", None)` covers.
+- Python handles Ctrl-C in its main thread only, so it does not stop a call in another thread. If the main thread waits for such a call, or for one in another process, its `KeyboardInterrupt` has no `results`.
 - Simulations share the Python process. Panics in components become exceptions, but running out of memory, or a component of your own that calls `exit`, ends Python too. To be safe from that, run in another process: `ProcessPoolExecutor().submit(peersim.run, config).result()`. `Results` and `SimulationError` can be sent between processes.
 - There are no wheels for Windows, musl (Alpine) and the free-threaded builds of Python.
 
