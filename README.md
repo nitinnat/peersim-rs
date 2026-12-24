@@ -113,7 +113,7 @@ Without Rust, use the Docker command above. It leaves Linux binaries in `target/
 | `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. It builds and initializes the network but runs no controls, so it misses errors that show up only when they run. It leaves files alone. Exits with 1 if there is any error. |
 | `tracediff <a> <b>` | Finds the first difference between two [traces](#comparing-two-runs). |
 
-The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.
+The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. If the configuration sets [`simulation.threads`](#faster-event-driven-runs), the default number of jobs is the number of cores divided by that, so that both together use each core once. For a sweep, one thread per point gives the most throughput. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.
 
 `peersim` and `rangesim` warn when nothing reads a property that you set only on the command line, which usually means a typo in its name.
 
@@ -227,13 +227,19 @@ The [trace format](docs/TRACE_FORMAT.md) explains the records.
 
 ### Faster event-driven runs
 
-`simulation.threads=1` runs an event-driven simulation in short time windows instead of one event at a time:
+`simulation.threads` runs an event-driven simulation in short time windows instead of one event at a time:
 
 ```sh
-peersim config.txt simulation.threads=1
+peersim config.txt simulation.threads=auto
 ```
 
-In the [measured workload](#in-time-windows) it is 1.4 times as fast as the normal engine with 10,000 nodes and 4 times with 1,000,000, for up to about twice the memory. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. It still uses one thread. Results repeat exactly for a seed, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
+- `1` stays on one thread. This is the best choice for sweeps.
+- `auto` uses several threads if there is enough work, at most one per fast core and no more than 8.
+- Another number replaces that limit, up to the number of cores. It is a maximum too: windows with little work get fewer threads.
+
+The number of threads never changes the results. To choose it, the simulator goes by the work in a window. Now and then it also times some windows on one thread, and uses fewer threads if they do not pay off, for example because other programs keep the cores busy.
+
+In the [measured workload](#in-time-windows) it is 1.4 times as fast as the normal engine with 10,000 nodes and 4 times with 1,000,000, for up to about twice the memory. [Several threads](#on-several-threads) made that up to 3 times faster again. There is little or no gain if few messages are under way at a time, or if controls run more often than once per `mindelay`. Results repeat exactly for a seed, but they differ from those of a run without it and from Java's, because every node has its own random numbers. Statistically they are the same.
 
 The run is refused, with the reason, in these cases:
 
@@ -424,6 +430,23 @@ The workload with long delays can also run in [time windows](#faster-event-drive
 | 50,000 | 0.146 s | 0.085 s | 1.7× | **6.8×** | 14 MiB | 31 MiB |
 | 250,000 | 1.448 s | 0.475 s | 3.0× | **11.1×** | 61 MiB | 139 MiB |
 | 1,000,000 | 8.860 s | 2.225 s | 4.0× | **13.7×** | 231 MiB | 465 MiB |
+
+#### On several threads
+
+With `simulation.threads=N`, how many times as fast as `simulation.threads=1` whole runs were (medians of 10 to 31 alternating runs, on the same machine). A cycle takes 1,000 units of time. The automatic choice allowed 8 threads here, because a container on a Mac cannot see which cores are fast. 5 of the 15 are.
+
+| Delays | Nodes | 1 thread | 2 | 4 | 8 | 15 | `auto` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 to 2,000 (`ed_delay`) | 10,000 | 0.016 s | 1.3× | 1.4× | 1.4× | 1.4× | 1.4× |
+| | 50,000 | 0.079 s | 1.6× | 2.2× | 2.2× | 1.8× | 2.1× |
+| | 250,000 | 0.419 s | 1.6× | 2.5× | 2.6× | 2.6× | 2.6× |
+| | 1,000,000 | 1.964 s | 1.7× | 2.7× | 3.3× | 3.5× | 3.2× |
+| 10 to 100 | 10,000 | 0.016 s | 1.3× | 1.3× | 1.3× | 1.3× | 1.3× |
+| | 50,000 | 0.077 s | 1.5× | 2.1× | 2.1× | 2.1× | 2.1× |
+| | 250,000 | 0.418 s | 1.6× | 2.5× | 2.8× | 2.8× | 2.9× |
+| | 1,000,000 | 3.157 s | 1.7× | 2.2× | 3.1× | 2.8× | 3.1× |
+
+Up to 50,000 nodes, a higher number than 4 brings nothing, but does no harm. What stays on one thread is building the network, the controls and handing out the first events.
 
 ### Three stages
 
