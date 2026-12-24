@@ -214,6 +214,46 @@ fn a_commit_takes_one_round_trip() {
     assert_eq!((commits("latency_median"), commits("latency_max")), (3_300.0, 3_300.0));
 }
 
+/// Heartbeats overtake the answers, and servers that lack entries have to get them all the same.
+#[test]
+fn round_trips_can_be_longer_than_heartbeats() {
+    let quiet = "control.crashes.share=0 control.isolate.share=0 control.split.share=0";
+    let changes = format!("{quiet} protocol.udp.mindelay=40 control.crash.step=20000 simulation.endtime=600000");
+    let outcome = run("raft_faults.txt", &changes);
+    let commits = |column| value(&outcome, "control.commits", column);
+    assert!(commits("committed") > 0.8 * commits("submitted"), "{} {}", commits("committed"), commits("submitted"));
+}
+
+/// Without crashes and losses, the partitions replace almost all leaders. The rest are new leaders
+/// that meet a server which became a candidate at the same time.
+#[test]
+fn partitions_count_as_faults() {
+    let changes = "control.crash.share=0 control.crashes.share=0 control.split.share=0 control.isolate.maxtime=400 \
+                   control.isolate.step=2000 protocol.net.drop=0 protocol.udp.maxdelay=10";
+    let outcome = run("raft_faults.txt", changes);
+    let elections = |column| value(&outcome, "control.elections", column);
+    assert!(elections("failovers") > 2_000.0);
+    assert!(elections("other") < 0.02 * elections("failovers"), "{} {}", elections("other"), elections("failovers"));
+}
+
+#[test]
+fn removed_leaders_leave_their_cluster_without_one() {
+    let changes = "network.size=5000 simulation.endtime=6000000 control.crash.from=7000000 control.leave=DynamicNetwork \
+                   control.leave.add=-1000 control.leave.at=5999999";
+    let outcome = run("raft.txt", changes);
+    // a fifth of all servers leaves
+    assert!((150.0..250.0).contains(&value(&outcome, "control.elections", "leaderless")));
+}
+
+#[test]
+fn downtimes_are_not_negative_in_time_windows() {
+    let changes = "simulation.threads=1 network.size=500 protocol.udp.mindelay=16 protocol.udp.maxdelay=30 protocol.net.drop=0.2 \
+                   simulation.endtime=300000 control.each=RaftFailovers control.each.protocol=raft control.each.step=10000";
+    let outcome = run("raft_faults.txt", changes);
+    let downtimes = outcome.rows.iter().filter_map(|row| row.get("start").and(row.get("downtime"))?.as_f64());
+    assert!(downtimes.clone().count() > 5_000 && downtimes.clone().all(|time| time >= 0.0));
+}
+
 #[test]
 fn time_windows_give_the_same_statistics() {
     let [normal, windows] = ["", "simulation.threads=1"].map(|engine| run("raft_faults.txt", &format!("network.size=500 {engine}")));

@@ -68,6 +68,8 @@ struct Outage {
     start: i64,
     elections: u32,
     fault: bool,
+    /// After the end of a partition: a bit for each server that the leader has heard from.
+    heard: Option<u64>,
 }
 
 impl Record {
@@ -83,15 +85,32 @@ impl Record {
 
     /// `server` cannot lead any more, if it did.
     pub fn lost(&mut self, server: u8, time: i64, fault: bool) {
-        if self.is_last_leader(server) && self.outage.is_none() {
-            self.outage = Some(Outage { start: time, elections: 0, fault });
+        if self.is_last_leader(server) {
+            let new = Outage { start: time, elections: 0, fault, heard: None };
+            self.outage.get_or_insert(new).heard = None;
         }
     }
 
-    /// `server`, which still is a leader, can go on.
-    pub fn regained(&mut self, server: u8) {
-        if self.is_last_leader(server) {
-            self.outage = None;
+    /// `server` is gone, at a time that is not known.
+    pub fn removed(&mut self, server: u8) {
+        self.lost(server, i64::MAX, false);
+    }
+
+    /// The servers can reach each other again.
+    pub fn healed(&mut self) {
+        if let Some(outage) = &mut self.outage {
+            outage.heard = Some(0);
+        }
+    }
+
+    /// `leader` hears from `server`. After a partition it leads again once a majority has answered.
+    pub fn heard(&mut self, leader: u8, server: u8, majority: u32) {
+        let known = self.is_last_leader(leader);
+        if let Some(heard) = self.outage.as_mut().filter(|_| known).and_then(|outage| outage.heard.as_mut()) {
+            *heard |= 1 << leader | 1 << server;
+            if heard.count_ones() >= majority {
+                self.outage = None;
+            }
         }
     }
 
@@ -106,7 +125,8 @@ impl Record {
             return None;
         }
         let (before, _) = self.leader.replace((term, server))?;
-        let outage = self.outage.take().unwrap_or(Outage { start: time, elections: 1, fault: false });
+        // in time windows, a leader can report that it gave up later than this before
+        let outage = self.outage.take().filter(|outage| outage.start <= time).unwrap_or(Outage { start: time, elections: 1, fault: false, heard: None });
         Some(Failover {
             cluster,
             start: outage.start,

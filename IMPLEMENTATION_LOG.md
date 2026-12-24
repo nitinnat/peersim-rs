@@ -433,6 +433,7 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - `RaftChecker` checks each election, append, commit and apply against a history of the cluster, and forgets what can no longer be contradicted. The unit tests break one rule of Raft at a time (parameter `broken`, only in test builds) and it finds all five. The case of figure 8 needs `batch=1` and frequent crashes, because a new leader otherwise sends old entries together with its own.
 - Split votes and election times match the formulas and the AvailSim results in chapter 9 of Ongaro's dissertation. Figure 16 of the paper depends on how its 15 ms broadcast time divides into latency and disk writes, which it does not say. `configs/raft.txt` uses 2 to 4 ms one way and 9 ms per write, fitted to the 150-155 ms curve.
 - Crashed servers must stay down longer than the slowest election, or they shorten it. This made a first version of the tests 6% too fast.
+- Review found that a leader ignored refusals that answered an older message, so nothing was committed any more once a round trip took longer than a heartbeat. Fixed, with three errors in how observers count failovers: negative downtimes in time windows, removed leaders, and partitions that heal during an election.
 - Run time and peak memory, setup included, with other work on the machine:
 
   | Example | Clusters of 5 | Normal engine | Time windows |

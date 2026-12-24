@@ -49,8 +49,7 @@ fn safety_holds_and_the_logs_end_up_the_same() {
         result.unwrap_or_else(|error| panic!("{network}: {}", error.message()));
         let raft = raft(&sim);
         for cluster in raft.protocol().clusters() {
-            // leaders cannot stay in office with delays as long as the timeouts
-            assert!(cluster.record().committed > 0 || network.contains("maxdelay=200"), "{network}");
+            assert!(cluster.record().committed > 0, "{network}");
             if !good {
                 continue;
             }

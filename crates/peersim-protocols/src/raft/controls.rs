@@ -294,9 +294,7 @@ impl Faults {
                 for node in members {
                     sim.protocols.column_mut::<Local<Raft>>(self.pid)?.node_mut(node).reach = u64::MAX;
                 }
-                if let Some((server, _)) = leader(sim, self.pid, cluster)? {
-                    protocol(sim, self.pid)?.clusters()[cluster].record().regained(server);
-                }
+                protocol(sim, self.pid)?.clusters()[cluster].record().healed();
             }
         }
         Ok(())
