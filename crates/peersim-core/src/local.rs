@@ -3,8 +3,8 @@
 use crate::engine::windows::{Lane, NodeLane};
 use crate::error::{SimError, SimResult};
 use crate::network::{Network, NodeId};
-use crate::protocol::{CdProtocol, EdProtocol, Event, Pid, Protocol, SingleValue};
-use crate::sim::{Sim, SimRng};
+use crate::protocol::{CdProtocol, EdProtocol, Event, Linkable, Pid, Protocol, SingleValue};
+use crate::sim::{Sim, SimRng, State};
 use peersim_javarand::RandomSource;
 use peersim_kernel::prefetch::prefetch;
 use std::any::Any;
@@ -83,6 +83,13 @@ pub trait LocalProtocol: Send + Sync + 'static {
 
     /// Only called if [`value`](Self::value) gives one.
     fn set_value(_: &mut Self::Node, _: f64) {}
+
+    /// The neighbors of a protocol that builds an overlay. Graph observers and other protocols
+    /// see them as a [`Linkable`], which they cannot change. `None` if there is no overlay.
+    /// In time windows the protocol cannot be the linkable of another one.
+    fn neighbors(_: &Self::Node) -> Option<&[NodeId]> {
+        None
+    }
 
     /// See [`Protocol::node_refs`].
     fn node_refs(_: &Self::Node, _visit: &mut dyn FnMut(NodeId)) {}
@@ -190,6 +197,14 @@ impl<P: LocalProtocol> Local<P> {
     fn has_value(&self) -> bool {
         P::value(&self.nodes[0]).is_some()
     }
+
+    fn neighbors(&self, node: NodeId) -> &[NodeId] {
+        P::neighbors(&self.nodes[node.slot()]).unwrap_or_default()
+    }
+
+    fn has_neighbors(&self) -> bool {
+        P::neighbors(&self.nodes[0]).is_some()
+    }
 }
 
 impl<R: SimRng, P: LocalProtocol> Protocol<R> for Local<P> {
@@ -215,6 +230,14 @@ impl<R: SimRng, P: LocalProtocol> Protocol<R> for Local<P> {
 
     fn on_kill(&mut self, node: NodeId) {
         self.protocol.on_kill(&mut self.nodes[node.slot()]);
+    }
+
+    fn linkable(&self) -> Option<&dyn Linkable> {
+        self.has_neighbors().then_some(self)
+    }
+
+    fn linkable_mut(&mut self) -> Option<&mut dyn Linkable> {
+        self.has_neighbors().then_some(self)
     }
 
     fn single_value(&self) -> Option<&dyn SingleValue> {
@@ -246,6 +269,30 @@ impl<P: LocalProtocol> SingleValue for Local<P> {
     fn set_value(&mut self, node: NodeId, value: f64) {
         P::set_value(&mut self.nodes[node.slot()], value);
     }
+}
+
+impl<P: LocalProtocol> Linkable for Local<P> {
+    fn degree(&self, node: NodeId, _: &Network) -> usize {
+        self.neighbors(node).len()
+    }
+
+    fn neighbor(&self, node: NodeId, i: usize, _: &Network) -> NodeId {
+        self.neighbors(node)[i]
+    }
+
+    fn add_neighbor(&mut self, _: NodeId, _: NodeId, _: &Network, _: &State) -> SimResult<bool> {
+        let class = self.protocol.java_class();
+        Err(SimError::java(
+            "java.lang.UnsupportedOperationException",
+            format!("{class} chooses its own neighbors"),
+        ))
+    }
+
+    fn contains(&self, node: NodeId, neighbor: NodeId, _: &Network) -> bool {
+        self.neighbors(node).contains(&neighbor)
+    }
+
+    fn pack(&mut self, _: NodeId) {}
 }
 
 impl<R: SimRng, P: LocalProtocol> CdProtocol<R> for Local<P> {

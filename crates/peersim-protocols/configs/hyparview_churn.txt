@@ -1,0 +1,70 @@
+# Broadcasts by Plumtree with nodes that join and leave, and lost messages. Times are in milliseconds.
+SECOND 1000
+MINUTE 60*SECOND
+random.seed 42
+simulation.endtime 60*MINUTE
+network.size 1000
+
+protocol.tcp UniformRandomTransport
+protocol.tcp.mindelay 20
+protocol.tcp.maxdelay 100
+
+protocol.net UnreliableTransport
+protocol.net.transport tcp
+protocol.net.drop 0.01
+
+protocol.overlay HyParView
+protocol.overlay.transport net
+protocol.overlay.timeout 250
+protocol.overlay.active 5
+protocol.overlay.passive 30
+protocol.overlay.step 30*SECOND
+protocol.overlay.broadcast plumtree
+protocol.overlay.missing 2000
+protocol.overlay.optimize 7
+
+# all nodes join during the first five minutes
+init.join HyParViewJoin
+init.join.protocol overlay
+init.join.within 5*MINUTE
+
+init.cycles CDScheduler
+init.cycles.protocol overlay
+init.cycles.randstart
+
+# then every minute 1% of the nodes are replaced
+control.churn DynamicNetwork
+control.churn.add 0.01
+control.churn.substitute
+control.churn.from 10*MINUTE
+control.churn.step MINUTE
+control.churn.init.0 HyParViewJoin
+control.churn.init.0.protocol overlay
+control.churn.init.1 CDScheduler
+control.churn.init.1.protocol overlay
+control.churn.init.1.randstart
+
+control.keepalive HyParViewKeepalive
+control.keepalive.protocol overlay
+control.keepalive.step 10*SECOND
+
+control.load HyParViewBroadcasts
+control.load.protocol overlay
+# between two changes, and one after the other
+control.load.from 10*MINUTE+5*SECOND
+control.load.step 10*SECOND
+
+# time broadcasts reliability worst complete last_hop latency redundancy control
+control.broadcasts HyParViewObserver
+control.broadcasts.protocol overlay
+control.broadcasts.settle 30*SECOND
+control.broadcasts.from 20*MINUTE
+control.broadcasts.step 10*MINUTE
+control.broadcasts.FINAL
+
+# time nodes active full isolated live mutual passive passive_live
+control.views HyParViewOverlay
+control.views.protocol overlay
+control.views.from 10*MINUTE+30*SECOND
+control.views.step 10*MINUTE
+control.views.FINAL
