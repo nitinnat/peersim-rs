@@ -7,6 +7,7 @@
 //! | [`chord`] | The Chord distributed hash table | [`configs/chord.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/chord.txt) |
 //! | [`hyparview`] | The HyParView membership protocol, with broadcast by flooding or by Plumtree | [`configs/hyparview.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/hyparview.txt) |
 //! | [`gossipsub`] | GossipSub, the publish/subscribe protocol of libp2p, and flooding | [`configs/gossipsub.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/gossipsub.txt) |
+//! | [`raft`] | The Raft consensus algorithm, for many small clusters | [`configs/raft.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/raft.txt) |
 //!
 //! A program with components of its own adds these with
 //! [`Library::register`](peersim_core::cli::Components::register):
@@ -50,6 +51,7 @@ pub mod chord;
 pub mod hyparview;
 pub mod gossipsub;
 pub mod kademlia;
+pub mod raft;
 
 use peersim_core::cli::Components;
 use peersim_core::{Registry, Sim, SimRng, Value};
@@ -66,6 +68,7 @@ impl Components for Library {
         gossipsub::register(registry);
         kademlia::register(registry);
         chord::register(registry);
+        raft::register(registry);
         registry.reuse_slots = reuse_slots;
     }
 }

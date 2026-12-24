@@ -1,0 +1,38 @@
+# The experiment on election timeouts in section 9.3 of the Raft paper: 1000 clusters of five
+# servers, whose leaders crash ten times each. Times are in microseconds.
+MS 1000
+SECOND 1000*MS
+random.seed 42
+simulation.endtime 110*SECOND
+network.size 5000
+
+# with the write of the vote, a broadcast takes 15 ms on average
+protocol.net UniformRandomTransport
+protocol.net.mindelay 2*MS
+protocol.net.maxdelay 4*MS
+
+protocol.raft Raft
+protocol.raft.transport net
+protocol.raft.mintimeout 150*MS
+protocol.raft.maxtimeout 300*MS
+protocol.raft.write 9*MS
+
+init.clusters RaftInit
+init.clusters.protocol raft
+init.clusters.size 5
+
+# the leader sends a last round of heartbeats, with logs of different lengths, and crashes
+control.crash RaftCrash
+control.crash.protocol raft
+control.crash.uneven
+control.crash.mintime 5*SECOND
+control.crash.from 5*SECOND
+control.crash.step 10*SECOND
+control.crash.until 105*SECOND
+
+# time failovers downtime downtime_median downtime_p95 downtime_max elections terms other leaderless
+control.elections RaftObserver
+control.elections.protocol raft
+control.elections.from 110*SECOND
+control.elections.step 110*SECOND
+control.elections.FINAL

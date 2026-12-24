@@ -426,6 +426,25 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - The folders in `crates` and `oracle/vectors` have the same names. Older entries here, release v0.1.0 and tag `parity-1.0.5` use the old ones.
 - Release v0.2.0 is the first with these names.
 
+## 2026-12-23 — Raft
+
+- `protocols.raft` in `peersim-protocols` (#92): elections, replication, commitment, crashes with stable storage, partitions, clients, observers and `RaftChecker`. It is a `LocalProtocol`. Clusters are independent, so one run with 1,000 of them gives 1,000 trials. Left out: membership changes, snapshots, client sessions, Pre-Vote, pipelining.
+- Every server forgets the committed entries that all servers have, so logs stay short without `InstallSnapshot`. They grow while a server is down.
+- `RaftChecker` checks each election, append, commit and apply against a history of the cluster, and forgets what can no longer be contradicted. The unit tests break one rule of Raft at a time (parameter `broken`, only in test builds) and it finds all five. The case of figure 8 needs `batch=1` and frequent crashes, because a new leader otherwise sends old entries together with its own.
+- Split votes and election times match the formulas and the AvailSim results in chapter 9 of Ongaro's dissertation. Figure 16 of the paper depends on how its 15 ms broadcast time divides into latency and disk writes, which it does not say. `configs/raft.txt` uses 2 to 4 ms one way and 9 ms per write, fitted to the 150-155 ms curve.
+- Crashed servers must stay down longer than the slowest election, or they shorten it. This made a first version of the tests 6% too fast.
+- Review found that a leader ignored refusals that answered an older message, so nothing was committed any more once a round trip took longer than a heartbeat. Fixed, with three errors in how observers count failovers: negative downtimes in time windows, removed leaders, and partitions that heal during an election.
+- Run time and peak memory, setup included, with other work on the machine:
+
+  | Example | Clusters of 5 | Normal engine | Time windows |
+  | --- | ---: | ---: | ---: |
+  | `raft.txt`, 110 s, 10 crashes each | 2,000 | 3.7 s, 11 MiB | 1.7 s, 22 MiB |
+  | `raft.txt`, 110 s, 10 crashes each | 20,000 | 96 s, 86 MiB | 41 s, 164 MiB |
+  | `raft_faults.txt`, 60 s | 2,000 | 13.4 s, 117 MiB | 6.0 s, 134 MiB |
+  | `raft_faults.txt`, 60 s | 20,000 | 228 s, 1,158 MiB | 177 s, 1,296 MiB |
+
+  `raft_faults.txt` with 10 clusters uses 5 MiB after 2.4 hours and after 24 hours of simulated time.
+
 ## 2026-12-23 — Protocol library with Kademlia
 
 - New crate `peersim-protocols` (#91). `peersim`, `rangesim` and `checkconfig` register its `Library`, in both modes. `peersim-core` and its `Registry::new` are still the PeerSim classes only. The front page of the crate has the conventions for further protocols. Class names start with `protocols.`, not `peersim.`, so that they cannot be taken for PeerSim's.
