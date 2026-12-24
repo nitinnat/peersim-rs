@@ -7,7 +7,7 @@ import signal
 import subprocess
 import threading
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import pandas
@@ -136,6 +136,26 @@ def test_mode_per_call(monkeypatch):
         peersim.run(config)
 
 
+def test_flags():
+    config = f"{TEXT}\ncontrol.d DegreeStats\ncontrol.d.protocol lnk\n"
+    plain = peersim.run(config).columns
+    undirected = peersim.run(config, {"control.d.undir": True}).columns
+    assert undirected != plain
+    assert peersim.run(config + "control.d.undir\n", {"control.d.undir": None}).columns == plain
+    with pytest.raises(ValueError, match="control.d.undir: False"):
+        peersim.run(config, {"control.d.undir": False})
+    for value in (False, None):
+        with pytest.raises(ValueError, match="control.d.undir"):
+            peersim.sweep(config, {"control.d.undir": [value]})
+
+
+def test_ignored_rest_of_a_configuration_warns():
+    config = TEXT + "\n\\\nnetwork.size 7\n"
+    assert peersim.run(config).columns["n"][0] == 7
+    with pytest.warns(UserWarning, match="StringIndexOutOfBounds"):
+        assert peersim.run(config, compat_1_0_5=True).columns["n"][0] == 100
+
+
 def test_nothing_reaches_the_process_output(capfd):
     results = peersim.run(CONFIG)
     peersim.sweep(CONFIG, {"random.seed": "1:3"})
@@ -224,8 +244,22 @@ def test_child_process():
     assert isinstance(failed, peersim.SimulationError) and failed.results is not None
 
 
-def test_deep_references_fail_cleanly_in_threads():
-    chain = "".join(f"\na{i} a{i + 1}" for i in range(5000))
-    config = f"{TEXT}{chain}\na5000 1\ninit.lin.min a0\nexpressions.maxdepth 100000\n"
-    with pytest.raises(peersim.SimulationError, match="StackOverflowError"):
-        peersim.sweep(config, {"random.seed": [1, 2]})
+def deep(call, length, name):
+    chain = "".join(f"\na{i} a{i + 1}" for i in range(length))
+    config = f"{TEXT}{chain}\na{length} 1\n{name} a0\nexpressions.maxdepth 100000\n"
+    try:
+        call(config)
+    except peersim.SimulationError as error:
+        return "StackOverflowError" in str(error)
+
+
+@pytest.mark.parametrize("call", [peersim.run, lambda config: peersim.sweep(config, {"random.seed": [1, 2]})])
+def test_deep_references_fail_cleanly_in_small_threads(call):
+    previous = threading.stack_size(512 * 1024)
+    try:
+        with ThreadPoolExecutor(1) as pool:
+            for length in (1100, 5000):
+                for name in ("init.lin.min", "simulation.experiments"):
+                    assert pool.submit(deep, call, length, name).result()
+    finally:
+        threading.stack_size(previous)

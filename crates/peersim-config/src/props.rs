@@ -224,6 +224,10 @@ impl Properties {
         self.map.insert(name.into(), property);
     }
 
+    pub fn remove(&mut self, name: &str) {
+        self.map.remove(name);
+    }
+
     pub fn contains_key(&self, name: &str) -> bool {
         self.get(name).is_some()
     }

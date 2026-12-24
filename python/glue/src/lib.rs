@@ -21,9 +21,11 @@ use std::ffi::CString;
 use std::num::NonZero;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Once;
-use std::thread::available_parallelism;
-use std::time::{Duration, Instant};
+use std::thread::{self, available_parallelism};
+use std::time::Duration;
 use std::{fs, io, panic};
 
 pub use pyo3;
@@ -42,7 +44,7 @@ macro_rules! module {
             ///
             /// `config` is the path of a configuration file, or the configuration itself if it is
             /// a string of more than one line. `overrides` sets further properties, such as
-            /// `{"network.size": 1000}`.
+            /// `{"network.size": 1000}`. `None` removes a property, such as a flag.
             ///
             /// By default, known bugs of PeerSim are fixed. `compat_1_0_5=True` reproduces PeerSim
             /// 1.0.5 exactly, bugs included, and `False` does not. With `None`, the environment
@@ -286,13 +288,32 @@ fn load(
     };
     match properties.load_parsed(&text) {
         // PeerSim 1.0.5 goes on with the properties before the error
-        Err(LoadError::Exception { .. }) => {}
+        Err(failed @ LoadError::Exception { .. }) => {
+            warn(py, &[format!("the rest of the configuration is ignored: {failed}")])?;
+        }
         result => result.map_err(|failed| error(py, failed.to_string(), None))?,
     }
     for (name, value) in overrides.into_iter().flatten() {
-        properties.set_override(name.extract::<String>()?, value.str()?.to_string());
+        let name: String = name.extract()?;
+        if value.is_none() {
+            properties.remove(&name);
+        } else {
+            let value = text_of(&name, &value)?;
+            properties.set_override(name, value);
+        }
     }
     Ok(properties)
+}
+
+fn text_of(name: &str, value: &Bound<'_, PyAny>) -> PyResult<String> {
+    match value.extract::<bool>() {
+        Ok(true) => Ok("true".into()),
+        Ok(false) => Err(PyValueError::new_err(format!(
+            "{name}: False is ambiguous, because PeerSim's flags are on whenever the property exists. \
+             To remove it, use the override None. To set it to the text, use \"false\"."
+        ))),
+        Err(_) => Ok(value.str()?.to_string()),
+    }
 }
 
 const INCLUDE: &str = "include.range";
@@ -326,7 +347,11 @@ fn range_text(parameter: &str, values: &Bound<'_, PyAny>) -> PyResult<String> {
     }
     let mut texts = Vec::new();
     for value in values.try_iter()? {
-        let text = value?.str()?.to_string();
+        let value = value?;
+        if value.is_none() {
+            return Err(PyValueError::new_err(format!("range of {parameter}: None is not a value")));
+        }
+        let text = text_of(parameter, &value)?;
         if text.is_empty() || !text.is_ascii() || text.contains([',', ':', ';', '\\', '\n']) {
             return Err(PyValueError::new_err(format!(
                 "range of {parameter}: the value {text:?} is empty, not ASCII, or has one of , : ; \\ or a line break",
@@ -348,6 +373,34 @@ fn warn(py: Python<'_>, warnings: &[String]) -> PyResult<()> {
     Ok(())
 }
 
+/// As much as the main thread of the commands has. Other threads of Python can have 512 KiB, too
+/// little for the nesting that the simulator allows.
+const STACK: usize = 8 << 20;
+
+/// Runs `work` without the GIL. Ctrl-C sets the flag that `work` gets, and is raised at its end.
+fn in_thread<T: Send>(py: Python<'_>, work: impl FnOnce(&AtomicBool) -> T + Send) -> PyResult<T> {
+    let stop = AtomicBool::new(false);
+    let mut interrupted = None;
+    let result = py.detach(|| {
+        thread::scope(|scope| {
+            let (running, ended) = mpsc::channel::<()>();
+            let stop = &stop;
+            let worker = thread::Builder::new().stack_size(STACK).spawn_scoped(scope, move || {
+                let _running = running;
+                work(stop)
+            })?;
+            while ended.recv_timeout(Duration::from_millis(50)) == Err(RecvTimeoutError::Timeout) {
+                if interrupted.is_none() {
+                    interrupted = Python::attach(|py| py.check_signals()).err();
+                    stop.store(interrupted.is_some(), Ordering::Relaxed);
+                }
+            }
+            io::Result::Ok(worker.join().unwrap_or_else(|panic| panic::resume_unwind(panic)))
+        })
+    })?;
+    interrupted.map_or(Ok(result), Err)
+}
+
 #[doc(hidden)]
 pub fn run<C: Components>(
     config: &Bound<'_, PyAny>,
@@ -356,7 +409,7 @@ pub fn run<C: Components>(
 ) -> PyResult<Results> {
     let py = config.py();
     let properties = load(config, overrides, compat_1_0_5)?;
-    let mut outcome = py.detach(|| results::run::<C>(properties));
+    let mut outcome = in_thread(py, |_| results::run::<C>(properties))?;
     let result = std::mem::replace(&mut outcome.result, Ok(()));
     let warnings = std::mem::take(&mut outcome.warnings);
     let mut collector = Collector::default();
@@ -391,9 +444,7 @@ pub fn sweep<C: Components>(
     let mut failed = 0;
     let mut first_failed = None;
     let mut unread: Option<Vec<String>> = None;
-    let mut interrupted = None;
-    let mut checked = Instant::now();
-    let result = py.detach(|| {
+    let result = in_thread(py, |stop| {
         sweep::points::<C>(properties, jobs, |mut point| {
             runs += 1;
             if let Err(error) = std::mem::replace(&mut point.outcome.result, Ok(())) {
@@ -406,19 +457,12 @@ pub fn sweep<C: Components>(
                 None => unread = Some(warnings),
             }
             collector.add(point.params, point.outcome);
-            if checked.elapsed() > Duration::from_millis(50) {
-                if let Err(error) = Python::attach(|py| py.check_signals()) {
-                    interrupted = Some(error);
-                    return ControlFlow::Break(());
-                }
-                checked = Instant::now();
+            if stop.load(Ordering::Relaxed) {
+                return ControlFlow::Break(());
             }
             ControlFlow::Continue(())
         })
-    });
-    if let Some(error) = interrupted {
-        return Err(error);
-    }
+    })?;
     result.map_err(|failed| error(py, failed.message(), None))?;
     let results = collector.finish(py)?;
     if let Some(first) = first_failed {

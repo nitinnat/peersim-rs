@@ -17,6 +17,7 @@ def run(
 
     `config` is the path of a configuration file, or the configuration itself if it is a string of
     more than one line. `overrides` sets further properties, such as `{"network.size": 1000}`.
+    `None` removes a property, such as a flag.
 
     By default, known bugs of PeerSim are fixed. `compat_1_0_5=True` reproduces PeerSim 1.0.5
     exactly, bugs included, and `False` does not. With `None`, the environment variable

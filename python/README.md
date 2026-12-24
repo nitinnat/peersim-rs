@@ -50,6 +50,7 @@ The nodes average a value by gossip. With more neighbors, the variance between t
 - `results.stdout` has what the simulation printed and `results.stderr` its log. Nothing is printed by itself.
 - `compat_1_0_5=True` reproduces PeerSim 1.0.5 exactly, with its bugs. By default they are fixed, unless the environment variable `PEERSIM_COMPAT` is `1.0.5`.
 - A failed simulation raises `SimulationError` with the simulator's message. Its attribute `results` has the rows from before the failure. In a sweep the other simulations still run first.
+- An override `None` removes a property. PeerSim's flags are on whenever they exist, so this turns them off.
 - An override that nothing reads, such as a misspelled one, causes a Python warning.
 
 `help(peersim.sweep)` has the details. File paths in a configuration are relative to the current directory.
