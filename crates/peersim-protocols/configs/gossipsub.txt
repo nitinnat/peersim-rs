@@ -1,0 +1,47 @@
+# GossipSub in a stable network, with the settings of Vyzovitis et al. (arXiv:2007.02754) and of
+# their test plans: 1,000 nodes that open 20 connections each, 100 of them publish, and it takes
+# 5 to 50 ms from node to node. Times are in milliseconds.
+random.seed 42
+simulation.endtime 60000
+network.size 1000
+
+protocol.net UniformRandomTransport
+protocol.net.mindelay 5
+protocol.net.maxdelay 50
+
+protocol.links IdleProtocol
+
+protocol.pubsub GossipSub
+protocol.pubsub.linkable links
+protocol.pubsub.transport net
+protocol.pubsub.heartbeat 1000
+protocol.pubsub.d 8
+protocol.pubsub.d_low 6
+protocol.pubsub.d_high 12
+
+init.a WireKOut
+init.a.protocol links
+init.a.k 20
+init.b GossipSubJoin
+init.b.protocol pubsub
+
+control.load GossipSubPublish
+control.load.protocol pubsub
+control.load.publishers 100
+control.load.from 10000
+control.load.step 100
+
+# time messages delivery complete hops max_hops latency latency_median latency_p99 max_latency
+# duplicates pulled grafts prunes ihaves iwants
+control.messages GossipSubObserver
+control.messages.protocol pubsub
+control.messages.from 20000
+control.messages.step 10000
+control.messages.FINAL
+
+# time subscribers connections degree min_degree max_degree mutual
+control.mesh GossipSubMesh
+control.mesh.protocol pubsub
+control.mesh.from 10000
+control.mesh.step 10000
+control.mesh.FINAL

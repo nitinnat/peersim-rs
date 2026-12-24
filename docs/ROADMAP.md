@@ -119,8 +119,8 @@ Single runs are now 7.0 to 61 times faster than Java in the cycle-driven workloa
 times in the event-driven one. With long message delays it is 3.4 to 29 times, or 6.8 to 33 times
 in time windows.
 
-## 4. Protocol library (in progress)
+## 4. Protocol library (done)
 
 Crate [`peersim-protocols`](../crates/peersim-protocols/src/lib.rs) has protocols that PeerSim does
-not ship. Kademlia, Chord, HyParView and Raft are done. GossipSub is planned. Each is checked
+not ship. Kademlia, Chord, HyParView, GossipSub and Raft are done. Each is checked
 against published results in its tests.

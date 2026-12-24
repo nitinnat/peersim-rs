@@ -267,6 +267,7 @@ The [Python package](#from-python) has the library too. A [second example](crate
 
 - [Chord](crates/peersim-protocols/src/chord/mod.rs): the ring with successor lists, finger tables and stabilization. Examples: [stable](crates/peersim-protocols/configs/chord.txt), [with churn](crates/peersim-protocols/configs/chord_churn.txt).
 - [HyParView](crates/peersim-protocols/src/hyparview/mod.rs): an overlay for broadcasts by flooding or Plumtree that survives massive failures. Example: [failures](crates/peersim-protocols/configs/hyparview.txt).
+- [GossipSub](crates/peersim-protocols/src/gossipsub/mod.rs): the publish/subscribe protocol of libp2p, with flooding as a baseline. Examples: [stable](crates/peersim-protocols/configs/gossipsub.txt), [with churn and loss](crates/peersim-protocols/configs/gossipsub_churn.txt).
 - [Raft](crates/peersim-protocols/src/raft/mod.rs): leader election and log replication in many small clusters, with crashes, partitions and a checker of the safety properties. Examples: [election timeouts](crates/peersim-protocols/configs/raft.txt), [faults](crates/peersim-protocols/configs/raft_faults.txt).
 
 ## Writing a protocol
