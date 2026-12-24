@@ -100,6 +100,16 @@ def test_sweep_equals_the_command(compat):
     assert list(results.columns)[:4] == ["experiment", "init.rnd.k", "random.seed", "time"]
 
 
+@pytest.mark.parametrize("compat", [False, True])
+def test_protocol_library(compat):
+    config = ROOT / "crates/peersim-protocols/configs/kademlia.txt"
+    process, frame = command("peersim", config, "network.size=500", compat=compat)
+    assert process.returncode == 0 and (frame["success"] == 1).all()
+    results = peersim.run(config, {"network.size": 500}, compat_1_0_5=compat)
+    assert_same(results, frame)
+    assert results.stdout == process.stdout
+
+
 def test_ranges_replace_and_join_those_of_the_configuration():
     frame = peersim.sweep(SWEEP, {"N": [3, 4]}, overrides={"include.range": "a"}).to_pandas()
     assert sorted(frame["N"].unique()) == [3, 4]

@@ -55,6 +55,15 @@ The nodes average a value by gossip. With more neighbors, the variance between t
 
 `help(peersim.sweep)` has the details. File paths in a configuration are relative to the current directory.
 
+### Protocol library
+
+The package includes the protocols of [`peersim-protocols`](https://github.com/nitinnat/peersim-rs#protocol-library), such as Kademlia. From a clone of the repository:
+
+```python
+results = peersim.run("crates/peersim-protocols/configs/kademlia.txt")
+print(results.to_pandas()[["time", "success", "hops", "latency"]])
+```
+
 ### Limits
 
 - Ctrl-C, or the stop button of a notebook, ends a sweep once the simulations that are running have ended. A single run goes on to its end first.
@@ -141,7 +150,7 @@ protocol.hello user.Hello
 print(mysim.run(config).stdout)
 ```
 
-- The stock components are included, so you do not need `peersim` next to it.
+- The stock components are included, so you do not need `peersim` next to it. For the [protocol library](#protocol-library), run `cargo add --git https://github.com/nitinnat/peersim-rs peersim-protocols` and call `peersim_protocols::Library::register(registry)` first in `register`.
 - Controls add rows with `sim.report`. Print with `sim.println`, because the standard `println!` does not reach `results.stdout`.
 - Sweeps run in threads of one process. Keep the state of your components in themselves or in `sim.statics`, not in a `static`.
 

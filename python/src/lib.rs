@@ -1,1 +1,1 @@
-peersim_python::module!(peersim, peersim_core::cli::Stock);
+peersim_python::module!(peersim, peersim_protocols::Library);
