@@ -52,7 +52,8 @@ macro_rules! module {
             ///
             /// Raises `SimulationError` if the simulation fails, and `OSError` if the file cannot
             /// be read. Other Python threads go on during the run. Ctrl-C takes effect at its end. The
-            /// `KeyboardInterrupt` then has the results in an attribute `results`.
+            /// `KeyboardInterrupt` then has the results in an attribute `results`, which can be
+            /// missing if Ctrl-C arrives before the simulation starts or just as the call returns.
             #[pyfunction]
             #[pyo3(crate = "peersim_python::pyo3")]
             #[pyo3(signature = (config, overrides=None, *, compat_1_0_5=None))]
@@ -77,7 +78,7 @@ macro_rules! module {
             /// If simulations fail, the others still run. `SimulationError` is raised at the end,
             /// with all results in its attribute `results`. Ctrl-C stops the sweep as soon as the
             /// simulations that are running have ended. The `KeyboardInterrupt` has the results so
-            /// far in an attribute `results`.
+            /// far in an attribute `results`, which can be missing in the same cases as for `run`.
             #[pyfunction]
             #[pyo3(crate = "peersim_python::pyo3")]
             #[pyo3(signature = (config, ranges=None, jobs=None, *, overrides=None, compat_1_0_5=None))]
@@ -422,10 +423,18 @@ fn in_thread<T: Send>(
     Ok((result, interrupted))
 }
 
-fn interrupt(py: Python<'_>, exception: PyErr, results: Results) -> PyErr {
+fn with_results(py: Python<'_>, exception: PyErr, results: Results) -> PyErr {
     // a signal handler can raise an exception that takes no attributes
     let _ = exception.value(py).setattr("results", results);
     exception
+}
+
+/// Python code can run in a warning, and Ctrl-C can raise its exception there.
+fn warn_and_return(py: Python<'_>, warnings: &[String], results: Results) -> PyResult<Results> {
+    match warn(py, warnings).and_then(|()| py.check_signals()) {
+        Ok(()) => Ok(results),
+        Err(exception) => Err(with_results(py, exception, results)),
+    }
 }
 
 #[doc(hidden)]
@@ -442,14 +451,15 @@ pub fn run<C: Components>(
     let mut collector = Collector::default();
     py.detach(|| collector.add(Vec::new(), outcome));
     let results = collector.finish(py)?;
-    if let Some(exception) = interrupted {
-        return Err(interrupt(py, exception, results));
+    // Without this check, Python would raise a Ctrl-C from after the last one in `in_thread` when
+    // the call returns, without the results. A later exception replaces an earlier one.
+    if let Some(exception) = py.check_signals().err().or(interrupted) {
+        return Err(with_results(py, exception, results));
     }
     if let Err(failed) = result {
         return Err(error(py, failed.message(), Some(results)));
     }
-    warn(py, &warnings)?;
-    Ok(results)
+    warn_and_return(py, &warnings, results)
 }
 
 #[doc(hidden)]
@@ -500,8 +510,8 @@ pub fn sweep<C: Components>(
         }))
     })?;
     let results = collector.finish(py)?;
-    if let Some(exception) = interrupted {
-        return Err(interrupt(py, exception, results));
+    if let Some(exception) = py.check_signals().err().or(interrupted) {
+        return Err(with_results(py, exception, results));
     }
     result
         .map_err(PyValueError::new_err)?
@@ -510,8 +520,7 @@ pub fn sweep<C: Components>(
         let message = format!("{failed} of {runs} runs failed, the first was {first}");
         return Err(error(py, message, Some(results)));
     }
-    warn(py, &unread.unwrap_or_default())?;
-    Ok(results)
+    warn_and_return(py, &unread.unwrap_or_default(), results)
 }
 
 fn describe(run: usize, params: &[(String, Value)], error: &SimError) -> String {

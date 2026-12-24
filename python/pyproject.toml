@@ -36,3 +36,6 @@ strip = true
 
 [tool.pytest.ini_options]
 filterwarnings = ["ignore:The 'float_precision' argument"]
+# some tests hang if a simulation keeps the GIL
+faulthandler_timeout = 300
+faulthandler_exit_on_timeout = true
