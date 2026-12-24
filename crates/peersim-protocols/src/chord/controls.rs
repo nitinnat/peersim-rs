@@ -1,8 +1,12 @@
 use super::links::{distance, Links};
 use super::{Chord, Message};
-use crate::kademlia::{int_in, percentile, pid_of, positive_time, random_up};
+use crate::kademlia::{int_in, percentile, positive_time, random_up};
 use crate::observe;
 use peersim_core::*;
+
+fn pid_of<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Pid> {
+    crate::pid_of::<Chord, R>(prefix, "Chord", sim)
+}
 
 fn protocol<R: SimRng>(sim: &Sim<R>, pid: Pid) -> SimResult<&Chord> {
     Ok(sim.protocols.column::<Local<Chord>>(pid)?.protocol())

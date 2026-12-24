@@ -178,8 +178,8 @@ fn one_sender_gets_the_shortest_tree() {
     assert!((flood.broadcasts("redundancy") - 3.0).abs() < 0.02);
     assert!(tree.broadcasts("redundancy") < 0.001);
     // 29,987 control messages
-    assert!((tree.broadcasts("control") / 29_987.0 - 1.0).abs() < 0.01);
-    assert_eq!(flood.broadcasts("control"), 0.0);
+    assert!((tree.broadcasts("control_messages") / 29_987.0 - 1.0).abs() < 0.01);
+    assert_eq!(flood.broadcasts("control_messages"), 0.0);
     // about 9 hops for both
     let (flood, tree) = (flood.broadcasts("last_hop"), tree.broadcasts("last_hop"));
     assert!((7.5..=9.5).contains(&flood) && (tree - flood).abs() < 1.0, "{flood} {tree}");
@@ -198,7 +198,7 @@ fn optimization_shortens_a_repaired_tree() {
     let hops = |output: &Output| output.broadcasts("last_hop");
     assert!(hops(&optimized) < 0.9 * hops(&plain), "{} {}", hops(&plain), hops(&optimized));
     assert!((14.0..24.0).contains(&hops(&optimized)), "{}", hops(&optimized));
-    assert!(optimized.broadcasts("control") > plain.broadcasts("control"));
+    assert!(optimized.broadcasts("control_messages") > plain.broadcasts("control_messages"));
 }
 
 /// `AverageED` runs on the active view, and finds the mean in spite of failures.
@@ -309,6 +309,24 @@ fn small_networks_and_heavy_loss() {
     }
     let output = run("hyparview_churn.txt", "network.size=300 protocol.net.drop=0.6");
     assert!(output.views("active") > 3.0, "{}", output.stdout);
+}
+
+/// 1,500 broadcasts at once, and a steady load with about as many under way.
+#[test]
+fn a_history_that_is_too_small_ends_the_run() {
+    let quiet = "network.size=200 control.churn.add=0 protocol.net.drop=0 simulation.endtime=900000 \
+                 control.load.from=700000 control.broadcasts.from=850000";
+    for broadcast in ["flood", "plumtree"] {
+        for load in ["count=1500 control.load.step=1000000", "count=15 control.load.step=1 control.load.until=700500"] {
+            for engine in ["", "simulation.threads=1"] {
+                let changes = format!("{quiet} protocol.overlay.broadcast={broadcast} control.load.{load} {engine}");
+                let error = error(&changes);
+                assert!(error.contains("\"protocol.overlay.history\": 1024 is too small"), "{error}");
+                let output = run("hyparview_churn.txt", &format!("{changes} protocol.overlay.history=10000"));
+                assert_eq!(output.broadcasts("reliability"), 1.0, "{broadcast} {load}");
+            }
+        }
+    }
 }
 
 struct WithDown;

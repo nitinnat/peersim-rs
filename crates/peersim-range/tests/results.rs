@@ -73,6 +73,33 @@ fn every_way_to_run_a_sweep_gives_the_same_table() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// The values that a table has for the ranges, from the command and from the API.
+fn parameters(dir: &Path, compat: &str, args: &[&str]) -> String {
+    let output = rangesim(dir, compat, &[&["--results", "p.csv"], args].concat());
+    assert!(output.status.success(), "{output:?}");
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("rror"), "{output:?}");
+    api(&dir.join("a.csv"), args, !compat.is_empty());
+    let [table, api] = ["p.csv", "a.csv"].map(|name| std::fs::read_to_string(dir.join(name)).unwrap());
+    assert_eq!(table, api);
+    let rows = table.lines().skip(1).filter(|row| row.contains(",0,control.o,"));
+    let cells = rows.map(|row| row.split(",0,control.o,").next().unwrap().split_once(',').unwrap().1);
+    cells.collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn tables_have_the_values_of_expressions() {
+    let dir = dir("expressions");
+    let base = [CONFIG, "simulation.experiments=1", "include.range=a b", "order.range=a b", "N=2", "MS=3"];
+    for compat in ["", "1.0.5"] {
+        let values = |a, b| parameters(&dir, compat, &[&base[..], &[a, b]].concat());
+        assert_eq!(values("range.a=N;2*MS,7,MS/2.0", "range.b=X;1"), "6,1 7,1 1.5,1");
+        // the other range counts too
+        assert_eq!(values("range.a=MS;1,2", "range.b=N;2*MS"), "1,2 2,4");
+        assert_eq!(values("range.a=control.o;VectorObserver", "range.b=X;a b"), "VectorObserver,a b");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn a_bad_results_file_stops_the_sweep_before_it_starts() {
     let dir = dir("bad");

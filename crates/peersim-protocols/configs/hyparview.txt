@@ -46,7 +46,7 @@ control.load.protocol overlay
 control.load.from FAILURE-100*SECOND
 control.load.step SECOND
 
-# time broadcasts reliability worst complete last_hop latency redundancy control
+# time broadcasts reliability worst complete last_hop latency redundancy control_messages
 control.broadcasts HyParViewObserver
 control.broadcasts.protocol overlay
 control.broadcasts.settle 10*SECOND

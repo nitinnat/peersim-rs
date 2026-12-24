@@ -6,7 +6,7 @@ use peersim_core::*;
 use std::collections::BTreeMap;
 
 fn pid_of<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Pid> {
-    Ok(sim.config.get_pid(&format!("{prefix}.protocol"))? as Pid)
+    crate::pid_of::<GossipSub, R>(prefix, "GossipSub or FloodSub", sim)
 }
 
 /// `GossipSubJoin`, for all nodes or a new one.

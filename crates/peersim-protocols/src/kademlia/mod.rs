@@ -107,7 +107,7 @@ use peersim_core::*;
 use std::sync::{Mutex, MutexGuard};
 use table::{Digits, Table};
 
-pub(crate) use controls::{percentile, pid_of, random_up};
+pub(crate) use controls::{percentile, random_up};
 pub use controls::{Init, Join, Lookups, Observer, Tables};
 
 pub(crate) fn register<R: SimRng>(registry: &mut Registry<R>) {

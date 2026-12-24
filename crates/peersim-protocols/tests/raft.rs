@@ -214,6 +214,28 @@ fn a_commit_takes_one_round_trip() {
     assert_eq!((commits("latency_median"), commits("latency_max")), (3_300.0, 3_300.0));
 }
 
+/// Nothing hides the write of a server that is alone, also not if it takes longer than an election.
+#[test]
+fn a_cluster_of_one_server_waits_for_its_write() {
+    for (write, engine) in [(0.0, ""), (300.0, ""), (300.0, "simulation.threads=1"), (30_000.0, "")] {
+        let changes = format!(
+            "network.size=100; init.clusters.size=1; simulation.endtime=2000000; protocol.raft.write={write}; \
+             control.crash.from=500000; control.crash.step=2000000; \
+             control.load=RaftCommands; control.load.protocol=raft; control.load.from=100000; control.load.step=7001; \
+             control.load.until=400000; control.commits=RaftCommits; control.commits.protocol=raft; \
+             control.commits.from=1999999; control.commits.step=1; {engine}"
+        );
+        let outcome = run_text(ELECTIONS, &changes);
+        let commits = |column| value(&outcome, "control.commits", column);
+        assert_eq!(commits("committed"), commits("submitted"));
+        assert_eq!((commits("latency"), commits("latency_median"), commits("latency_max")), (write, write, write));
+        // the server is down for 200000 and then waits for a timeout from 10000 to 20000
+        let downtime = value(&outcome, "control.elections", "downtime") - 200_000.0 - write;
+        assert_eq!(value(&outcome, "control.elections", "failovers"), 100.0);
+        assert!((13_500.0..16_500.0).contains(&downtime), "{write}: {downtime}");
+    }
+}
+
 /// Heartbeats overtake the answers, and servers that lack entries have to get them all the same.
 #[test]
 fn round_trips_can_be_longer_than_heartbeats() {

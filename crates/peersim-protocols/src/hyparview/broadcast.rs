@@ -17,19 +17,19 @@ impl Seen {
         (i / 64, 1 << (i % 64))
     }
 
-    /// Also true for one that is too old to know.
-    fn contains(&self, id: u32) -> bool {
+    /// `None` for one that is too old to know.
+    fn contains(&self, id: u32) -> Option<bool> {
         if id >= self.next {
-            return false;
+            return Some(false);
         }
         let (word, bit) = self.bit(id);
-        (self.next - id) as usize > 64 * self.bits.len() || self.bits[word] & bit != 0
+        ((self.next - id) as usize <= 64 * self.bits.len()).then(|| self.bits[word] & bit != 0)
     }
 
-    /// False if it was there.
-    fn insert(&mut self, id: u32, history: u32) -> bool {
-        if self.contains(id) {
-            return false;
+    /// Whether it was new. `None` if it is too old to know.
+    fn insert(&mut self, id: u32, history: u32) -> Option<bool> {
+        if self.contains(id)? {
+            return Some(false);
         }
         self.bits.resize(history.div_ceil(64) as usize, 0);
         let skipped = self.next.max((id + 1).saturating_sub(64 * self.bits.len() as u32));
@@ -40,7 +40,7 @@ impl Seen {
         self.next = self.next.max(id + 1);
         let (word, bit) = self.bit(id);
         self.bits[word] |= bit;
-        true
+        Some(true)
     }
 }
 
@@ -62,8 +62,24 @@ impl Node {
 }
 
 impl HyParView {
+    #[cold]
+    fn too_old(&self, node: &Node, id: u32) -> SimError {
+        let (name, history) = &self.history;
+        let latest = node.seen.next - 1;
+        let message = format!(
+            "{history} is too small: a node got a broadcast after {} later ones and cannot tell whether it had it",
+            latest - id
+        );
+        SimError::illegal_parameter(name, message)
+    }
+
+    /// Whether the broadcast is new.
+    fn see(&self, node: &mut Node, id: u32) -> SimResult<bool> {
+        node.seen.insert(id, self.history.1).ok_or_else(|| self.too_old(node, id))
+    }
+
     pub(super) fn broadcast(&self, node: &mut Node, id: u32, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
-        node.seen.insert(id, self.history);
+        self.see(node, id)?;
         self.deliver(node, id, 0, ctx.time());
         self.push(node, id, 1, None, ctx)
     }
@@ -110,7 +126,7 @@ impl HyParView {
         ctx: &mut impl LocalCtx<Message>,
     ) -> SimResult<()> {
         self.count_copy(node, id);
-        if node.seen.insert(id, self.history) {
+        if self.see(node, id)? {
             self.deliver(node, id, hop, ctx.time());
             self.push(node, id, hop + 1, Some(from), ctx)?;
             let Some(plumtree) = &self.plumtree else {
@@ -150,9 +166,12 @@ impl HyParView {
         ctx: &mut impl LocalCtx<Message>,
     ) -> SimResult<()> {
         self.broadcasts()[id as usize].control += 1;
-        let Some(plumtree) = self.plumtree.as_ref().filter(|_| !node.seen.contains(id)) else {
+        let Some(plumtree) = &self.plumtree else {
             return Ok(());
         };
+        if node.seen.contains(id).ok_or_else(|| self.too_old(node, id))? {
+            return Ok(());
+        }
         node.announced.push(Announcement { id, from, hop });
         if node.waiting.iter().any(|&(waiting, until)| waiting == id && until >= ctx.time()) {
             return Ok(());
@@ -192,7 +211,8 @@ impl HyParView {
     ) -> SimResult<()> {
         self.broadcasts()[id as usize].control += 1;
         node.set_lazy(from, false);
-        if resend && node.seen.contains(id) {
+        // the node announced it, so it has one that is too old to know
+        if resend && node.seen.contains(id) != Some(false) {
             return self.send(from, Message::Gossip { from: ctx.node(), id, hop }, ctx);
         }
         Ok(())
@@ -271,7 +291,7 @@ mod tests {
             kp: 4,
             shuffle_ttl: 6,
             timeout: 10,
-            history: 64,
+            history: (String::new(), 64),
             plumtree: Some(Plumtree { missing: 100, optimize: None }),
             broadcasts: vec![start].into(),
         };
@@ -289,15 +309,17 @@ mod tests {
     #[test]
     fn seen_keeps_the_latest() {
         let mut seen = Seen::default();
-        assert!(!seen.contains(0));
+        assert_eq!(seen.contains(0), Some(false));
         for id in [3, 1, 64, 130, 100] {
-            assert!(seen.insert(id, 100));
-            assert!(!seen.insert(id, 100));
+            assert_eq!(seen.insert(id, 100), Some(true));
+            assert_eq!(seen.insert(id, 100), Some(false));
         }
         // 128 bits for 3 to 130
-        let missing: Vec<_> = (0..140).filter(|&id| !seen.contains(id)).collect();
-        assert_eq!(missing.len(), 140 - 3 - 4);
-        assert!(seen.insert(100_000, 100));
-        assert!(seen.contains(100_000 - 128) && !seen.contains(100_000 - 127) && !seen.contains(99_999));
+        let count = |state| (0..140).filter(|&id| seen.contains(id) == state).count();
+        assert_eq!((count(None), count(Some(true)), count(Some(false))), (3, 4, 140 - 3 - 4));
+        assert_eq!(seen.insert(100_000, 100), Some(true));
+        let states = [100_000 - 128, 100_000 - 127, 99_999].map(|id| seen.contains(id));
+        assert_eq!(states, [None, Some(false), Some(false)]);
+        assert_eq!(seen.insert(3, 100), None);
     }
 }

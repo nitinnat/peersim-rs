@@ -25,7 +25,7 @@
 //! | `successors` | Length of the successor list. The paper advises 2 log2(n) | 20 |
 //! | `retries` | How often a request without an answer is sent again before the other node counts as failed. Set it if messages can be lost | 0 |
 //! | `stabilize` | Mean time between two rounds of stabilization of a node. Each interval is random, from half to one and a half of it | never |
-//! | `fix` | Fingers that are looked up again in a round | 1 |
+//! | `fix` | With `stabilize`: fingers that are looked up again in a round | 1 |
 //!
 //! In a round, a node
 //!
@@ -315,16 +315,17 @@ impl Event for Message {
 
 impl Chord {
     pub fn new<R: SimRng>(prefix: &str, sim: &mut Sim<R>) -> SimResult<Self> {
-        let stabilize = format!("{prefix}.stabilize");
+        let name = format!("{prefix}.stabilize");
+        let stabilize = match sim.config.contains(&name) {
+            true => Some(positive_time(&name, sim)?),
+            false => None,
+        };
         Ok(Chord {
             successors: int_in(prefix, "successors", 20, 1..=i32::MAX, sim)? as usize,
-            fix: int_in(prefix, "fix", 1, 0..=i32::MAX, sim)? as usize,
+            fix: if stabilize.is_some() { int_in(prefix, "fix", 1, 0..=i32::MAX, sim)? as usize } else { 0 },
             timeout: positive_time(&format!("{prefix}.timeout"), sim)?,
             retries: int_in(prefix, "retries", 0, 0..=i32::MAX, sim)? as u32,
-            stabilize: match sim.config.contains(&stabilize) {
-                true => Some(positive_time(&stabilize, sim)?),
-                false => None,
-            },
+            stabilize,
             salt: sim.rng.next_long() as u64,
             results: Mutex::default(),
         })
