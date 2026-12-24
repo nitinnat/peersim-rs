@@ -60,11 +60,17 @@ fn random_joined<R: SimRng>(pid: Pid, among: usize, sim: &mut Sim<R>) -> SimResu
     if among == 0 {
         return Ok(None);
     }
-    let start = sim.rng.next_int_bound(among as i32) as usize;
+    let drawn = sim.network.get(sim.rng.next_int_bound(among as i32) as usize);
     let column = sim.protocols.column::<Local<GossipSub>>(pid)?;
-    let (before, after) = sim.network.nodes()[..among].split_at(start);
-    let joined = |&node: &NodeId| sim.network.is_up(node) && column.node(node).joined;
-    Ok(after.iter().chain(before).copied().find(joined))
+    let joined = |node: &NodeId| sim.network.is_up(*node) && column.node(*node).joined;
+    if joined(&drawn) {
+        return Ok(Some(drawn));
+    }
+    let nodes: Vec<_> = sim.network.nodes()[..among].iter().copied().filter(joined).collect();
+    if nodes.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(nodes[sim.rng.next_int_bound(nodes.len() as i32) as usize]))
 }
 
 /// `GossipSubPublish`: the workload.

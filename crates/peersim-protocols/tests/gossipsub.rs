@@ -274,6 +274,20 @@ fn delivery_under_churn() {
     assert!(without.complete < 0.95 && without.delivery < with.delivery, "{without:?}");
 }
 
+/// Nodes that leave after the deadline still count as missed, whenever the observer runs.
+#[test]
+fn leaving_late_does_not_hide_a_miss() {
+    let changes = format!(
+        "protocol.net.drop=0.4 protocol.pubsub.mcache_gossip=0 {NO_FLOOD_PUBLISH} control.load.until=300000 \
+         control.load.step=20000 control.load.count=20 simulation.endtime=600000 control.churn.add=-900 \
+         control.churn.from=315000 control.churn.until=315001 control.mesh.from=500000"
+    );
+    let [before, after] = [314_000, 500_000]
+        .map(|from| measured(&run("gossipsub_churn.txt", &format!("{changes} control.messages.from={from}"))));
+    assert!(before.delivery < 0.99, "{before:?}");
+    assert_eq!((before.messages, before.delivery), (after.messages, after.delivery));
+}
+
 /// Publishers outside the topic, with a fanout in v1.0, and subscriptions that change.
 #[test]
 fn nodes_that_are_not_subscribed() {

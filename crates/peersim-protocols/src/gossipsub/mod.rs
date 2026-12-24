@@ -74,8 +74,10 @@
 //! | `GossipSubMesh` | `protocol`. The state of the mesh. |
 //!
 //! A message should reach all nodes that are subscribed when it is published, except those that
-//! leave, unsubscribe or are down at the deadline without having got it. If the publisher goes down
-//! or leaves at the very time of publishing, nobody gets the message.
+//! leave or unsubscribe before the deadline without having got it. Nodes that miss it and are down
+//! when a `GossipSubPublish` or `GossipSubObserver` first runs after the deadline do not count
+//! either. If the publisher goes down or leaves at the very time of publishing, nobody gets the
+//! message.
 //!
 //! `GossipSubObserver` prints its name, the time and these values, separated by spaces. The names
 //! are those of the columns in a table written with `--results`.
@@ -515,7 +517,7 @@ impl GossipSub {
     fn switch(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
         node.subscribed = !node.subscribed;
         if !node.subscribed {
-            self.results().leave(node.slot);
+            self.results().leave(node.slot, self.deadline);
             for i in 0..node.peers.len() {
                 if node.peers[i].link == Link::Mesh {
                     self.prune(node, i, 0, ctx)?;
@@ -588,8 +590,8 @@ impl GossipSub {
 
     fn heartbeat(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
         self.schedule_heartbeat(node, self.heartbeat, ctx)?;
-        self.results().totals.heartbeats += 1;
         let now = ctx.time();
+        self.results().heartbeat(now);
         node.seen.expire(now.saturating_sub(self.seen_ttl));
         node.peers.retain_mut(|peer| {
             if ctx.network().is_up(peer.node) {
@@ -731,7 +733,7 @@ impl LocalProtocol for GossipSub {
 
     fn on_kill(&self, node: &mut Node) {
         if node.joined {
-            self.results().leave(node.slot);
+            self.results().leave(node.slot, self.deadline);
         }
         *node = Node::default();
     }

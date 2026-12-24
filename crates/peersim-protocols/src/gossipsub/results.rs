@@ -8,6 +8,8 @@ pub struct Results {
     open: VecDeque<Record>,
     /// The ID of the first open message.
     first: u32,
+    /// The latest heartbeat, for `leave`, which is not told the time.
+    now: i64,
     pub totals: Totals,
 }
 
@@ -100,9 +102,15 @@ impl Results {
         }
     }
 
-    /// The node is not expected to get the open messages any more.
-    pub(super) fn leave(&mut self, slot: usize) {
-        for record in &mut self.open {
+    pub(super) fn heartbeat(&mut self, now: i64) {
+        // time windows run the nodes one after the other
+        self.now = self.now.max(now);
+        self.totals.heartbeats += 1;
+    }
+
+    /// The node is not expected to get the messages any more whose deadline is still to come.
+    pub(super) fn leave(&mut self, slot: usize, deadline: i64) {
+        for record in self.open.iter_mut().filter(|record| self.now - record.published <= deadline) {
             record.take(slot);
         }
     }
@@ -112,8 +120,11 @@ impl Results {
         while self.open.front().is_some_and(|record| now - record.published > deadline) {
             let Some(mut record) = self.open.pop_front() else { return };
             self.first += 1;
-            let nodes = network.nodes().iter();
-            let missed = nodes.filter(|&&node| record.take(node.slot()) && network.is_up(node)).count() as u64;
+            for &node in network.nodes().iter().filter(|&&node| !network.is_up(node)) {
+                record.take(node.slot());
+            }
+            // also nodes that left after the deadline
+            let missed = record.waiting.iter().map(|word| u64::from(word.count_ones())).sum::<u64>();
             let delivered = record.deliveries.len() as u64;
             let totals = &mut self.totals;
             totals.messages += 1;
