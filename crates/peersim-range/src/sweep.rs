@@ -190,6 +190,7 @@ impl Plan {
         }
         values
     }
+
 }
 
 /// Draws the seeds of the points, in their order.
@@ -215,8 +216,8 @@ pub struct Point {
 
 /// Runs the sweep that `properties` describe on up to `jobs` threads of this process, with the
 /// seeds and so the results of `rangesim`. `on_point` gets every point, also failed ones, in the
-/// order of the sweep, and can end it early. The error is one of the sweep itself, before any
-/// point ran.
+/// order of the sweep. After a `Break` no more points start, but it still gets those that have
+/// started. The error is one of the sweep itself, before any point ran.
 ///
 /// It prints nothing and reads no environment variable. The components must keep nothing in a
 /// `static`, whatever [`Components::REUSE_PROCESS`] says, and an `exit` or a failed allocation in
@@ -248,15 +249,15 @@ pub fn points<C: Components>(
     };
     let seeds = seeds(&config)?;
     drop(log);
-    let unread: Vec<_> =
-        config.properties().unread_overrides().into_iter().map(cli::unread_warning).collect();
+    let swept = plan.names();
+    let unread: Vec<_> = unread_names(&config, &swept).into_iter().map(cli::unread_warning).collect();
     let runs = plan.runs;
     let next = Mutex::new((0, seeds));
     let finished = Arc::new((Mutex::new(Finished::default()), Condvar::new()));
     thread::scope(|scope| {
         let (sender, receiver) = mpsc::channel();
         for _ in 0..jobs.clamp(1, runs) {
-            let (next, plan, unread) = (&next, &plan, &unread);
+            let (next, plan, swept, unread) = (&next, &plan, &swept, &unread);
             let base = properties.clone();
             let (sender, finished) = (sender.clone(), Arc::clone(&finished));
             scope.spawn(move || {
@@ -276,6 +277,7 @@ pub fn points<C: Components>(
                         // a malformed escape is no error in Java either
                         let _ = properties.load_property_string(&format!("{name}={value}"));
                     }
+                    swept.iter().for_each(|name| properties.mark_swept(name));
                     let turn = Arc::clone(&finished);
                     let before_files = Box::new(move || {
                         let (state, changed) = &*turn;
@@ -307,12 +309,17 @@ pub fn points<C: Components>(
                 current += 1;
                 if on_point(point).is_break() {
                     next.lock().unwrap().0 = runs;
-                    return;
                 }
             }
         }
     });
     Ok(())
+}
+
+/// The properties to warn about if no run reads them.
+fn unread_names<'a>(config: &'a Config, swept: &'a [String]) -> BTreeSet<&'a str> {
+    let overrides = config.properties().unread_overrides();
+    overrides.into_iter().chain(swept.iter().map(String::as_str)).collect()
 }
 
 #[derive(Default)]
@@ -346,7 +353,8 @@ fn sweep(
         SimError::Config(error) => Box::<dyn Error>::from(error),
         error => error.into(),
     })?;
-    let mut table = results.map(|path| Table::create(path, &plan.names())).transpose()?;
+    let swept = plan.names();
+    let mut table = results.map(|path| Table::create(path, &swept)).transpose()?;
     let mut write_rows = table.as_mut().map(|table| {
         |index: usize, rows: Vec<Row>| {
             let params = plan.params(config.properties(), index);
@@ -361,7 +369,7 @@ fn sweep(
     let runs = plan.runs;
     let compat = config.properties().compat_1_0_5;
     let jobs = jobs.map_or_else(|| default_jobs(config, &plan.axes), NonZero::get);
-    let summary = pool::run(args, jobs, runs, compat, on_rows, |index| {
+    let summary = pool::run(args, &swept, jobs, runs, compat, on_rows, |index| {
         let point = plan.point(index);
         let log: String = point
             .iter()
@@ -399,7 +407,7 @@ fn sweep(
         Some(_) => Ok(()),
         None => {
             let unread = summary.unread.unwrap_or_default();
-            for name in config.properties().unread_overrides() {
+            for name in unread_names(config, &swept) {
                 let warning = cli::unread_warning(name);
                 if unread.contains(&warning) {
                     eprintln!("rangesim: {warning}");
@@ -474,7 +482,7 @@ fn try_run(mut args: Vec<String>) -> Result<(), i32> {
         eprintln!("Usage:\n  peersim.RangeSimulator <configfile> [property]*");
         return Err(101);
     }
-    if let Some(code) = usage("rangesim [--jobs N] [--results FILE.csv|FILE.jsonl]", &args, compat_1_0_5) {
+    if let Some(code) = usage("rangesim", "[--jobs N] [--results FILE.csv|FILE.jsonl] ", &args, compat_1_0_5) {
         return Err(code);
     }
     let config = Config::new(load(&args, compat_1_0_5)?).map_err(|error| {

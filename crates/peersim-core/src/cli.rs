@@ -103,15 +103,16 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
 /// Runs the simulator on command-line arguments (without the program name) and returns the
 /// exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
-    run_point::<C>(args, None, None, &OnceCell::new())
+    run_point::<C>(args, &[], None, None, &OnceCell::new())
 }
 
-/// [`run`] for one point of a sweep. `before_files` is called before the simulator creates its
-/// first file, and returns once the points before this one have ended. `on_report` gets what
-/// controls report, unless the arguments name a file for it. Points that run in the same process
-/// share `registry`, which the first one fills.
+/// [`run`] for one point of a sweep over the properties `swept`. `before_files` is called before
+/// the simulator creates its first file, and returns once the points before this one have ended.
+/// `on_report` gets what controls report, unless the arguments name a file for it. Points that run
+/// in the same process share `registry`, which the first one fills.
 pub fn run_point<C: Components>(
     args: Vec<String>,
+    swept: &[String],
     before_files: Option<Box<dyn FnOnce()>>,
     on_report: Option<ReportSink>,
     registry: &OnceCell<Rc<Registry<UntracedRng>>>,
@@ -125,6 +126,10 @@ pub fn run_point<C: Components>(
     };
     if !compat_1_0_5 && matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
         println!("{USAGE}");
+        return 0;
+    }
+    if !compat_1_0_5 && args.first().is_some_and(|arg| arg == "--version") {
+        println!("peersim {}", env!("CARGO_PKG_VERSION"));
         return 0;
     }
     let options = match parse(args) {
@@ -157,6 +162,7 @@ pub fn run_point<C: Components>(
             return 1;
         }
     };
+    swept.iter().for_each(|name| properties.mark_swept(name));
     let Some(path) = options.trace_out else {
         let (on_report, table) = match results_sink(options.results, on_report) {
             Ok(sink) => sink,

@@ -30,11 +30,11 @@ For performance changes, include results from `bench/run.sh` before and after.
 ## Releasing
 
 1. Set the new version in every `Cargo.toml` and `Cargo.lock`, also those in `python`, and merge that.
-2. Push the tag `vX.Y.Z`. The release workflow builds the archives, compares their results on all platforms and creates a draft release. To try it without a release, run the workflow by hand.
+2. Push the tag `vX.Y.Z`. The release workflow builds the archives, compares their results on all platforms, builds and tests the Python wheels, and creates a draft release with all of them and their checksums. To try it without a release, run the workflow by hand. If a macOS job fails because it got no runner, run the failed jobs again.
 3. Write the notes and publish the draft.
-4. Copy `peersim.rb` from the `release` artifact of that run to `Formula/peersim.rb` and merge that. Update the installation section of the README if it names a version.
+4. Copy `peersim.rb` from the `release` artifact of that run to `Formula/peersim.rb` and merge that. Update the installation section of the README where it names a version, and the wheel URL in "From Python".
 5. For crates.io, run the "Publish crates" workflow on the tag with `publish` checked. It needs the repository secret `CARGO_REGISTRY_TOKEN`. If it stops halfway, run it again.
-6. For PyPI, the "Python package" run of the tag has the wheels as artifacts. No workflow uploads them.
+6. For PyPI, upload the wheels of the release. No workflow does that.
 
 ## License
 

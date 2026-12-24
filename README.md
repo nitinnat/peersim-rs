@@ -91,7 +91,7 @@ brew install nitinnat/peersim-rs/peersim
 
 Version 0.2.0 has binaries only for Linux, so on a Mac Homebrew downloads Rust and builds it. Later releases will have Mac binaries too. `peersim-plot` and `--results` came after 0.2.0 and need a build from a clone.
 
-Without Homebrew, unpack an archive from the [latest release](https://github.com/nitinnat/peersim-rs/releases/latest). The Linux binaries, for ARM64 and x86-64, need glibc 2.34 or later, as in Ubuntu 22.04, Debian 12 or RHEL 9. macOS blocks binaries that a browser downloaded until you run `xattr -d com.apple.quarantine` on them.
+Without Homebrew, unpack an archive from the [latest release](https://github.com/nitinnat/peersim-rs/releases/latest). The Linux binaries, for ARM64 and x86-64, need glibc 2.28 or later, as in Ubuntu 20.04, Debian 10 or RHEL 8. Those of version 0.2.0 need glibc 2.34. macOS blocks binaries that a browser downloaded until you run `xattr -d com.apple.quarantine` on them.
 
 With a [Rust toolchain](https://rustup.rs), install the five commands from a clone:
 
@@ -115,7 +115,7 @@ Without Rust, use the Docker command above. It leaves Linux binaries in `target/
 
 The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. If the configuration sets [`simulation.threads`](#faster-event-driven-runs), the default number of jobs is the number of cores divided by that, so that both together use each core once. For a sweep, one thread per point gives the most throughput. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.
 
-`peersim` and `rangesim` warn when nothing reads a property that you set only on the command line, which usually means a typo in its name.
+`peersim` and `rangesim` warn when nothing reads a property that you set only on the command line or sweep over, which usually means a typo in its name. `--version` prints the version of any command.
 
 A configuration names the protocols on each node, how the network is built, and what to measure:
 
@@ -172,11 +172,21 @@ Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.r
 
 ### From Python
 
-The Python package `peersim` runs simulations and sweeps and returns dataframes. It is not on PyPI yet. With a [Rust toolchain](https://rustup.rs), install it from a clone, with pandas for this example:
+The Python package `peersim` runs simulations and sweeps and returns dataframes. It needs Python 3.10 or later and is not on PyPI yet. From version 0.3.0 on, the [releases](https://github.com/nitinnat/peersim-rs/releases) have wheels that install without Rust. This is the one for Linux on x86-64, with pandas for the example below:
 
 ```sh
-pip install ./python pandas
+pip install pandas https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-0.3.0-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
 ```
+
+For other platforms, replace the part after `abi3-`:
+
+| Platform | After `abi3-` |
+| --- | --- |
+| Linux ARM64 | `manylinux2014_aarch64.manylinux_2_17_aarch64.whl` |
+| macOS on Apple silicon | `macosx_11_0_arm64.whl` |
+| macOS on Intel | `macosx_10_12_x86_64.whl` |
+
+With a [Rust toolchain](https://rustup.rs), you can also install it from a clone: `pip install ./python pandas`.
 
 ```python
 import peersim

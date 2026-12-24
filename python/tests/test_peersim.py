@@ -5,8 +5,10 @@ import pickle
 import re
 import signal
 import subprocess
+import sys
 import threading
 import time
+import warnings
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
@@ -197,6 +199,49 @@ def test_unread_overrides_warn():
         peersim.run(CONFIG, {"network.sise": 5})
     with pytest.warns(UserWarning, match="network.sise"):
         peersim.sweep(CONFIG, {"random.seed": "1:2"}, overrides={"network.sise": 5})
+    for config in (CONFIG, f"{TEXT}\nnetwork.sizes 5\n"):
+        with pytest.warns(UserWarning) as caught:
+            peersim.sweep(config, {"network.sizes": [10, 20], "init.rnd.k": [2, 5]})
+        assert [str(warning.message) for warning in caught] == [
+            "nothing read the property network.sizes, so it had no effect"
+        ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        peersim.sweep(CONFIG, {"network.sizes": [10, 20]}, compat_1_0_5=True)
+        peersim.sweep(CONFIG, {"network.size": [10, 20]})
+
+
+def test_errors_in_ranges_name_the_parameter():
+    for values in ("30:10", ",", "", "1:2;3", "1:2:3", "1:missing", "1:2+"):
+        with pytest.raises(ValueError, match="^range of network.size: ") as caught:
+            peersim.sweep(CONFIG, {"random.seed": "1:2", "network.size": values})
+        assert "zzzz" not in str(caught.value) and "java" not in str(caught.value)
+        if values not in ("30:10", ","):  # PeerSim runs nothing or fails later
+            with pytest.raises(ValueError, match="^range of network.size: "):
+                peersim.sweep(CONFIG, {"network.size": values}, compat_1_0_5=True)
+
+
+def test_version():
+    manifest = (ROOT / "python/Cargo.toml").read_text()
+    assert f'\nversion = "{peersim.__version__}"\n' in manifest
+
+
+def test_type_checkers_accept_ranges_in_variables():
+    Path("ranges.py").write_text(
+        """
+import peersim
+
+lists = {"init.rnd.k": [2, 5, 20]}
+peersim.sweep("config.txt", lists)
+texts = {"random.seed": "1:5"}
+peersim.sweep("config.txt", texts, overrides=texts)
+peersim.sweep("config.txt", {"init.rnd.k": range(3), "random.seed": "1:5"})
+"""
+    )
+    process = subprocess.run(
+        [sys.executable, "-m", "mypy", "--strict", "ranges.py"], capture_output=True, text=True
+    )
+    assert process.returncode == 0, process.stdout + process.stderr
 
 
 def test_results():
@@ -242,9 +287,21 @@ def test_interrupt_stops_a_sweep():
     timer = threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGINT))
     started = time.perf_counter()
     timer.start()
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(KeyboardInterrupt) as caught:
         peersim.sweep(CONFIG, {"random.seed": "1:100000"}, jobs=2, overrides=slow(20))
     assert time.perf_counter() - started < 10
+    results = caught.value.results
+    seeds = max(results.columns["random.seed"])
+    expected = peersim.sweep(CONFIG, {"random.seed": f"1:{seeds}"}, overrides=slow(20))
+    assert (results.columns, results.stdout) == (expected.columns, expected.stdout)
+
+
+def test_interrupted_run_keeps_its_results():
+    timer = threading.Timer(0.2, os.kill, (os.getpid(), signal.SIGINT))
+    timer.start()
+    with pytest.raises(KeyboardInterrupt) as caught:
+        peersim.run(CONFIG, slow(1000))
+    assert max(caught.value.results.columns["time"]) == 999
 
 
 def test_child_process():

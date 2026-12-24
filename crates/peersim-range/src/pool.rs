@@ -30,6 +30,9 @@ use std::{fs::File, os::fd::OwnedFd, os::unix::net::UnixStream, time::Duration};
 /// The environment variable that asks a worker for the rows that controls report.
 const REPORT: &str = "PEERSIM_WORKER_REPORT";
 
+/// The environment variable with the names of the swept properties, one per line.
+const SWEPT: &str = "PEERSIM_WORKER_SWEPT";
+
 /// The environment variable with the text that sets a worker's markers apart from its output.
 const TOKEN: &str = "PEERSIM_WORKER_TOKEN";
 
@@ -136,6 +139,7 @@ struct State<F> {
 
 struct Pool<'a, F> {
     args: &'a [String],
+    swept: &'a [String],
     runs: usize,
     compat_1_0_5: bool,
     report: bool,
@@ -276,7 +280,7 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         let _starting = self.starting.lock().unwrap();
         let (reader, writer) = io::pipe()?;
         let mut command = restart(self.args)?;
-        command.args(point).env(TOKEN, &self.token);
+        command.args(point).env(TOKEN, &self.token).env(SWEPT, self.swept.join("\n"));
         if self.report {
             command.env(REPORT, "1");
         }
@@ -451,10 +455,11 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
     }
 }
 
-/// Runs the points that `next_point` gives for `0..runs`, up to `jobs` at a time.
-/// It is called in order. So is `on_rows`, with the rows that controls report.
+/// Runs the points that `next_point` gives for `0..runs`, which differ in `swept`, up to `jobs` at
+/// a time. It is called in order. So is `on_rows`, with the rows that controls report.
 pub fn run(
     args: &[String],
+    swept: &[String],
     jobs: usize,
     runs: usize,
     compat_1_0_5: bool,
@@ -467,6 +472,7 @@ pub fn run(
         markers: Markers::new(&token),
         token,
         args,
+        swept,
         runs,
         compat_1_0_5,
         report: on_rows.is_some(),
@@ -552,6 +558,9 @@ pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
     std::env::remove_var(TOKEN);
     let report = std::env::var_os(REPORT).is_some();
     std::env::remove_var(REPORT);
+    let swept = std::env::var(SWEPT).unwrap_or_default();
+    let swept: Vec<_> = swept.lines().map(String::from).collect();
+    std::env::remove_var(SWEPT);
     let (mut input, signal) = match take_stdin() {
         Ok((input, signal)) => (BufReader::new(input), Rc::new(signal)),
         Err(error) => {
@@ -582,7 +591,7 @@ pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
         let on_report = report.then(|| -> Box<dyn FnMut(Row)> {
             Box::new(move |row| print!("{}", format!("{marker}{}\n", row.to_json())))
         });
-        let code = cli::run_point::<C>(args, Some(before_files), on_report, &registry);
+        let code = cli::run_point::<C>(args, &swept, Some(before_files), on_report, &registry);
         if !C::REUSE_PROCESS {
             return code;
         }

@@ -38,6 +38,23 @@ fn help_and_missing_arguments_print_the_usage() {
 }
 
 #[test]
+fn version() {
+    for (program, name) in [
+        (env!("CARGO_BIN_EXE_peersim"), "peersim"),
+        (env!("CARGO_BIN_EXE_peersim-plot"), "peersim-plot"),
+    ] {
+        let output = Command::new(program).arg("--version").env("PEERSIM_COMPAT", "").output().unwrap();
+        let expected = format!("{name} {}\n", env!("CARGO_PKG_VERSION"));
+        assert_eq!((output.status.code(), output.stdout), (Some(0), expected.into_bytes()));
+    }
+    let compat = &both(&["--version"])[1];
+    assert_eq!(compat.0, Some(2));
+    assert!(compat.1.starts_with("peersim: --version needs a value\n"), "{}", compat.1);
+    // after the configuration it is a property
+    assert_eq!(both(&[CONFIG, "--version"]).map(|run| run.0), [Some(0), Some(0)]);
+}
+
+#[test]
 fn unreadable_configuration_files_are_named() {
     for (args, named) in [
         (&["missing.txt"][..], "missing.txt"),

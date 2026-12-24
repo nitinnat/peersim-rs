@@ -1,12 +1,12 @@
 name: Release
-# A version tag builds the archives and puts them in a draft release. Any other run is a dry run
-# that stops before the release and keeps the archives as artifacts of the run.
+# A version tag builds the archives and the Python wheels and puts them in a draft release. Any other
+# run is a dry run that stops before the release and keeps the files as artifacts of the run.
 on:
   push:
     tags: ['v[0-9]*']
   workflow_dispatch:
   pull_request:
-    paths: ['.github/workflows/release.yml', 'packaging/**', 'Cargo.lock']
+    paths: ['.github/workflows/release.yml', '.github/workflows/python.yml', 'packaging/**', 'Cargo.lock']
 
 permissions: {}
 
@@ -76,8 +76,13 @@ jobs:
             dist/results-*.txt
           if-no-files-found: error
 
+  wheels:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/python.yml
+
   compare:
-    needs: build
+    needs: [build, wheels]
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -93,7 +98,10 @@ jobs:
             diff -u results-linux-aarch64.txt "$results"
           done
           wc -l results-*.txt
-      - run: sha256sum *.tar.gz | tee SHA256SUMS
+      - name: Write the checksums
+        run: |
+          test "$(ls *.whl | wc -l)" -eq 4
+          sha256sum *.tar.gz *.whl | tee SHA256SUMS
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -105,6 +113,7 @@ jobs:
           name: release
           path: |
             *.tar.gz
+            *.whl
             SHA256SUMS
             peersim.rb
           if-no-files-found: error
@@ -124,4 +133,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "PeerSim Rust ${GITHUB_REF_NAME#v}" *.tar.gz SHA256SUMS
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "PeerSim Rust ${GITHUB_REF_NAME#v}" *.tar.gz *.whl SHA256SUMS

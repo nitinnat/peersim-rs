@@ -17,7 +17,7 @@ pub struct Properties {
 struct Property {
     value: String,
     read: Cell<bool>,
-    /// Set on the command line, with no value in a file loaded before.
+    /// Set on the command line, with no value in a file loaded before, or swept.
     added: bool,
 }
 
@@ -232,7 +232,8 @@ impl Properties {
         self.get(name).is_some()
     }
 
-    /// The properties that only the command line sets and that nothing has read, sorted.
+    /// The properties that only the command line sets, or that [`Self::mark_swept`] named, and that
+    /// nothing has read, sorted.
     pub fn unread_overrides(&self) -> Vec<&str> {
         let mut names: Vec<_> = self
             .map
@@ -242,6 +243,13 @@ impl Properties {
             .collect();
         names.sort_unstable();
         names
+    }
+
+    /// Makes [`Self::unread_overrides`] cover this property even if a file sets it too.
+    pub fn mark_swept(&mut self, name: &str) {
+        if let Some(property) = self.map.get_mut(name) {
+            property.added = true;
+        }
     }
 
     /// The property names, in no particular order.

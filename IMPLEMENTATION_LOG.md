@@ -558,3 +558,12 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - A Raft cluster of one server waits for its own write before it wins an election or commits (#118). In larger clusters the followers write later than the leader, which hides it, so no other result changed. Parameters that have no effect are no longer read, so that the commands warn about them: `fix` of Chord without `stabilize`, `contacts` with `single` in HyParView, `fanout_ttl` with `flood_publish`, and those of GossipSub in `FloodSub`.
 - The column `control` of `HyParViewObserver`, which the table called `control_`, is now `control_messages` (#119).
 - Stdout and tables of all examples are the same as before in both engines, except for that name.
+## 2026-12-24 — Playtest of the Python package
+
+- Swept properties that no run reads get the warning that overrides had (#107), also if a configuration file sets them, because such a sweep looks like a parameter without effect. Before, `rangesim` compared the warnings of its runs only with the overrides of the command line, and `sweep::points` did not set the parameters as overrides. The names reach the workers in an environment variable.
+- `KeyboardInterrupt` has the attribute `results` (#108). After a `Break`, `sweep::points` now passes on the points that have started, so runs that finished out of order are not lost.
+- The package checks ranges itself, because the sweep knows only the names `range.*` (#112). Bad ones are a `ValueError` with the parameter's name in both modes. In compatibility mode ranges without values still behave as in Java.
+- `--version` for all commands (#111). With `PEERSIM_COMPAT=1.0.5`, `peersim`, `rangesim` and `checkconfig` treat it as before. `peersim-plot` and `tracediff` have no Java counterpart and always print it.
+- The release workflow calls the Python workflow and attaches its wheels (#109). The Python workflow no longer runs on tags by itself.
+- The Linux binaries of the release workflow ran on Debian 10, which has glibc 2.28, on both processors (#113).
+- GitHub often has no free ARM64 macOS runner. The job then fails after 15 minutes without having started, with `macos-15` as with `macos-26`. Running the failed jobs again is the only remedy.

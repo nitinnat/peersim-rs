@@ -149,6 +149,10 @@ fn run(path_a: &str, path_b: &str) -> Result<bool, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "--version") {
+        println!("tracediff {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
     let [a, b] = args.as_slice() else {
         eprintln!("usage: tracediff <a> <b>");
         eprintln!("compares two peersim traces (full or digest, optionally gzipped)");
