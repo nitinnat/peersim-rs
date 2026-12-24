@@ -126,7 +126,15 @@ impl Broadcasts {
 impl<R: SimRng> Control<R> for Broadcasts {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         let start = sim.time();
-        let nodes = sim.network.nodes().iter().filter(|&&node| sim.network.is_up(node)).count();
+        let column = sim.protocols.column_mut::<Local<HyParView>>(self.pid)?;
+        let mut nodes = 0;
+        for &node in sim.network.nodes() {
+            if sim.network.is_up(node) {
+                nodes += 1;
+            } else {
+                column.node_mut(node).since = start.saturating_add(1);
+            }
+        }
         for _ in 0..self.count {
             let Some(sender) = self.sender(sim) else {
                 break;

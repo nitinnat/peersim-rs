@@ -121,9 +121,10 @@ fn idle_connections_have_to_be_checked() {
     assert!(reliability("") > 0.9);
 }
 
-/// Figure 4: one or two cycles up to 80%.
+/// Figure 4 has one or two cycles up to 80%. Here the checks of the connections repair the views,
+/// and are done before the first cycle is over.
 #[test]
-fn views_heal_in_a_cycle() {
+fn views_heal_within_a_cycle() {
     for failed in [0.3, 0.6, 0.8] {
         let output = run(
             "hyparview.txt",
@@ -136,6 +137,21 @@ fn views_heal_in_a_cycle() {
         let first = output.of("control.broadcasts").next().unwrap();
         assert_eq!((number(first, "broadcasts"), number(first, "complete")), (10.0, 1.0), "{failed}");
     }
+}
+
+/// Without these checks, only cycles bring back the nodes that have lost all neighbors.
+#[test]
+fn cycles_find_nodes_that_were_cut_off() {
+    let reliability = |until: &str| {
+        let changes = format!(
+            "control.failure.add=-0.6 control.keepalive.until=0 protocol.overlay.until={until} \
+             simulation.endtime={FAILURE}+1100000 control.load.from={FAILURE}+1000000 \
+             control.broadcasts.from={FAILURE}+1090000"
+        );
+        run("hyparview.txt", &changes).broadcasts("reliability")
+    };
+    let (with, without) = (reliability("99999999"), reliability("FAILURE"));
+    assert!(with > 0.999 && without < 0.9, "{with} {without}");
 }
 
 /// Figures 2, 4 and 5 and table 1 of the Plumtree paper, with broadcasts one after the other.
@@ -295,13 +311,34 @@ fn small_networks_and_heavy_loss() {
     assert!(output.views("active") > 3.0, "{}", output.stdout);
 }
 
+struct WithDown;
+
+impl Components for WithDown {
+    fn register<R: SimRng>(registry: &mut Registry<R>) {
+        Library::register(registry);
+        registry.control("test.Down", |_, _| Ok(Box::new(Down { runs: 0 })));
+    }
+}
+
+/// A third of the nodes is down when a broadcast starts, and back before it ends.
+#[test]
+fn nodes_that_were_down_at_the_start_do_not_count() {
+    let changes = "network.size=300 control.churn.add=0 protocol.net.drop=0 protocol.overlay.broadcast=flood \
+                   control.down=test.Down control.down.from=1204900 control.down.step=200 \
+                   control.down.until=1205200 control.broadcasts.from=1236000 control.broadcasts.until=1237000";
+    let outcome = results::run::<WithDown>(properties("hyparview_churn.txt", changes, false));
+    outcome.result.unwrap();
+    let row = outcome.rows.iter().find(|row| row.control == "control.broadcasts").unwrap();
+    let (reliability, complete) = (number(row, "reliability"), number(row, "complete"));
+    assert!(reliability <= 1.0 && reliability > 0.99 && complete > 0.9, "{row:?}");
+}
+
 /// Nodes that come back up have lost their timers, and their neighbors have replaced them.
 #[test]
 fn nodes_that_come_back_find_neighbors() {
     let cycle = "init.cycles.nextcycle=NextCycleEvent init.cycles.nextcycle.persistschedule=";
     let mut registry = Registry::new();
-    Library::register(&mut registry);
-    registry.control("test.Down", |_, _| Ok(Box::new(Down { runs: 0 })));
+    WithDown::register(&mut registry);
     let changes = format!(
         "{cycle} network.size=300 control.churn.add=0 control.down=test.Down control.down.from=1200000 \
          control.down.step=600000 control.down.until=2400000"

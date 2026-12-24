@@ -89,12 +89,12 @@
 //! | Column | Value |
 //! | --- | --- |
 //! | `broadcasts` | How many |
-//! | `reliability` | Mean share of the nodes that were up at the start that got the broadcast |
+//! | `reliability` | Mean share of the nodes that were up at the start that got the broadcast. Nodes that go down before they get it count as not reached |
 //! | `worst` | The smallest share |
 //! | `complete` | The share of broadcasts that reached all nodes |
 //! | `last_hop` | Mean of the most hops to a node, the last delivery hop of the Plumtree paper |
 //! | `latency` | Mean time until the last node got it |
-//! | `redundancy` | Mean relative message redundancy: copies that arrived per node that got the broadcast, without the sender, less one |
+//! | `redundancy` | Mean relative message redundancy: copies that arrived per node that got the broadcast, without the sender, less one. Only nodes that were up at the start count |
 //! | `control` | Mean number of `IHAVE`, `GRAFT` and `PRUNE` messages that arrived for a broadcast |
 //!
 //! `HyParViewOverlay` does the same for the views of the nodes that are up. Its parameter is
@@ -192,7 +192,7 @@ pub struct Broadcast {
     pub last_hop: u32,
     /// When the last of them got it.
     pub end: i64,
-    /// Copies of the broadcast that arrived.
+    /// Copies of the broadcast that arrived at nodes that were up at the start.
     pub payload: u64,
     /// `IHAVE`, `GRAFT` and `PRUNE` messages about it that arrived.
     pub control: u64,
@@ -201,7 +201,8 @@ pub struct Broadcast {
 /// The state of a node.
 #[derive(Clone, Default)]
 pub struct Node {
-    /// When it joined.
+    /// Broadcasts from before this time do not count it: it joined then, or was down at the start
+    /// of an earlier one.
     since: i64,
     /// Whether a node has answered its request to join. A neighbor is not enough, as that can be
     /// another new node that has joined through this one.
@@ -218,8 +219,8 @@ pub struct Node {
     /// The neighbors that get announcements only.
     lazy: Vec<NodeId>,
     announced: Vec<Announcement>,
-    /// Announced broadcasts that have a timer.
-    waiting: Vec<u32>,
+    /// Announced broadcasts with the time of their timer.
+    waiting: Vec<(u32, i64)>,
 }
 
 impl Node {
@@ -359,7 +360,7 @@ impl LocalProtocol for HyParView {
     }
 
     fn cycle(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
-        self.forget_old(node);
+        self.forget_lost_timers(node, ctx.time());
         node.tried.clear();
         self.repair(node, ctx)?;
         self.shuffle(node, ctx)

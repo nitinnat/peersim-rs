@@ -482,6 +482,8 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
   | Churn | 10,000 | 6.3 s, 15 MiB | 4.0 s, 17 MiB |
   | Churn | 100,000 | 145 s, 122 MiB | 63 s, 146 MiB |
 - 100 simulated hours of churn with 1,000 nodes keep to 8 MiB, the same as 10 hours.
+- With the connection checks the views heal before the first cycle ends. By cycles alone, broadcasts reach 99% of the nodes after 1 cycle with 30% and 50% failures, 2 to 3 with 80% and 3 to 4 with 90% (12 seeds). Reaching every node can take longer or never happen.
+- Review found that a node that had been down could wait for a broadcast without a timer, that nodes back from being down could push the reliability over 1, and that copies at new nodes counted as redundant. All fixed, with tests for the first two.
 ## 2026-12-23 — Python package
 
 - `python` holds the package `peersim` (#94), built with PyO3 and maturin. One abi3 wheel per platform covers Python 3.10 and later. The functions run `results::run` and `sweep::points` without the GIL.

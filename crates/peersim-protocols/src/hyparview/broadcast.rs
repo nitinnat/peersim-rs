@@ -77,6 +77,11 @@ impl HyParView {
         }
     }
 
+    fn count_copy(&self, node: &Node, id: u32) {
+        let broadcast = &mut self.broadcasts()[id as usize];
+        broadcast.payload += u64::from(node.since <= broadcast.start);
+    }
+
     fn push(
         &self,
         node: &Node,
@@ -104,7 +109,7 @@ impl HyParView {
         hop: u32,
         ctx: &mut impl LocalCtx<Message>,
     ) -> SimResult<()> {
-        self.broadcasts()[id as usize].payload += 1;
+        self.count_copy(node, id);
         if node.seen.insert(id, self.history) {
             self.deliver(node, id, hop, ctx.time());
             self.push(node, id, hop + 1, Some(from), ctx)?;
@@ -112,7 +117,7 @@ impl HyParView {
                 return Ok(());
             };
             node.set_lazy(from, false);
-            node.waiting.retain(|&waiting| waiting != id);
+            node.waiting.retain(|&(waiting, _)| waiting != id);
             let nearest = node.announced.iter().filter(|a| a.id == id).min_by_key(|a| a.hop).cloned();
             node.announced.retain(|a| a.id != id);
             match (nearest, plumtree.optimize) {
@@ -149,26 +154,31 @@ impl HyParView {
             return Ok(());
         };
         node.announced.push(Announcement { id, from, hop });
-        if node.waiting.contains(&id) {
+        if node.waiting.iter().any(|&(waiting, until)| waiting == id && until >= ctx.time()) {
             return Ok(());
         }
-        node.waiting.push(id);
-        ctx.send_self(plumtree.missing, Message::Missing { id })
+        self.wait(node, id, plumtree.missing, ctx)
+    }
+
+    fn wait(&self, node: &mut Node, id: u32, delay: i64, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        node.waiting.retain(|&(waiting, _)| waiting != id);
+        node.waiting.push((id, ctx.time().saturating_add(delay)));
+        ctx.send_self(delay, Message::Missing { id })
     }
 
     /// Asks the next node that has announced a broadcast for it.
     pub(super) fn missing(&self, node: &mut Node, id: u32, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
-        if !node.waiting.contains(&id) {
+        if !node.waiting.contains(&(id, ctx.time())) {
             return Ok(());
         }
         let Some(i) = node.announced.iter().position(|a| a.id == id) else {
-            node.waiting.retain(|&waiting| waiting != id);
+            node.waiting.retain(|&(waiting, _)| waiting != id);
             return Ok(());
         };
         let Announcement { from: peer, hop, .. } = node.announced.remove(i);
         node.set_lazy(peer, false);
         self.send(peer, Message::Graft { from: ctx.node(), id, hop, resend: true }, ctx)?;
-        ctx.send_self(self.timeout, Message::Missing { id })
+        self.wait(node, id, self.timeout, ctx)
     }
 
     pub(super) fn graft(
@@ -189,16 +199,92 @@ impl HyParView {
     }
 
     /// A node that was down has lost its timers, and would keep what they were for.
-    pub(super) fn forget_old(&self, node: &mut Node) {
-        let Node { seen, announced, waiting, .. } = node;
-        waiting.retain(|&id| !seen.contains(id));
-        announced.retain(|a| !seen.contains(a.id));
+    pub(super) fn forget_lost_timers(&self, node: &mut Node, now: i64) {
+        let Node { announced, waiting, .. } = node;
+        waiting.retain(|&(_, until)| until >= now);
+        announced.retain(|a| waiting.iter().any(|&(id, _)| id == a.id));
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Broadcast, Plumtree};
     use super::*;
+
+    #[derive(Default)]
+    struct Ctx {
+        time: i64,
+        network: Network,
+        timers: Vec<(i64, Message)>,
+    }
+
+    impl LocalCtx<Message> for Ctx {
+        type Rng = JavaRandom;
+
+        fn time(&self) -> i64 {
+            self.time
+        }
+
+        fn node(&self) -> NodeId {
+            NodeId::PROTOTYPE
+        }
+
+        fn network(&self) -> &Network {
+            &self.network
+        }
+
+        fn rng(&mut self) -> &mut JavaRandom {
+            unreachable!()
+        }
+
+        fn degree(&self) -> SimResult<usize> {
+            unreachable!()
+        }
+
+        fn neighbor(&self, _: usize) -> SimResult<NodeId> {
+            unreachable!()
+        }
+
+        fn random_neighbor(&mut self) -> SimResult<Option<NodeId>> {
+            unreachable!()
+        }
+
+        fn send(&mut self, _: NodeId, _: Message) -> SimResult<()> {
+            unreachable!()
+        }
+
+        fn send_self(&mut self, delay: i64, message: Message) -> SimResult<()> {
+            self.timers.push((self.time + delay, message));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_node_that_lost_its_timer_gets_another() {
+        let start = Broadcast { start: 0, nodes: 1, reached: 0, last_hop: 0, end: 0, payload: 0, control: 0 };
+        let protocol = HyParView {
+            active: 5,
+            passive: 30,
+            arwl: 6,
+            prwl: 3,
+            ka: 3,
+            kp: 4,
+            shuffle_ttl: 6,
+            timeout: 10,
+            history: 64,
+            plumtree: Some(Plumtree { missing: 100, optimize: None }),
+            broadcasts: vec![start].into(),
+        };
+        let (mut node, mut ctx) = (Node::default(), Ctx::default());
+        for (time, timers) in [(0, 1), (50, 1), (100, 1), (101, 2), (150, 2)] {
+            ctx.time = time;
+            protocol.announced(&mut node, NodeId::PROTOTYPE, 0, 1, &mut ctx).unwrap();
+            assert_eq!(ctx.timers.len(), timers, "at {time}");
+        }
+        assert_eq!(ctx.timers[1].0, 201);
+        protocol.forget_lost_timers(&mut node, 202);
+        assert!(node.waiting.is_empty() && node.announced.is_empty());
+    }
 
     #[test]
     fn seen_keeps_the_latest() {
