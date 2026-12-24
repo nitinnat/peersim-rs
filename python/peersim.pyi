@@ -1,4 +1,3 @@
-from collections.abc import Iterable
 from os import PathLike
 from typing import Any, final
 
@@ -29,7 +28,7 @@ def run(
 
 def sweep(
     config: str | PathLike[str],
-    ranges: dict[str, str | Iterable[Any]] | None = None,
+    ranges: dict[str, Any] | None = None,
     jobs: int | None = None,
     *,
     overrides: dict[str, Any] | None = None,

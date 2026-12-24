@@ -1,3 +1,4 @@
+import ast
 import io
 import multiprocessing
 import os
@@ -121,6 +122,21 @@ def test_ranges_replace_and_join_those_of_the_configuration():
             peersim.sweep(SWEEP, {"N": values})
     with pytest.raises(ValueError):
         peersim.sweep(SWEEP, jobs=0)
+
+
+def test_stub_accepts_ranges_held_in_variable():
+    # `dict` is invariant, so a `ranges` dict built as dict[str, list[int]] only type-checks
+    # when the stub's value type is Any. Check the annotation statically: mypy is not a runtime dependency.
+    tree = ast.parse((ROOT / "python/peersim.pyi").read_text())
+    sweep = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "sweep")
+    argument = next(arg for arg in sweep.args.args if arg.arg == "ranges")
+    annotation = argument.annotation
+    assert isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr)
+    dict_type = annotation.left
+    assert isinstance(dict_type, ast.Subscript) and ast.unparse(dict_type.value) == "dict"
+    key_type, value_type = dict_type.slice.elts
+    assert ast.unparse(key_type) == "str"
+    assert ast.unparse(value_type) == "Any"
 
 
 def test_text_and_paths():
