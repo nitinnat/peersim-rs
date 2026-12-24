@@ -1,7 +1,7 @@
 use crate::pool;
 use crate::{child_args, range_parts, usage, values, NO_VALUES};
 use peersim_javarand::{JavaRandom, RandomSource};
-use peersim_config::{Config, ConfigError, Properties};
+use peersim_config::{log::Capture, Config, ConfigError, Properties};
 use peersim_core::{
     cli::{self, Components},
     results::{self, Outcome, Table},
@@ -207,11 +207,13 @@ pub fn points<C: Components>(
     jobs: usize,
     mut on_point: impl FnMut(Point) -> ControlFlow<()>,
 ) -> SimResult<()> {
+    let log = Capture::new();
     let config = Config::new(properties.clone())?;
     let Some(plan) = Plan::new(&config)? else {
         return Ok(());
     };
     let seeds = seeds(&config)?;
+    drop(log);
     let unread: Vec<_> =
         config.properties().unread_overrides().into_iter().map(cli::unread_warning).collect();
     let runs = plan.runs;
