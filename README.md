@@ -266,8 +266,7 @@ peersim-plot --y latency lookups.csv   # writes lookups.svg
 The [Python package](#from-python) has the library too. A [second example](crates/peersim-protocols/configs/kademlia_churn.txt) has nodes that join and leave, and lost messages. The parameters and output columns are in the documentation: `cargo doc --open -p peersim-protocols`.
 
 - [Chord](crates/peersim-protocols/src/chord/mod.rs): the ring with successor lists, finger tables and stabilization. Examples: [stable](crates/peersim-protocols/configs/chord.txt), [with churn](crates/peersim-protocols/configs/chord_churn.txt).
-
-[Raft](crates/peersim-protocols/src/raft/mod.rs) elects leaders and replicates logs in many small clusters at once, with crashes, partitions and a checker for its safety properties: `peersim crates/peersim-protocols/configs/raft.txt`.
+- [Raft](crates/peersim-protocols/src/raft/mod.rs): leader election and log replication in many small clusters, with crashes, partitions and a checker of the safety properties. Examples: [election timeouts](crates/peersim-protocols/configs/raft.txt), [faults](crates/peersim-protocols/configs/raft_faults.txt).
 
 ## Writing a protocol
 
