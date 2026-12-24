@@ -17,7 +17,7 @@ run() { # <label> <command...>
 	rm -rf "$scratch/run"
 	mkdir "$scratch/run"
 	cd "$scratch/run"
-	ln -s "$root/oracle/corpus" "$root/oracle/vendor" .
+	ln -s "$root"/oracle/{corpus,vendor} "$root/crates" .
 	"$@" >stdout 2>stderr </dev/null || code=$?
 	if ((code > 1)); then
 		echo "$label: exit code $code" >&2
@@ -47,5 +47,5 @@ while IFS=$'\t' read -r name config step extra; do
 		run "$name ${compat:-default} checkconfig" "$bin/checkconfig" "$config" ${args[@]+"${args[@]}"}
 	done
 done < <(grep -vE '^(#|$)' "$root/oracle/corpus/manifest.tsv")
-run "sweep rangesim" "$bin/rangesim" "$root/crates/peersim-range/tests/sweep.conf"
+run "sweep rangesim" "$bin/rangesim" crates/peersim-range/tests/sweep.conf
 exit $failed
