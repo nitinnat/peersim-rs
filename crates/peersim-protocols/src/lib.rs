@@ -5,6 +5,7 @@
 //! | --- | --- | --- |
 //! | [`kademlia`] | The Kademlia distributed hash table | [`configs/kademlia.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/kademlia.txt) |
 //! | [`chord`] | The Chord distributed hash table | [`configs/chord.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/chord.txt) |
+//! | [`hyparview`] | The HyParView membership protocol, with broadcast by flooding or by Plumtree | [`configs/hyparview.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/hyparview.txt) |
 //! | [`raft`] | The Raft consensus algorithm, for many small clusters | [`configs/raft.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/raft.txt) |
 //!
 //! A program with components of its own adds these with
@@ -46,6 +47,7 @@
 //!   limits that have room for another random stream.
 
 pub mod chord;
+pub mod hyparview;
 pub mod kademlia;
 pub mod raft;
 
@@ -60,6 +62,7 @@ impl Components for Library {
 
     fn register<R: SimRng>(registry: &mut Registry<R>) {
         let reuse_slots = registry.reuse_slots;
+        hyparview::register(registry);
         kademlia::register(registry);
         chord::register(registry);
         raft::register(registry);
