@@ -5,11 +5,15 @@ set -euo pipefail
 sums=$1
 formula=$(dirname "$0")/../Formula/peersim.rb
 version=$(sed -n 's/.*peersim-rs-v\(.*\)-linux-x86_64\.tar\.gz$/\1/p' "$sums")
+for platform in {macos,linux}-{aarch64,x86_64}; do
+	grep -q "^[0-9a-f]\{64\}  peersim-rs-v$version-$platform\.tar\.gz$" "$sums" ||
+		{ echo "$sums has no archive for $platform" >&2; exit 1; }
+done
 
 archive() { # <platform>
 	local file=peersim-rs-v$version-$1.tar.gz
 	echo "      url \"https://github.com/nitinnat/peersim-rs/releases/download/v$version/$file\""
-	echo "      sha256 \"$(awk -v file="$file" '$2 == file { print $1; found = 1 } END { exit !found }' "$sums")\""
+	echo "      sha256 \"$(awk -v file="$file" '$2 == file { print $1 }' "$sums")\""
 }
 
 cat <<EOF

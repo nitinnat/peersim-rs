@@ -54,7 +54,7 @@ The [benchmarks](#benchmarks) have every size.
 ### When to use the Java version
 
 - Your experiment depends on your own Java protocol classes. They need a Rust implementation to run here.
-- You need results identical to those of Java on an x86-64 machine down to the last bit. Java's own `Math` functions [differ between processors](docs/QUIRKS.md#platform), and the Rust version always gives the ARM64 results.
+- You need results identical to those of Java on an x86-64 machine down to the last bit. Java's own `Math` functions [differ between processors](docs/QUIRKS.md#platform), and the Rust version follows ARM64.
 
 ## Quick start
 
@@ -290,7 +290,7 @@ The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JD
 
 The generated configurations include many invalid ones: 49,904 of the agreements are successful runs and 48,543 are runs that both versions reject with the same error. Of the 1,549 exclusions, 1,094 had no seed or gave different output on two Java runs, and all of them agreed once replayed with a fixed seed. The rest include Java timeouts, memory failures and JVM-specific output. The [baseline](conformance/results/stock100k-baseline.txt) and [follow-up](conformance/results/stock100k-closeout.txt) reports give the full breakdown.
 
-[Known differences](docs/QUIRKS.md) cover JVM memory readings, object identities and some diagnostics. The Rust version gives the same results on ARM64 and x86-64, but [Java does not always](docs/QUIRKS.md#platform).
+[Known differences](docs/QUIRKS.md) cover JVM memory readings, object identities and some diagnostics. The Rust version gives the same output on ARM64 and x86-64, but [Java does not always](docs/QUIRKS.md#platform). In traces, the sign of a NaN can differ.
 
 Run the whole suite, or look into one case (needs Docker, Bash, curl, unzip and shasum):
 
