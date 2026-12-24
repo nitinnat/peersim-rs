@@ -2,7 +2,7 @@
 
 A trace records everything observable about one PeerSim run. The Java oracle (unmodified `peersim-1.0.5.jar` plus the plug-ins in `oracle/src/trace`) and the Rust port both emit it. The port is correct for a config and seed when its trace is byte-identical to the oracle's.
 
-The oracle runs on `eclipse-temurin:21-jdk` on aarch64 (arm64). The architecture is pinned because HotSpot's `Math.exp`, `Math.pow`, `Math.sin`, `Math.cos` and `Math.log` give different last bits on x86-64. The JDK is pinned because `Double.toString` changed in JDK 19, and stdout lines are part of the trace.
+The goldens were recorded with `eclipse-temurin:21-jdk` on aarch64 (arm64). HotSpot's `Math.exp`, `Math.pow`, `Math.sin`, `Math.cos` and `Math.log` can give different last bits on x86-64. The oracle reproduces all goldens there too, with [one JVM flag](QUIRKS.md#platform). The JDK is pinned because `Double.toString` changed in JDK 19, and stdout lines are part of the trace.
 
 ## Encoding
 

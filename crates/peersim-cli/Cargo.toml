@@ -6,6 +6,10 @@ default-run = "peersim"
 description = "The peersim command, a peer-to-peer network simulator that runs PeerSim 1.0.5 configurations"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories = ["simulation", "command-line-utilities"]
 
 [dependencies]
 peersim-core = { version = "0.2.0", path = "../peersim-core" }

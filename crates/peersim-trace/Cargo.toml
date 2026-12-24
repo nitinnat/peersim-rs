@@ -5,6 +5,10 @@ edition = "2021"
 description = "Writer, reader and comparison of PeerSim simulation traces"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories = ["simulation", "command-line-utilities"]
 
 [dependencies]
 flate2 = "1"

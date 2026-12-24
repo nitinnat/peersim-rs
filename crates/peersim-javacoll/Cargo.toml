@@ -5,5 +5,9 @@ edition = "2021"
 description = "Java's HashMap, HashSet and Hashtable with the iteration order of JDK 21"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords = ["java", "jdk", "peersim", "simulation"]
+categories = ["data-structures"]
 
 [dependencies]

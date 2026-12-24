@@ -5,6 +5,11 @@ members = ["crates/*", "examples/*"]
 [workspace.package]
 license = "GPL-2.0-only"
 repository = "https://github.com/nitinnat/peersim-rs"
+readme = "README.md"
+# The oldest version that all dependencies support.
+rust-version = "1.88"
+keywords = ["peersim", "simulation", "p2p", "gossip", "network"]
+categories = ["simulation"]
 
 [profile.release]
 lto = "fat"
