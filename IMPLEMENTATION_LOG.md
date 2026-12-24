@@ -452,6 +452,14 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - In a star without peer exchange 58% of the deliveries succeed, which is the 1 - 0.75^3 that the specification computes.
 - An hour with churn, 100,000 nodes and one message per second takes 2,333 s and 248 MiB, or 1,188 s and 383 MiB in time windows (single runs, ARM64). 100 simulated hours with 1,000 nodes stay within 10 MiB.
 - The review found that a node that left between the deadline and the next observer run hid its miss, and that nodes after a run of unusable ones were drawn more often as publishers. Both are fixed. `random_up` of Kademlia draws in the same uneven way.
+## 2026-12-23 — Chord
+
+- `protocols.chord.*` in `peersim-protocols` (#92): iterative lookups, successor lists, stabilization, joins, failures and leaves with a word (`ChordChurn`). It is a `LocalProtocol`. It shares the node IDs and parameter helpers of the Kademlia module.
+- Three things go beyond the pseudocode of the paper, because rings that grow fast or lose messages stayed out of order for hours without them: a round of stabilization follows predecessor pointers until the successor is the closest one, a node that learns of a new successor from it stabilizes at once, and a node that has lost all others goes on alone and asks the last one again. The old predecessor is told about the new one, as in the simulator of the paper.
+- Path length excludes the request to the successor of the key. Only then it equals the figures and tables of the paper.
+- Without `stabilize` nothing is evicted, as in table II of the paper. A lookup whose path reaches a node that knows no live way on fails. Searching on through earlier nodes found some more keys with very short successor lists, but took 45 to 70 requests per lookup instead of 10 to 16.
+- With 1% loss and an initial ring that doubles within seconds, a few seeds need 10 to 20 minutes until all successors are right (seed 4 with 10,000 nodes).
+- The simulator keeps 48 bytes per ended lookup for the observers, which is most of the memory of very long runs.
 
 ## 2026-12-23 — Releases, Homebrew, crates.io and x86-64
 
@@ -474,6 +482,26 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - A sweep of 5,000 runs with 1,000 nodes takes 0.14 s, or 0.31 s with a CSV file of 75,000 rows.
 - Stdout, stderr, exit codes and full traces of all 168 corpus entries equal those of c1baffc in both modes, with and without `--results`. The full suite passed, and 3,000 random configurations (`results93`) had no differences from Java, with 55 skipped.
 
+## 2026-12-23 — HyParView and Plumtree
+
+- New module `peersim_protocols::hyparview` (#92): the membership protocol, and broadcast by flooding or Plumtree over the active view. Both are in one `LocalProtocol`, because a broadcast is what tests the links, and because time windows do not let one protocol see the changing neighbors of another.
+- `LocalProtocol::neighbors` is new in `peersim-core`. Without it a `LocalProtocol` could not be a `Linkable`, so no graph observer or gossip protocol could use the active view.
+- The published reliability after massive failures needs nodes to notice broken connections that nobody sends over. `HyParViewKeepalive` does that. With 90% failures the mean of 1,000 broadcasts is 0.991 with it and 0.314 without it (5 seeds).
+- Differences from the paper that remain: clustering is 0.00037 (12 seeds), that of a random graph, instead of 0.00092. After 90% failures a few nodes with two empty views stay alone for good, so reliability returns to 0.99 or more in most runs but not to 1, where the paper has 4 cycles.
+- Joins that overlap can split the overlay: 17 of 2,000 networks of 1,000 nodes with joins 10 ms apart, 1 with 100 ms and none with 300 ms. The examples join more slowly.
+- A new node used to stop trying to join once another new node had joined through it, which left pairs cut off under loss. It now waits for an answer to its own request.
+- With Plumtree, `optimize` and many senders, broadcasts that overlap cut the shared tree, and each cut costs a `missing` timeout.
+- Run time and peak memory on ARM64 (medians of 5 runs, one run for 100,000 nodes). Failure is `hyparview.txt` with 1,500 broadcasts, churn is an hour of `hyparview_churn.txt` with Plumtree:
+
+  | Example | Nodes | Normal engine | Time windows |
+  | --- | ---: | ---: | ---: |
+  | Failure | 10,000 | 2.1 s, 12 MiB | 1.6 s, 15 MiB |
+  | Failure | 100,000 | 72 s, 89 MiB | 35 s, 117 MiB |
+  | Churn | 10,000 | 6.3 s, 15 MiB | 4.0 s, 17 MiB |
+  | Churn | 100,000 | 145 s, 122 MiB | 63 s, 146 MiB |
+- 100 simulated hours of churn with 1,000 nodes keep to 8 MiB, the same as 10 hours.
+- With the connection checks the views heal before the first cycle ends. By cycles alone, broadcasts reach 99% of the nodes after 1 cycle with 30% and 50% failures, 2 to 3 with 80% and 3 to 4 with 90% (12 seeds). Reaching every node can take longer or never happen.
+- Review found that a node that had been down could wait for a broadcast without a timer, that nodes back from being down could push the reliability over 1, and that copies at new nodes counted as redundant. All fixed, with tests for the first two.
 ## 2026-12-23 — Python package
 
 - `python` holds the package `peersim` (#94), built with PyO3 and maturin. One abi3 wheel per platform covers Python 3.10 and later. The functions run `results::run` and `sweep::points` without the GIL.

@@ -2,7 +2,7 @@
 name = "peersim-protocols"
 version = "0.2.0"
 edition = "2021"
-description = "Well-known peer-to-peer protocols for the PeerSim simulator, starting with Kademlia"
+description = "Well-known peer-to-peer protocols for the PeerSim simulator, such as Kademlia and HyParView"
 license.workspace = true
 repository.workspace = true
 readme.workspace = true

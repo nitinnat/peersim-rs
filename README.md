@@ -237,7 +237,7 @@ In the [measured workload](#in-time-windows) it is 1.4 times as fast as the norm
 
 The run is refused, with the reason, in these cases:
 
-- A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED` and `Kademlia` are, `SimpleNewscast` is not.
+- A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED`, `Kademlia`, `Chord` and `HyParView` are, `SimpleNewscast` is not.
 - The transport is not a `UniformRandomTransport` with a `mindelay` of at least 1, or an `UnreliableTransport` over one.
 - It is a cycle-driven run, a traced run, or a run with `PEERSIM_COMPAT=1.0.5`.
 
@@ -265,7 +265,9 @@ peersim-plot --y latency lookups.csv   # writes lookups.svg
 
 The [Python package](#from-python) has the library too. A [second example](crates/peersim-protocols/configs/kademlia_churn.txt) has nodes that join and leave, and lost messages. The parameters and output columns are in the documentation: `cargo doc --open -p peersim-protocols`.
 
-The library also has [GossipSub](crates/peersim-protocols/src/gossipsub/mod.rs), the publish/subscribe protocol of libp2p, with flooding as a baseline ([example](crates/peersim-protocols/configs/gossipsub.txt), [with churn and loss](crates/peersim-protocols/configs/gossipsub_churn.txt)).
+- [Chord](crates/peersim-protocols/src/chord/mod.rs): the ring with successor lists, finger tables and stabilization. Examples: [stable](crates/peersim-protocols/configs/chord.txt), [with churn](crates/peersim-protocols/configs/chord_churn.txt).
+- [HyParView](crates/peersim-protocols/src/hyparview/mod.rs): an overlay for broadcasts by flooding or Plumtree that survives massive failures. Example: [failures](crates/peersim-protocols/configs/hyparview.txt).
+- [GossipSub](crates/peersim-protocols/src/gossipsub/mod.rs): the publish/subscribe protocol of libp2p, with flooding as a baseline. Examples: [example](crates/peersim-protocols/configs/gossipsub.txt), [with churn and loss](crates/peersim-protocols/configs/gossipsub_churn.txt).
 
 ## Writing a protocol
 
