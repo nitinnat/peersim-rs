@@ -611,7 +611,9 @@ impl<R: SimRng> Control<R> for ValueDumper<R> {
             } else {
                 sim.println(value);
             }
-            sim.report(&self.prefix, [("node", i.into()), ("value", value.into())]);
+            if sim.is_reporting() {
+                sim.report(&self.prefix, [("node", i.into()), ("value", value.into())]);
+            }
             i += 1;
         }
         if let Some(mut out) = file {

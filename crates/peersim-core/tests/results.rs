@@ -214,3 +214,14 @@ fn rows_survive_the_way_through_json() {
     );
     assert_eq!(Row::from_json(&row.to_json()), Some(row));
 }
+
+#[test]
+fn renamed_columns_stay_distinct() {
+    let path = file("names.csv");
+    let mut table = Table::create(&path, &[]).unwrap();
+    table.write(&[], &row("control.a", &[("time", 1.into()), ("time_", 2.into())]));
+    table.finish().unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(text, "experiment,time,control,time_,time__\n1,3,control.a,1,2\n");
+}

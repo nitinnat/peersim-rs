@@ -101,8 +101,6 @@ fn axes(config: &Config) -> SimResult<Vec<Axis>> {
 struct Plan {
     axes: Vec<Axis>,
     runs: usize,
-    /// Draws the seeds of the points, in their order.
-    seeds: JavaRandom,
 }
 
 impl Plan {
@@ -121,17 +119,10 @@ impl Plan {
                 ),
             });
         }
-        if config.contains("random") {
-            return Err(SimError::initializer());
-        }
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |now| now.as_millis() as i64);
         let runs = axes
             .iter()
             .fold(1usize, |runs, (_, values)| runs.saturating_mul(values.len()));
-        let seeds = JavaRandom::new(config.get_long_or(SEED, now)?);
-        Ok(Some(Plan { axes, runs, seeds }))
+        Ok(Some(Plan { axes, runs }))
     }
 
     fn point(&self, mut index: usize) -> Vec<(&str, &str)> {
@@ -165,6 +156,17 @@ impl Plan {
         });
         used.map(|(_, (name, value))| (name.to_string(), Value::parse(value))).collect()
     }
+}
+
+/// Draws the seeds of the points, in their order.
+fn seeds(config: &Config) -> SimResult<JavaRandom> {
+    if config.contains("random") {
+        return Err(SimError::initializer());
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |now| now.as_millis() as i64);
+    Ok(JavaRandom::new(config.get_long_or(SEED, now)?))
 }
 
 /// A finished point of [`points`].
@@ -209,10 +211,11 @@ pub fn points<C: Components>(
     let Some(plan) = Plan::new(&config)? else {
         return Ok(());
     };
+    let seeds = seeds(&config)?;
     let unread: Vec<_> =
         config.properties().unread_overrides().into_iter().map(cli::unread_warning).collect();
     let runs = plan.runs;
-    let next = Mutex::new((0, plan.seeds.clone()));
+    let next = Mutex::new((0, seeds));
     let finished = Arc::new((Mutex::new(Finished::default()), Condvar::new()));
     thread::scope(|scope| {
         let (sender, receiver) = mpsc::channel();
@@ -301,6 +304,10 @@ fn sweep(
     if !config.get_string_or("jvm.options", "").is_empty() {
         eprintln!("rangesim: jvm.options applies only to Java");
     }
+    let mut seeds = seeds(config).map_err(|error| match error {
+        SimError::Config(error) => Box::<dyn Error>::from(error),
+        error => error.into(),
+    })?;
     let names: Vec<_> = plan.params(0).into_iter().map(|(name, _)| name).collect();
     let mut table = results.map(|path| Table::create(path, &names)).transpose()?;
     let mut write_rows = table.as_mut().map(|table| {
@@ -316,7 +323,6 @@ fn sweep(
     let on_rows = write_rows.as_mut().map(|write| write as &mut dyn FnMut(usize, Vec<Row>));
     let runs = plan.runs;
     let compat = config.properties().compat_1_0_5;
-    let mut seeds = plan.seeds.clone();
     let summary = pool::run(args, jobs, runs, compat, on_rows, |index| {
         let point = plan.point(index);
         let log: String = point

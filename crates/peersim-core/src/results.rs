@@ -273,7 +273,7 @@ pub fn run_point<C: Components>(
 /// the control, and then every column that any control has. The extension selects CSV, where the
 /// cells of columns that a control lacks are empty, or JSON lines, which leave them out.
 ///
-/// A name that is taken by a column on the left gets a `_` appended.
+/// A name that another column has already gets a `_` appended.
 pub struct Table {
     path: PathBuf,
     file: BufWriter<File>,
@@ -285,9 +285,9 @@ pub struct Table {
     error: Option<io::Error>,
 }
 
-fn unique(name: &str, taken: &[String]) -> String {
+fn unique<'a>(name: &str, taken: impl Iterator<Item = &'a String> + Clone) -> String {
     let mut name = name.to_string();
-    while taken.contains(&name) {
+    while taken.clone().any(|other| *other == name) {
         name.push('_');
     }
     name
@@ -311,7 +311,7 @@ impl Table {
         let file = File::options().read(true).write(true).create(true).truncate(true).open(path);
         let mut leading: Vec<_> = FIXED.map(String::from).to_vec();
         for param in params {
-            leading.push(unique(param, &leading));
+            leading.push(unique(param, leading.iter()));
         }
         leading[1..].rotate_left(2);
         let mut table = Table {
@@ -352,7 +352,9 @@ impl Table {
         let known = self.columns.len();
         for (name, _) in &row.values {
             if !self.columns.iter().any(|(reported, _)| reported == name) {
-                self.columns.push((name.clone(), unique(name, &self.leading)));
+                let taken = self.leading.iter().chain(self.columns.iter().map(|(_, shown)| shown));
+                let shown = unique(name, taken);
+                self.columns.push((name.clone(), shown));
             }
         }
         if !self.json && self.columns.len() > known {
