@@ -477,7 +477,7 @@ pub fn sweep<C: Components>(
     let mut failed = 0;
     let mut first_failed = None;
     let mut unread: Option<Vec<String>> = None;
-    let (result, interrupted) = in_thread(py, |stop| {
+    let (result, interrupted) = in_thread(py, |stop| -> Result<_, String> {
         for (parameter, values) in &added {
             check_range(parameter, values, compat_1_0_5)?;
         }
