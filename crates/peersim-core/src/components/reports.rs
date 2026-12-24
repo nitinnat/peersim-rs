@@ -5,6 +5,7 @@ use super::wave3_graph::overlay::{array_len, catch, throw, Overlay, UndirSnapsho
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Control, Pid};
+use crate::results::stats_columns;
 use crate::sim::{KernelRng, Sim, SimRng};
 use peersim_javafmt::double_to_string;
 use peersim_graph::{Graph, GraphAlgorithms, PrefixSubGraph};
@@ -36,6 +37,7 @@ impl<R: SimRng> Control<R> for MemoryObserver {
             free = free.min(total.saturating_sub(used));
         }
         sim.println(format_args!("{}: max={max}, total={total}, free={free}", self.0));
+        sim.report(&self.0, [("max", max.into()), ("total", total.into()), ("free", free.into())]);
         Ok(false)
     }
 }
@@ -163,6 +165,7 @@ impl GraphObserver {
             self.name,
             stats_string(&stats.to_fields())
         ));
+        sim.report(&self.name, stats_columns(stats));
     }
 }
 
@@ -255,7 +258,8 @@ impl DegreeStats {
         Ok(sim.network.index(node))
     }
 
-    fn next_degree<R: SimRng>(&mut self, sim: &mut Sim<R>) -> SimResult<i32> {
+    /// The index of the next node with its degree.
+    fn next_degree<R: SimRng>(&mut self, sim: &mut Sim<R>) -> SimResult<(i32, i32)> {
         let i = self.next_node_index(sim)?;
         let overlay = Overlay::new(sim, self.base.pid);
         catch(|| match self.link_type.as_str() {
@@ -267,6 +271,7 @@ impl DegreeStats {
                 self.base.name
             ))),
         })
+        .map(|degree| (i, degree))
     }
 }
 
@@ -287,25 +292,27 @@ impl<R: SimRng> Control<R> for DegreeStats {
             "stats" => {
                 let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
                 for _ in 0..nn {
-                    stats.add(self.next_degree(sim)?.into());
+                    stats.add(self.next_degree(sim)?.1.into());
                 }
                 self.base.println_stats(sim, &stats);
             }
             "freq" => {
                 let mut stats = IncrementalFreq::default();
                 for _ in 0..nn {
-                    stats.add(self.next_degree(sim)?);
+                    stats.add(self.next_degree(sim)?.1);
                 }
                 for (value, count) in stats.nonzero() {
                     sim.println(format_args!("{value} {count}"));
+                    sim.report(&self.base.name, [("degree", value.into()), ("count", count.into())]);
                 }
                 sim.println("\n\n");
             }
             "list" => {
                 sim.print(format_args!("{}: ", self.base.name));
                 for _ in 0..nn {
-                    let degree = self.next_degree(sim)?;
+                    let (node, degree) = self.next_degree(sim)?;
                     sim.print(format_args!("{degree} "));
+                    sim.report(&self.base.name, [("node", node.into()), ("degree", degree.into())]);
                 }
                 sim.println("");
             }
@@ -386,6 +393,9 @@ impl<R: SimRng> Control<R> for ConnectivityObserver {
         })?;
         if !self.sizestats {
             sim.println(format_args!("{}: {clusters}", self.base.name));
+            for (cluster, size) in clusters.iter() {
+                sim.report(&self.base.name, [("cluster", cluster.into()), ("size", size.into())]);
+            }
         } else {
             let mut stats = IncrementalStats::with_compat(sim.compat_1_0_5);
             for size in clusters.values() {
@@ -460,14 +470,19 @@ impl<R: SimRng> Control<R> for BallExpansion {
                     self.ga
                         .flooding(&*self.base.graph(sim), &mut self.b, from as i32)
                 })?;
-                for count in self.b.iter().take_while(|&&count| count > 0) {
+                for (distance, &count) in self.b.iter().take_while(|&&count| count > 0).enumerate() {
                     sim.print(format_args!("{count} "));
+                    sim.report(
+                        &self.base.name,
+                        [("node", from.into()), ("distance", distance.into()), ("count", count.into())],
+                    );
                 }
                 sim.println("");
             }
         }
         if self.stats {
             sim.println(stats_string(&distances.to_fields()));
+            sim.report(&self.base.name, stats_columns(&distances));
         }
         Ok(false)
     }
@@ -499,6 +514,7 @@ impl<R: SimRng> Control<R> for GraphStats {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         sim.print(format_args!("{}: ", self.base.name));
         self.base.update_graph(sim)?;
+        let mut values = Vec::new();
         let limit = |n: i32, size: i32| if n < 0 { size } else { n.min(size) };
         if self.nc != 0 {
             let average = catch(|| {
@@ -510,6 +526,7 @@ impl<R: SimRng> Control<R> for GraphStats {
                 stats.average()
             })?;
             sim.print(format_args!("{} ", double_to_string(average)));
+            values.push(("clustering", average.into()));
         }
         if self.nl != 0 {
             let average = catch(|| {
@@ -529,8 +546,10 @@ impl<R: SimRng> Control<R> for GraphStats {
                 stats.average()
             })?;
             sim.print(double_to_string(average));
+            values.push(("path_length", average.into()));
         }
         sim.println("");
+        sim.report(&self.base.name, values);
         Ok(false)
     }
 }
@@ -647,12 +666,20 @@ impl<R: SimRng> Control<R> for RandRemoval {
                 }
             }
         }
-        for (max, num) in max_clust.iter().zip(&clust_num) {
+        for (i, (max, num)) in max_clust.iter().zip(&clust_num).enumerate() {
             sim.println(format_args!(
                 "{} {}",
                 double_to_string(max.average()),
                 double_to_string(num.average())
             ));
+            sim.report(
+                &self.base.name,
+                [
+                    ("nodes", (size / 2 - i as i32 * (size / 100)).into()),
+                    ("max_cluster", max.average().into()),
+                    ("clusters", num.average().into()),
+                ],
+            );
         }
         Ok(false)
     }

@@ -151,6 +151,7 @@
 //! | `event instanceof Ping`, `(Ping) event` | `event.is::<Ping>()`, `event.downcast_ref::<Ping>()` |
 //! | Very many small messages | To save an allocation per message, change the box from `event.downcast::<Ping>()?` and send it again, or keep it in the protocol for a later message |
 //! | `System.out.println(x)` | `sim.println(x)`, which also reaches traces and sweeps |
+//! | Printed numbers that a script reads again | [`sim.report(&self.prefix, [("holders", holders.into())])`](Sim::report) next to `println`, for `--results` and [`results::run`] |
 //! | Static fields | [`sim.statics::<T>()`](Sim::statics) |
 //! | `new FileOutputStream(path)` | [`sim.create_file(path)`](Sim::create_file), which keeps files correct in parallel sweeps |
 //! | `throw` | `return Err(...)` with a [`SimError`]. A `?` after a call passes its error on |
@@ -159,10 +160,31 @@
 #[doc = include_str!("../../../README.md")]
 mod readme {}
 
+thread_local! {
+    static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// While it exists, this crate prints no log in its thread.
+struct Quiet(bool);
+
+impl Quiet {
+    fn new() -> Self {
+        Quiet(QUIET.replace(true))
+    }
+}
+
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        QUIET.set(self.0);
+    }
+}
+
 /// The standard macro writes every part of a line on its own, which is slow in short runs.
 macro_rules! eprintln {
     ($($line:tt)*) => {
-        std::eprint!("{}", format!("{}\n", format_args!($($line)*)))
+        if !crate::QUIET.get() {
+            std::eprint!("{}", format!("{}\n", format_args!($($line)*)))
+        }
     };
 }
 
@@ -175,6 +197,7 @@ mod network;
 mod protocol;
 mod reflect;
 mod registry;
+pub mod results;
 mod sim;
 mod stream;
 
@@ -187,6 +210,7 @@ pub use protocol::{
 };
 pub use reflect::{find_action, find_getter, find_setter, JavaNum, JavaType, JavaValue, Method};
 pub use registry::{ClassEntry, Ctor, Registry};
+pub use results::{stats_columns, Row, Value};
 pub use sim::{
     KernelRng, Protocols, Sim, SimRng, State, TraceObserver, UntracedRng, PHASE_UNKNOWN,
     POST_SIMULATION,

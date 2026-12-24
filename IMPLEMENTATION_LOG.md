@@ -424,3 +424,16 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - `psconfig`, `pscore`, `psgraph`, `pskernel`, `psrange` and `pstrace` became `peersim-config`, `peersim-core`, `peersim-graph`, `peersim-kernel`, `peersim-range` and `peersim-trace`.
 - The folders in `crates` and `oracle/vectors` have the same names. Older entries here, release v0.1.0 and tag `parity-1.0.5` use the old ones.
 - Release v0.2.0 is the first with these names.
+
+## 2026-12-23 — Structured results
+
+- Controls report rows of named values with `Sim::report` (#93). Every stock observer does, next to what it prints, except `GraphPrinter` and `InetObserver`, which write whole graphs. Column names follow the getters and documentation of PeerSim's `IncrementalStats` and observers. Without a sink a report is one check per call, and per-node rows that need extra work ask `is_reporting` first.
+- `--results` writes one table for all controls. A long table of names and values would need a further key for observers that report many rows at once, such as `ValueDumper`, and one file per control would multiply files. CSV leaves cells empty, and the file is rewritten when a new column appears, which is usually in the first cycle. That way it is complete at any time. JSON lines need no rewriting.
+- The parameters of a sweep stand between `experiment` and `time`, so a reader can tell them from observed columns. A column whose name is taken gets a `_`.
+- No Parquet: the `parquet` crate needs many dependencies, and pandas or DuckDB convert CSV with one call. CSV and JSON are written and read by about 150 lines here, so nothing new is needed.
+- Workers of `rangesim` send rows as marked JSON lines in their output, so the pool's order holds for rows too. Stdout is not affected.
+- `results::run` and `sweep::points` run in the calling process and print nothing, for the Python package (#94). The sweep uses threads there, because it cannot start the calling program again if that is Python. A component that exits or runs out of memory ends the whole process.
+- The first version made `cd_basic` 7% slower although nothing in its loop had changed. The compiler had inlined the error path of `Protocols::linkable`, which then needed a larger stack frame for every node. The error paths are now `#[cold]` and never inlined, which also beats the old version.
+- At 250,000 nodes in default mode, `cd_basic` takes 56.0 ms (60.9 ms before, 41 alternating runs) and `ed_basic` 1.11 s (1.11 s before, 21 runs). `--results` adds less than 1%, which is within the noise.
+- A sweep of 5,000 runs with 1,000 nodes takes 0.14 s, or 0.31 s with a CSV file of 75,000 rows.
+- Stdout, stderr, exit codes and full traces of all 168 corpus entries equal those of c1baffc in both modes, with and without `--results`. The full suite passed, and 3,000 random configurations (`results93`) had no differences from Java, with 55 skipped.

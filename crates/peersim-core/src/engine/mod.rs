@@ -56,6 +56,7 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
             let seed = sim.rng.next_long();
             sim.rng.set_seed(seed);
         }
+        sim.experiment = k + 1;
         eprintln!(
             "Simulator: starting experiment {k} invoking {}",
             match engine {

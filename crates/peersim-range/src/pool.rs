@@ -15,6 +15,7 @@
 
 use crate::restart;
 use peersim_core::cli::{self, Components, UNREAD_WARNING};
+use peersim_core::Row;
 use std::cell::OnceCell;
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
@@ -26,6 +27,9 @@ use std::thread;
 #[cfg(unix)]
 use std::{fs::File, os::fd::OwnedFd, os::unix::net::UnixStream, time::Duration};
 
+/// The environment variable that asks a worker for the rows that controls report.
+const REPORT: &str = "PEERSIM_WORKER_REPORT";
+
 /// The environment variable with the text that sets a worker's markers apart from its output.
 const TOKEN: &str = "PEERSIM_WORKER_TOKEN";
 
@@ -35,12 +39,19 @@ struct Markers {
     failed: String,
     /// Asks for an empty message once all earlier points have ended.
     turn: String,
+    /// Goes before a row, up to the end of the line.
+    row: String,
 }
 
 impl Markers {
     fn new(token: &str) -> Self {
         let marker = |name| format!("\0{token} {name}\n");
-        Self { passed: marker("passed"), failed: marker("failed"), turn: marker("turn") }
+        Self {
+            passed: marker("passed"),
+            failed: marker("failed"),
+            turn: marker("turn"),
+            row: format!("\0{token} row "),
+        }
     }
 }
 
@@ -88,6 +99,8 @@ impl Summary {
 enum Stream {
     Out,
     Err,
+    /// The rows that this point reported.
+    Rows(usize),
 }
 
 #[derive(Default)]
@@ -125,6 +138,7 @@ struct Pool<'a, F> {
     args: &'a [String],
     runs: usize,
     compat_1_0_5: bool,
+    report: bool,
     token: String,
     markers: Markers,
     state: Mutex<State<F>>,
@@ -183,8 +197,8 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         self.printed.notify_all();
     }
 
-    /// Prints until all points have ended.
-    fn print(&self) -> io::Result<()> {
+    /// Prints until all points have ended, and gives the rows to `on_rows`.
+    fn print(&self, on_rows: &mut dyn FnMut(usize, Vec<Row>)) -> io::Result<()> {
         loop {
             let mut state = self
                 .printable
@@ -215,6 +229,10 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
                 match stream {
                     Stream::Out => io::stdout().write_all(&text)?,
                     Stream::Err => io::stderr().write_all(&text)?,
+                    Stream::Rows(index) => {
+                        let rows = String::from_utf8_lossy(&text).lines().map(Row::from_json).collect();
+                        on_rows(index, Option::ok_or(rows, io::ErrorKind::InvalidData)?);
+                    }
                 }
             }
         }
@@ -257,13 +275,12 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
     fn start_worker(&self, slot: usize, point: &[String]) -> io::Result<Worker> {
         let _starting = self.starting.lock().unwrap();
         let (reader, writer) = io::pipe()?;
-        let (process, stdin) = spawn(
-            restart(self.args)?
-                .args(point)
-                .env(TOKEN, &self.token)
-                .stdout(writer.try_clone()?)
-                .stderr(writer),
-        )?;
+        let mut command = restart(self.args)?;
+        command.args(point).env(TOKEN, &self.token);
+        if self.report {
+            command.env(REPORT, "1");
+        }
+        let (process, stdin) = spawn(command.stdout(writer.try_clone()?).stderr(writer))?;
         *self.stdins[slot].lock().unwrap() = stdin;
         if self.state.lock().unwrap().error.is_some() {
             self.close(slot);
@@ -330,6 +347,12 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
                 self.send(slot, b"\0");
                 continue;
             }
+            if self.report && self.take_row(index, &mut line, &mut output) {
+                if output.size > MAX_UNPUBLISHED {
+                    self.publish(index, &mut output)?;
+                }
+                continue;
+            }
             for (marker, passed) in [(&self.markers.passed, true), (&self.markers.failed, false)] {
                 if line.ends_with(marker.as_bytes()) {
                     line.truncate(line.len() - marker.len());
@@ -362,6 +385,17 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         output.ended = true;
         self.publish(index, &mut output)?;
         Ok(status.is_some())
+    }
+
+    /// Moves a row from the end of a line to the output.
+    fn take_row(&self, index: usize, line: &mut Vec<u8>, output: &mut Output) -> bool {
+        let marker = self.markers.row.as_bytes();
+        let Some(start) = line.windows(marker.len()).position(|part| part == marker) else {
+            return false;
+        };
+        output.line(Stream::Rows(index), line[start + marker.len()..].trim_ascii_end());
+        line.truncate(start);
+        true
     }
 
     /// Sorts a line into stdout and stderr, or into the warnings about unread properties.
@@ -418,12 +452,13 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
 }
 
 /// Runs the points that `next_point` gives for `0..runs`, up to `jobs` at a time.
-/// It is called in order.
+/// It is called in order. So is `on_rows`, with the rows that controls report.
 pub fn run(
     args: &[String],
     jobs: usize,
     runs: usize,
     compat_1_0_5: bool,
+    mut on_rows: Option<&mut dyn FnMut(usize, Vec<Row>)>,
     next_point: impl FnMut(usize) -> Point + Send,
 ) -> io::Result<Summary> {
     let jobs = jobs.min(runs);
@@ -434,6 +469,7 @@ pub fn run(
         args,
         runs,
         compat_1_0_5,
+        report: on_rows.is_some(),
         state: Mutex::new(State {
             next_point,
             started: 0,
@@ -457,7 +493,12 @@ pub fn run(
                 }
             });
         }
-        if let Err(error) = pool.print() {
+        let printed = pool.print(&mut |index, rows| {
+            if let Some(on_rows) = &mut on_rows {
+                on_rows(index, rows);
+            }
+        });
+        if let Err(error) = printed {
             pool.stop(error);
         }
     });
@@ -509,6 +550,8 @@ fn take_stdin() -> io::Result<(impl Read, impl Fn())> {
 pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
     let markers = Markers::new(&std::env::var(TOKEN).unwrap_or_default());
     std::env::remove_var(TOKEN);
+    let report = std::env::var_os(REPORT).is_some();
+    std::env::remove_var(REPORT);
     let (mut input, signal) = match take_stdin() {
         Ok((input, signal)) => (BufReader::new(input), Rc::new(signal)),
         Err(error) => {
@@ -535,7 +578,11 @@ pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
             print!("{marker}");
             let _ = turn.recv();
         });
-        let code = cli::run_point::<C>(args, Some(before_files), &registry);
+        let marker = markers.row.clone();
+        let on_report = report.then(|| -> Box<dyn FnMut(Row)> {
+            Box::new(move |row| print!("{}", format!("{marker}{}\n", row.to_json())))
+        });
+        let code = cli::run_point::<C>(args, Some(before_files), on_report, &registry);
         if !C::REUSE_PROCESS {
             return code;
         }

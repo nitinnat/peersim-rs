@@ -2,6 +2,7 @@
 name = "peersim-cli"
 version = "0.2.0"
 edition = "2021"
+default-run = "peersim"
 description = "The peersim command, a peer-to-peer network simulator that runs PeerSim 1.0.5 configurations"
 license.workspace = true
 repository.workspace = true
@@ -12,3 +13,7 @@ peersim-core = { version = "0.2.0", path = "../peersim-core" }
 [[bin]]
 name = "peersim"
 path = "src/main.rs"
+
+[[bin]]
+name = "peersim-plot"
+path = "src/bin/plot.rs"

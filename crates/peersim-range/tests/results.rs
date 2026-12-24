@@ -1,0 +1,122 @@
+use peersim_core::cli::Stock;
+use peersim_core::results::{self, Table};
+use peersim_core::{Properties, Value};
+use peersim_range::sweep;
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const CONFIG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sweep.conf");
+
+fn dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("peersim-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn rangesim(dir: &Path, compat: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_rangesim"))
+        .env("PEERSIM_COMPAT", compat)
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+/// Writes what the API returns, as `rangesim` does.
+fn api(path: &Path, args: &[&str], compat: bool) {
+    let properties = Properties::from_args(args, compat).unwrap().properties;
+    let mut table = None;
+    sweep::points::<Stock>(properties, 4, |point| {
+        let (names, params): (Vec<_>, Vec<_>) = point.params.into_iter().unzip();
+        let table = table.get_or_insert_with(|| Table::create(path, &names).unwrap());
+        point.outcome.rows.iter().for_each(|row| table.write(&params, row));
+        ControlFlow::Continue(())
+    })
+    .unwrap();
+    table.unwrap().finish().unwrap();
+}
+
+#[test]
+fn every_way_to_run_a_sweep_gives_the_same_table() {
+    let dir = dir("same");
+    // the second range of N counts, and the points with an unknown class fail
+    let args = [CONFIG, "range.a=N;3", "range.c=N;2,4", "order.range=a b c", "range.b=control.o;VectorObserver,Nothing"];
+    for (compat, mode) in [("", false), ("1.0.5", true)] {
+        let plain = rangesim(&dir, compat, &args);
+        for extension in ["csv", "jsonl"] {
+            let mut files = Vec::new();
+            for jobs in ["1", "3"] {
+                let name = format!("{jobs}.{extension}");
+                let output =
+                    rangesim(&dir, compat, &[&["--results", &name, "--jobs", jobs], &args[..]].concat());
+                assert_eq!(output, plain);
+                files.push(std::fs::read_to_string(dir.join(name)).unwrap());
+            }
+            let path = dir.join(format!("api.{extension}"));
+            api(&path, &args, mode);
+            files.push(std::fs::read_to_string(path).unwrap());
+            assert_eq!(files[0], files[1]);
+            assert_eq!(files[0], files[2]);
+        }
+    }
+    let csv = std::fs::read_to_string(dir.join("1.csv")).unwrap();
+    let mut lines = csv.lines();
+    assert_eq!(
+        lines.next(),
+        Some("experiment,control.o,N,time,control,min,max,n,average,variance,min_count,max_count")
+    );
+    assert_eq!(lines.next(), Some("1,VectorObserver,2,0,control.o,1.0,2.0,2,1.5,0.5,1,1"));
+    let rows = results::read(dir.join("1.jsonl")).unwrap();
+    assert_eq!(rows.len(), 2 * 2 * 3);
+    assert_eq!(rows[11][0], ("experiment".into(), Value::Int(2)));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_bad_results_file_stops_the_sweep_before_it_starts() {
+    let dir = dir("bad");
+    for (file, status) in [("none/x.csv", 1), ("x.txt", 1), ("", 2)] {
+        let output = rangesim(&dir, "", &["--results", file, CONFIG]);
+        assert_eq!(output.status.code(), Some(status), "{file}");
+        assert!(output.stdout.is_empty());
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn points_come_in_order_write_files_in_order_and_can_be_stopped() {
+    let dir = dir("points");
+    let base = dir.join("v").display().to_string();
+    let outf = format!("control.d.outf={base}");
+    let args = [
+        CONFIG,
+        "simulation.experiments=1",
+        "include.range=a",
+        "range.a=N;300,200,100,5,4,3,2",
+        "control.d=ValueDumper",
+        "control.d.protocol=avg",
+        "control.d.at=1",
+        &outf,
+    ];
+    let properties = Properties::from_args(&args, false).unwrap().properties;
+    let mut sizes = Vec::new();
+    sweep::points::<Stock>(properties.clone(), 7, |point| {
+        assert_eq!(point.outcome.result, Ok(()));
+        sizes.push(point.params[0].1.clone());
+        ControlFlow::Continue(())
+    })
+    .unwrap();
+    assert_eq!(sizes, [300, 200, 100, 5, 4, 3, 2].map(Value::Int));
+    let last = std::fs::read_to_string(format!("{base}00000000.vec")).unwrap();
+    assert_eq!(last.lines().count(), 2);
+
+    let mut count = 0;
+    sweep::points::<Stock>(properties, 2, |_| {
+        count += 1;
+        ControlFlow::Break(())
+    })
+    .unwrap();
+    assert_eq!(count, 1);
+    std::fs::remove_dir_all(dir).unwrap();
+}
