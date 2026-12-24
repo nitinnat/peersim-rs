@@ -1,0 +1,42 @@
+name: Publish crates
+# Runs that do not publish check that all crates can be packaged and built from their packages.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to crates.io. Needs a version tag and the secret CARGO_REGISTRY_TOKEN.
+        type: boolean
+        default: false
+  pull_request:
+    paths: ['**/Cargo.toml', 'Cargo.lock', 'packaging/publish-crates.sh', '.github/workflows/publish-crates.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the oldest supported Rust version
+        run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$version" --profile minimal
+          cargo "+$version" check --locked --workspace
+      - run: packaging/publish-crates.sh --dry-run
+
+  publish:
+    if: inputs.publish && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: packaging/publish-crates.sh
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
