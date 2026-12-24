@@ -5,5 +5,9 @@ edition = "2021"
 description = "Java's text conversions of double and float as in JDK 21"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords = ["java", "jdk", "peersim", "simulation"]
+categories = ["value-formatting"]
 
 [dependencies]

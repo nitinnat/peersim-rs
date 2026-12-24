@@ -1,0 +1,127 @@
+name: Release
+# A version tag builds the archives and puts them in a draft release. Any other run is a dry run
+# that stops before the release and keeps the archives as artifacts of the run.
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'packaging/**', 'Cargo.lock']
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+env:
+  RUST_VERSION: 1.100.1
+
+jobs:
+  build:
+    name: build ${{ matrix.platform }}
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+          - platform: macos-aarch64
+            runner: macos-26
+          - platform: macos-x86_64
+            runner: macos-26-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches the version
+        if: github.event_name == 'push'
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' crates/peersim-cli/Cargo.toml)"
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      - name: Build on macOS
+        if: runner.os == 'macOS'
+        run: packaging/archive.sh ${{ matrix.platform }}
+      # AlmaLinux 8 has glibc 2.28, so the binaries run on every distribution with that or later.
+      - name: Build on Linux
+        if: runner.os == 'Linux'
+        run: |
+          docker build -t builder - <<'EOF'
+          FROM almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+          RUN dnf install -y gcc
+          EOF
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
+            -v "$(rustc --print sysroot):/rust:ro" -e PATH=/rust/bin:/usr/bin \
+            -e HOME=/tmp -e CARGO_HOME=/work/.cargo-home builder bash -ec '
+              packaging/archive.sh ${{ matrix.platform }}
+              dist/*/peersim oracle/corpus/configs/cd_basic.txt >/dev/null
+            '
+      - name: Run the corpus with the packed commands
+        run: |
+          mkdir unpacked
+          tar -xzf dist/*.tar.gz -C unpacked
+          packaging/fingerprint.sh unpacked/* >dist/results-${{ matrix.platform }}.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.platform }}
+          path: |
+            dist/*.tar.gz
+            dist/results-*.txt
+          if-no-files-found: error
+
+  compare:
+    needs: build
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+      - name: Check that all platforms give the same results
+        run: |
+          test "$(ls results-*.txt | wc -l)" -eq 4
+          for results in results-*.txt; do
+            diff -u results-linux-aarch64.txt "$results"
+          done
+          wc -l results-*.txt
+      - run: sha256sum *.tar.gz | tee SHA256SUMS
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: source
+      - name: Write the Homebrew formula for this release
+        run: source/packaging/formula.sh SHA256SUMS | tee peersim.rb
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            *.tar.gz
+            SHA256SUMS
+            peersim.rb
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push'
+    needs: compare
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "PeerSim Rust ${GITHUB_REF_NAME#v}" *.tar.gz SHA256SUMS

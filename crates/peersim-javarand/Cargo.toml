@@ -5,6 +5,10 @@ edition = "2021"
 description = "Bit-exact java.util.Random and PeerSim's ExtendedRandom"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords = ["java", "jdk", "peersim", "simulation"]
+categories = ["algorithms", "simulation"]
 
 [dependencies]
 peersim-javamath = { version = "0.2.0", path = "../peersim-javamath" }

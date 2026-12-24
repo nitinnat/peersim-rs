@@ -5,6 +5,9 @@ edition = "2021"
 description = "The PeerSim simulation engines, network, protocol traits and stock components"
 license.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 peersim-config = { version = "0.2.0", path = "../peersim-config" }

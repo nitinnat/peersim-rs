@@ -10,10 +10,20 @@ permissions:
 
 jobs:
   parity:
-    runs-on: ubuntu-24.04-arm
+    # The names are the names of the checks. Branch protection requires "parity".
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: parity
+            runner: ubuntu-24.04-arm
+          - name: parity-x86-64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Read the pinned PeerSim checksum
@@ -21,7 +31,7 @@ jobs:
         run: echo "sha256=$(sed -n 's/^archive_sha=//p' oracle/prepare.sh)" >> "$GITHUB_OUTPUT"
       - name: Restore the PeerSim archive
         id: archive
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/peersim-1.0.5.zip
           key: peersim-1.0.5-${{ steps.pin.outputs.sha256 }}
@@ -36,7 +46,7 @@ jobs:
           mv "$archive.part" "$archive"
       - name: Save the PeerSim archive
         if: steps.archive.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/peersim-1.0.5.zip
           key: ${{ steps.archive.outputs.cache-primary-key }}

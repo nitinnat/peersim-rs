@@ -7,6 +7,8 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 ## Platform
 
 - Goldens come from JDK 21 on aarch64. `Double.toString` changed in JDK 19. HotSpot's `Math.exp`, `Math.pow`, `Math.sin`, `Math.cos` and `Math.log` differ in the last bit between aarch64 and x86-64.
+- On x86-64 the oracle runs Java with `-XX:-UseLibmIntrinsic`. `exp`, `log` and `pow` then equal those of aarch64 on all test vectors. No flag does that for `sin` and `cos`. Only `OscillatingNetwork` uses `Math.sin`, and it casts the result to an `int`: periods up to 400 with amplitudes up to 1,000 give the same sizes with every variant.
+- The sign bit of a NaN made by `0.0 / 0.0` is set on x86-64 and clear on aarch64, in Java and in the port. It is visible only in the `V` records of full traces and in the digests.
 - On aarch64, `Math.pow` and `Math.exp` equal `StrictMath` (fdlibm). `Math.sin` and `Math.cos` do not; `OscillatingNetwork` uses `Math.sin`.
 - `nextGaussian` uses `StrictMath.log` and caches its second value; `setSeed` clears the cache. (done)
 - `ExtendedRandom.nextPoisson` never returns for a mean above about 745. (done)

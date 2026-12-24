@@ -157,7 +157,7 @@
 //! | `throw` | `return Err(...)` with a [`SimError`]. A `?` after a call passes its error on |
 
 #[cfg(doctest)]
-#[doc = include_str!("../../../README.md")]
+#[doc = include_str!("../README.md")]
 mod readme {}
 
 macro_rules! eprintln {
