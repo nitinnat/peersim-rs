@@ -253,6 +253,22 @@ fn both_commands_print_their_usage() {
 }
 
 #[test]
+fn names_a_wrong_protocol_of_a_library_control() {
+    let config = concat!(env!("CARGO_MANIFEST_DIR"), "/../peersim-protocols/configs/kademlia_churn.txt");
+    let wrong = ["control.load.protocol=net", "control.churn.init.0.protocol=udp"];
+    let output = check("", &[&[config, "network.size=10"], &wrong[..]].concat());
+    assert_eq!(output.status.code(), Some(1));
+    let expected = [
+        r#"Error: Parameter "control.churn.init.0.protocol": udp is of class UniformRandomTransport, not Kademlia"#,
+        r#"Error: Parameter "control.load.protocol": net is of class UnreliableTransport, not Kademlia"#,
+    ];
+    assert_eq!(errors(&output), expected);
+    let output = check("", &[config, "network.size=10", "init.join=ChordInit"]);
+    let expected = r#"Error: Parameter "init.join.protocol": dht is of class Kademlia, not Chord"#;
+    assert_eq!(errors(&output), [expected]);
+}
+
+#[test]
 fn accepts_the_examples_of_the_protocol_library() {
     let configs = concat!(env!("CARGO_MANIFEST_DIR"), "/../peersim-protocols/configs");
     let mut checked = 0;

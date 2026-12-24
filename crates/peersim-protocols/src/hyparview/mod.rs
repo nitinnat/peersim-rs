@@ -31,7 +31,7 @@
 //! | `broadcast` | `flood`, or `plumtree` for broadcast trees | `flood` |
 //! | `missing` | Plumtree: how long a node waits for a broadcast after its first announcement. More than the longest way through the tree takes, or nodes ask for what is still coming | |
 //! | `optimize` | Plumtree: a node changes to a neighbor that announced a broadcast at least this many hops nearer to the sender. The paper has 3 for one sender and 7 for many | never |
-//! | `history` | How many of the latest broadcasts a node can tell apart, rounded up to a multiple of 64. Older ones count as received | 1024 |
+//! | `history` | How many of the latest broadcasts a node can tell apart, rounded up to a multiple of 64. The run ends with an error if a node gets an older one, because it cannot tell whether it had it. More than are ever under way at a time is enough | 1024 |
 //!
 //! It is a [`LocalProtocol`], so it also runs in time windows (`simulation.threads=1`).
 //!
@@ -95,7 +95,7 @@
 //! | `last_hop` | Mean of the most hops to a node, the last delivery hop of the Plumtree paper |
 //! | `latency` | Mean time until the last node got it |
 //! | `redundancy` | Mean relative message redundancy: copies that arrived per node that got the broadcast, without the sender, less one. Only nodes that were up at the start count |
-//! | `control` | Mean number of `IHAVE`, `GRAFT` and `PRUNE` messages that arrived for a broadcast |
+//! | `control_messages` | Mean number of `IHAVE`, `GRAFT` and `PRUNE` messages that arrived for a broadcast |
 //!
 //! `HyParViewOverlay` does the same for the views of the nodes that are up. Its parameter is
 //! `protocol`.
@@ -169,7 +169,8 @@ pub struct HyParView {
     kp: usize,
     shuffle_ttl: u32,
     timeout: i64,
-    history: u32,
+    /// The name of the parameter, and its value.
+    history: (String, u32),
     /// `None` floods.
     plumtree: Option<Plumtree>,
     broadcasts: Mutex<Vec<Broadcast>>,
@@ -338,7 +339,7 @@ impl HyParView {
             kp: int("kp", 4, 0)? as usize,
             shuffle_ttl: int("shuffle_ttl", arwl.max(1), 1)? as u32,
             timeout: positive_time(&format!("{prefix}.timeout"), sim)?,
-            history: int("history", 1024, 1)? as u32,
+            history: (format!("{prefix}.history"), int("history", 1024, 1)? as u32),
             plumtree,
             broadcasts: Mutex::default(),
         })

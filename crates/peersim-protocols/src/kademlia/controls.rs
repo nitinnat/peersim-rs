@@ -4,8 +4,8 @@ use crate::observe;
 use peersim_core::*;
 use std::collections::BinaryHeap;
 
-pub(crate) fn pid_of<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Pid> {
-    Ok(sim.config.get_pid(&format!("{prefix}.protocol"))? as Pid)
+fn pid_of<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Pid> {
+    crate::pid_of::<Kademlia, R>(prefix, "Kademlia", sim)
 }
 
 fn protocol<R: SimRng>(sim: &Sim<R>, pid: Pid) -> SimResult<&Kademlia> {

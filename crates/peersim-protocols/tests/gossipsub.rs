@@ -391,6 +391,17 @@ fn small_networks() {
 }
 
 /// `DynamicNetwork` can also only take nodes away.
+/// Nodes remember messages by time and not by number, so no load makes them forget one.
+#[test]
+fn any_number_of_messages_can_be_under_way() {
+    for protocol in ["GossipSub", "FloodSub"] {
+        let burst = "control.load.count=3000 control.load.step=100000";
+        let output = run("gossipsub.txt", &format!("protocol.pubsub={protocol} network.size=100 simulation.endtime=30000 {burst}"));
+        let [messages, delivery, complete, ..]: [f64; 15] = last(&output, "control.messages");
+        assert_eq!((messages, delivery, complete), (3000.0, 1.0, 1.0), "{protocol}");
+    }
+}
+
 #[test]
 fn a_network_can_shrink_to_nothing() {
     let changes = "network.size=50 control.churn.add=-1 control.churn.substitute=false control.churn.minsize=0";
@@ -410,7 +421,7 @@ fn wrong_parameters_are_named() {
         ("protocol.pubsub.mcache_len", "0"),
         ("protocol.pubsub.mcache_gossip", "6"),
         ("protocol.pubsub.seen_ttl", "4999"),
-        ("protocol.pubsub.fanout_ttl", "0"),
+        ("protocol.pubsub.flood_publish=false protocol.pubsub.fanout_ttl", "0"),
         ("protocol.pubsub.backoff", "-1"),
         ("protocol.pubsub.px", "-1"),
         ("protocol.pubsub.detect", "-1"),
@@ -421,6 +432,7 @@ fn wrong_parameters_are_named() {
         ("control.load.publishers", "0"),
     ] {
         let error = try_run("gossipsub_churn.txt", &format!("{parameter}={value}"), false, true).err().unwrap();
+        let parameter = parameter.split(' ').next_back().unwrap();
         assert!(error.message().contains(parameter), "{}", error.message());
     }
 }

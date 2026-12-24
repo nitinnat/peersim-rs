@@ -120,7 +120,9 @@
 //!   section 5.3.
 //! - Candidates repeat their requests after every heartbeat interval.
 //! - Writes to stable storage delay the answers only, and do not wait for each other. The leader and
-//!   the candidate write while the others do, as in section 10.2.1 of the dissertation.
+//!   the candidate write while the others do, as in section 10.2.1 of the dissertation. A cluster
+//!   of one server has no others to hide that, so its server waits for its own write before it wins
+//!   an election or commits an entry.
 //! - The extensions of the dissertation against disruptive servers (Pre-Vote, and a leader that
 //!   gives up when it reaches no majority) are left out.
 
@@ -218,7 +220,7 @@ enum Role {
         timeout: i64,
     },
     Leader {
-        /// By place in the cluster. That of the leader itself is not used.
+        /// By place in the cluster. That of the leader itself is used only if it is alone.
         peers: Box<[Peer]>,
         /// It has sent its last messages before a crash.
         silent: bool,
@@ -352,6 +354,10 @@ impl Raft {
         (0..self.members(node).len() as u8).filter(move |&other| other != me)
     }
 
+    fn is_alone(&self, node: &Node) -> bool {
+        self.members(node).len() == 1
+    }
+
     fn majority(&self, node: &Node) -> u32 {
         self.members(node).len() as u32 / 2 + 1
     }
@@ -428,6 +434,16 @@ impl Raft {
             return self.send(node, to, body, ctx);
         }
         ctx.send_self(self.write, Message::Written { to, rpc: Rpc { from: node.me, term: node.term, body } })
+    }
+
+    /// Stands in for the answers of others in a cluster of one server, which has only its own write
+    /// to wait for.
+    fn answer_itself(&self, node: &mut Node, body: Body, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        let rpc = Rpc { from: node.me, term: node.term, body };
+        if self.write == 0 {
+            return self.receive(node, rpc, ctx);
+        }
+        ctx.send_self(self.write, Message::Written { to: node.me, rpc })
     }
 
     fn receive(&self, node: &mut Node, rpc: Rpc, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
@@ -510,8 +526,8 @@ impl Raft {
         if let Some(mut record) = self.record(node) {
             record.campaign();
         }
-        if self.majority(node) == 1 {
-            return self.lead(node, ctx);
+        if self.is_alone(node) {
+            return self.answer_itself(node, Body::Vote { granted: true }, ctx);
         }
         self.request_votes(node, ctx)
     }
@@ -559,6 +575,10 @@ impl Raft {
     /// Appends an entry to the log of the leader and sends it to all that wait for nothing else.
     fn lead_entry(&self, node: &mut Node, command: Option<Command>, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
         self.append(node, Entry { term: node.term, command })?;
+        if self.is_alone(node) {
+            let body = Body::Appended { number: 0, matched: Ok(node.log.last()) };
+            return self.answer_itself(node, body, ctx);
+        }
         self.advance_commit(node, ctx.time())?;
         for other in self.others(node) {
             if matches!(&node.role, Role::Leader { peers, .. } if !peers[usize::from(other)].waiting) {
@@ -657,7 +677,7 @@ impl Raft {
         if latest {
             peer.waiting = false;
         }
-        let more = !peer.waiting && peer.next <= node.log.last();
+        let more = from != node.me && !peer.waiting && peer.next <= node.log.last();
         if let Some(mut record) = self.record(node) {
             record.heard(node.me, from, self.majority(node));
         }
@@ -674,11 +694,12 @@ impl Raft {
         let Role::Leader { peers, .. } = &node.role else {
             return Ok(());
         };
+        let alone = self.is_alone(node);
         let everywhere = matched_by_all(peers, node.me).min(node.log.last());
         let mut matched = [0; MAX_SIZE];
         let matched = &mut matched[..peers.len()];
         for (i, matched) in matched.iter_mut().enumerate() {
-            *matched = if i == usize::from(node.me) { node.log.last() } else { peers[i].matched };
+            *matched = if i == usize::from(node.me) && !alone { node.log.last() } else { peers[i].matched };
         }
         matched.sort_unstable_by(|a, b| b.cmp(a));
         let index = matched[matched.len() / 2];
@@ -787,6 +808,7 @@ impl LocalProtocol for Raft {
             Message::Timer => Ok(()),
             Message::Command(command) => self.command(node, command, true, ctx),
             Message::LastBroadcast => self.last_broadcast(node, ctx),
+            Message::Written { to, rpc } if to == node.me => self.receive(node, rpc, ctx),
             Message::Written { to, rpc } => self.transmit(node, to, rpc, ctx),
             Message::Rpc(rpc) => self.receive(node, rpc, ctx),
         }

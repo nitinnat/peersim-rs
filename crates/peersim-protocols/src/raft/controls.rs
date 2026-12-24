@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 fn pid_of<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Pid> {
-    Ok(sim.config.get_pid(&format!("{prefix}.protocol"))? as Pid)
+    crate::pid_of::<Raft, R>(prefix, "Raft", sim)
 }
 
 fn protocol<R: SimRng>(sim: &Sim<R>, pid: Pid) -> SimResult<&Raft> {

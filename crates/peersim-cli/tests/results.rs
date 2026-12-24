@@ -98,3 +98,49 @@ fn plots_average_seeds_and_split_by_parameter() {
     assert!(over_k.contains("points=\"76.0,358.4 736.0,102.4\""), "{over_k}");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// The circles of a chart, each as its position.
+fn circles(svg: &str) -> Vec<(f64, f64)> {
+    let number = |text: &str, name: &str| -> f64 {
+        text.split_once(&format!("{name}=\"")).unwrap().1.split('"').next().unwrap().parse().unwrap()
+    };
+    svg.lines().filter(|line| line.starts_with("<circle")).map(|c| (number(c, "cx"), number(c, "cy"))).collect()
+}
+
+#[test]
+fn rows_at_different_times_are_averaged() {
+    let dir = std::env::temp_dir().join(format!("peersim-{}-final", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let plot = |rows: &str| {
+        std::fs::write(dir.join("f.csv"), format!("experiment,random.seed,time,control,m\n{rows}")).unwrap();
+        let output = start(env!("CARGO_BIN_EXE_peersim-plot"), &dir, "", &["f.csv"]);
+        assert!(output.status.success(), "{output:?}");
+        circles(&std::fs::read_to_string(dir.join("f.svg")).unwrap())
+    };
+    let rows = |rows: &[(i32, i32, &str)]| -> String {
+        rows.iter().map(|(seed, time, m)| format!("1,{seed},{time},o,{m}\n")).collect()
+    };
+    // the last rows are those of FINAL
+    let ends = [(1, 10, "1"), (1, 20, "NaN"), (1, 97, "2"), (2, 10, "1"), (2, 20, "3"), (2, 100, "4")];
+    let same = [(1, 10, "1"), (1, 20, "3"), (1, 100, "3")];
+    assert_eq!(plot(&rows(&ends)), plot(&rows(&same)));
+    // nothing but FINAL
+    assert_eq!(plot(&rows(&[(1, 97, "2"), (2, 100, "4"), (3, 99, "6")])), plot(&rows(&[(1, 100, "4")])));
+    // the first run ends early, and only then the points are of one run
+    let early = [(1, 1, "1"), (1, 2, "2"), (2, 1, "3"), (2, 2, "4"), (2, 3, "5"), (2, 4, "6")];
+    let means = [(1, 1, "2"), (1, 2, "3"), (1, 3, "5"), (1, 4, "6")];
+    assert_eq!(plot(&rows(&early)), plot(&rows(&means)));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn text_on_the_horizontal_axis_is_named() {
+    let dir = std::env::temp_dir().join(format!("peersim-{}-text", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("t.csv"), "experiment,k,time,control,m\n1,200*MS,1,o,2\n").unwrap();
+    let output = start(env!("CARGO_BIN_EXE_peersim-plot"), &dir, "", &["--x", "k", "t.csv"]);
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("k has no numbers") && error.contains("200*MS"), "{error}");
+    std::fs::remove_dir_all(dir).unwrap();
+}

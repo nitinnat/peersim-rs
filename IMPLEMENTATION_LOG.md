@@ -549,6 +549,15 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - Stdout, exit codes and full traces of all 168 corpus entries equal those of main in both modes. The full suite passed, and 3,000 fresh random configurations (`threads96`) had no differences from Java.
 - The table in the README is from alternating runs on a 15-core ARM64 laptop (5 fast cores), before the last changes to `Plan`. The machine was quiet, except at 1,000,000 nodes with delays of 10 to 100, and `ed_delay` with 10,000 nodes is from a later, less quiet session. The final version could not be timed on a quiet machine. Next to a job that used 6 cores, it was as fast as the timed one within the noise (5 to 15 alternating runs), except that `ed_delay` with 10,000 nodes gains 1.4 instead of 1.5 times. `bench/run.sh` still times one thread only.
 
+## 2026-12-24 — Playtest of the protocol library and the charts
+
+- `peersim-plot` against time (#114): runs that differ only in the seed end at different times, so their `FINAL` rows were never averaged. Times that no run has two of now make one point, at the last of them. This needs no mark in the table, and runs that stop early keep their own points. The table is unchanged, and the README says how to average it in a dataframe.
+- HyParView (#115) ends the run when a node gets a broadcast that is older than its `history`. Such a broadcast counted as received, which made the reliability wrong without notice. Plumtree uses the same history. GossipSub and `FloodSub` remember messages by time and have no such limit, and 3,000 messages at once arrive everywhere. Keeping every broadcast would need memory without bound, so `history` stays.
+- Results tables have the values of expressions in a range (#116), evaluated with the other parameters of the point.
+- `pid_of` in the front module checks the class of the protocol of every control and node initializer (#117), so `checkconfig` finds a wrong one. A test goes through all classes that the library registers.
+- A Raft cluster of one server waits for its own write before it wins an election or commits (#118). In larger clusters the followers write later than the leader, which hides it, so no other result changed. Parameters that have no effect are no longer read, so that the commands warn about them: `fix` of Chord without `stabilize`, `contacts` with `single` in HyParView, `fanout_ttl` with `flood_publish`, and those of GossipSub in `FloodSub`.
+- The column `control` of `HyParViewObserver`, which the table called `control_`, is now `control_messages` (#119).
+- Stdout and tables of all examples are the same as before in both engines, except for that name.
 ## 2026-12-24 — Playtest of the Python package
 
 - Swept properties that no run reads get the warning that overrides had (#107), also if a configuration file sets them, because such a sweep looks like a parameter without effect. Before, `rangesim` compared the warnings of its runs only with the overrides of the command line, and `sweep::points` did not set the parameters as overrides. The names reach the workers in an environment variable.

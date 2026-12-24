@@ -164,7 +164,9 @@ experiment,init.rnd.k,random.seed,time,control,min,max,n,average,variance,min_co
 - The name has to end in `.csv` or `.jsonl`, which gives one JSON object per line. The rows are the same for any number of jobs.
 - All controls share the table. In CSV, the cells of columns that a control does not have are empty. An observer that prints a list, such as `ValueDumper`, adds a row per item. `GraphPrinter` and `InetObserver` add none, because they write whole graphs in formats of their own.
 - `experiment` counts from 1. If a run fails, the rows from before the failure are kept.
-- `peersim-plot` averages runs that differ only in the seed or the experiment. `--x init.rnd.k` draws the values at the end of each run against a parameter. `peersim-plot --help` lists the options.
+- `FINAL` rows of event-driven runs have the time of the last event, which differs between seeds. To average them in a dataframe, group by the control and the parameters and take the last row of each run instead of grouping by `time`.
+- A range over expressions such as `200*MS` puts their values into the table.
+- `peersim-plot` averages runs that differ only in the seed or the experiment, also where such rows have different times. `--x init.rnd.k` draws the values at the end of each run against a parameter. `peersim-plot --help` lists the options.
 
 Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.rs). A Rust program can run a simulation with `peersim_core::results::run` or a sweep with `peersim_range::sweep::points` and get the rows back without files. So can [Python](#from-python).
 
@@ -253,7 +255,7 @@ In the [measured workload](#in-time-windows) it is 1.4 times as fast as the norm
 
 The run is refused, with the reason, in these cases:
 
-- A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED`, `Kademlia`, `Chord` and `HyParView` are, `SimpleNewscast` is not.
+- A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED` and [every protocol of the library](crates/peersim-protocols/src/lib.rs) are, `SimpleNewscast` is not.
 - The transport is not a `UniformRandomTransport` with a `mindelay` of at least 1, or an `UnreliableTransport` over one.
 - It is a cycle-driven run, a traced run, or a run with `PEERSIM_COMPAT=1.0.5`.
 

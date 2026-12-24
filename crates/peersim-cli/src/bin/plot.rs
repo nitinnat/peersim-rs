@@ -11,8 +11,10 @@ const USAGE: &str = "usage: peersim-plot [--y COLUMN[,COLUMN ...]] [--x COLUMN] 
 [--where COLUMN=VALUE ...] [--out FILE.svg] <results>
 
 Draws columns of a file written with --results, by default against the time and to a file next to
-it. Runs that differ only in the experiment or in random.seed are averaged. Against another column,
-such as a parameter of a sweep, it draws the last values of each run.
+it. Runs that differ only in the experiment or in random.seed are averaged. If their times differ,
+as they do for the FINAL rows of event-driven runs, the rows that follow each other without a second
+one of any run are one point, at the last of their times. Against another column, such as a parameter
+of a sweep, it draws the last values of each run.
 
   --y      the columns to draw, by default min, average and max or the first one
   --x      the column of the horizontal axis, by default time
@@ -103,6 +105,33 @@ fn number(row: &Row, column: &str) -> Option<f64> {
     get(row, column)?.as_f64()
 }
 
+/// The time to draw each time of these rows at. Runs that differ only in the seed rarely end at the
+/// same time, so times that no run has two of are taken as one, the last of them. The keys are bits.
+fn shared_times(rows: &[&Row], run: impl Fn(&Row) -> Vec<String>) -> HashMap<u64, f64> {
+    let mut by_time: Vec<(f64, HashSet<Vec<String>>)> = Vec::new();
+    let mut times: Vec<_> = rows.iter().filter_map(|row| Some((number(row, "time")?, run(row)))).collect();
+    times.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (time, run) in times {
+        match by_time.last_mut().filter(|(last, _)| *last == time) {
+            Some((_, runs)) => {
+                runs.insert(run);
+            }
+            None => by_time.push((time, HashSet::from([run]))),
+        }
+    }
+    let mut shared = HashMap::new();
+    let (mut last, mut seen) = (f64::NAN, HashSet::new());
+    for (time, runs) in by_time.into_iter().rev() {
+        if last.is_nan() || !seen.is_disjoint(&runs) {
+            last = time;
+            seen.clear();
+        }
+        seen.extend(runs);
+        shared.insert(time.to_bits(), last);
+    }
+    shared
+}
+
 fn chart(options: &Options, mut rows: Vec<Row>) -> Result<Chart, Box<dyn Error>> {
     let params: Vec<String> = rows.first().map_or(Vec::new(), |row| {
         let names = row.iter().map(|(name, _)| name.clone());
@@ -174,10 +203,15 @@ fn chart(options: &Options, mut rows: Vec<Row>) -> Result<Chart, Box<dyn Error>>
 
     let mut series = Vec::new();
     for (key, rows) in &groups {
+        let times = if x == "time" { shared_times(rows, run) } else { HashMap::new() };
+        let place = |row: &Row| {
+            let at = number(row, x)?;
+            Some(times.get(&at.to_bits()).copied().unwrap_or(at))
+        };
         for y in &y {
             let mut points: Vec<_> = rows
                 .iter()
-                .filter_map(|row| Some((number(row, x)?, number(row, y)?)))
+                .filter_map(|row| Some((place(row)?, number(row, y)?)))
                 .filter(|(x, y)| x.is_finite() && y.is_finite())
                 .collect();
             points.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -197,6 +231,10 @@ fn chart(options: &Options, mut rows: Vec<Row>) -> Result<Chart, Box<dyn Error>>
         }
     }
     if series.is_empty() {
+        let texts = rows.iter().filter_map(|row| get(row, x)).find(|value| value.as_f64().is_none());
+        if let Some(value) = texts {
+            return Err(format!("{x} has no numbers to draw against, but values such as {value}").into());
+        }
         return Err(format!("nothing to draw for {} against {x}", y.join(", ")).into());
     }
     if series.len() > COLORS.len() {

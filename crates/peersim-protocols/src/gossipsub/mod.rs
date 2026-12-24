@@ -30,9 +30,9 @@
 //! | `gossip_factor` | v1.1: the share of the connections outside the mesh that get an `IHAVE`, if that is more than `d_lazy` | 0.25 |
 //! | `mcache_len` | Heartbeats for which a node can answer an `IWANT` for a message | 5 |
 //! | `mcache_gossip` | Heartbeats in which it announces the message | 3 |
-//! | `seen_ttl` | How long it remembers that it had a message | 120 heartbeats |
+//! | `seen_ttl` | How long it remembers that it had a message. There is no limit to their number | 120 heartbeats |
 //! | `flood_publish` | v1.1: a node sends its own messages to all connections, not only to the mesh or fanout | true |
-//! | `fanout_ttl` | How long a node that is not subscribed keeps the `d` nodes it publishes to | 60 heartbeats |
+//! | `fanout_ttl` | Without `flood_publish`: how long a node that is not subscribed keeps the `d` nodes it publishes to | 60 heartbeats |
 //! | `backoff` | v1.1: how long two nodes stay without a mesh link after a `PRUNE` | 60 heartbeats |
 //! | `px` | v1.1: connections to name in a `PRUNE` for peer exchange | 0 |
 //! | `detect` | How long a node keeps a connection to a node that is down. It notices in a heartbeat | 0 |
@@ -390,6 +390,9 @@ impl GossipSub {
     pub fn new<R: SimRng>(prefix: &str, flood: bool, sim: &Sim<R>) -> SimResult<Self> {
         let heartbeat = positive_time(&format!("{prefix}.heartbeat"), sim)?;
         let count = |name, default: usize, min| {
+            if flood {
+                return Ok(default);
+            }
             let default = default.min(i32::MAX as usize) as i32;
             Ok::<_, SimError>(int_in(prefix, name, default, min..=i32::MAX, sim)? as usize)
         };
@@ -415,6 +418,7 @@ impl GossipSub {
             let name = format!("{prefix}.mcache_gossip");
             return Err(SimError::illegal_parameter(name, "must not be larger than mcache_len"));
         }
+        let flood_publish = flood || sim.config.get_boolean_or(&format!("{prefix}.flood_publish"), true)?;
         Ok(GossipSub {
             flood,
             heartbeat,
@@ -422,14 +426,14 @@ impl GossipSub {
             d_low,
             d_high,
             d_lazy: count("d_lazy", d, 0)?,
-            gossip_factor: share(prefix, "gossip_factor", 0.25, sim)?,
+            gossip_factor: if flood { 0.0 } else { share(prefix, "gossip_factor", 0.25, sim)? },
             mcache_len,
             mcache_gossip,
             // a node must not ask for a message again that it can still announce itself
             seen_ttl: time("seen_ttl", 120.max(mcache_len as i64), heartbeat.saturating_mul(mcache_len as i64))?,
-            flood_publish: flood || sim.config.get_boolean_or(&format!("{prefix}.flood_publish"), true)?,
-            fanout_ttl: time("fanout_ttl", 60, 1)?,
-            backoff: time("backoff", 60, 0)?,
+            flood_publish,
+            fanout_ttl: if flood_publish { 0 } else { time("fanout_ttl", 60, 1)? },
+            backoff: if flood { 0 } else { time("backoff", 60, 0)? },
             px: count("px", 0, 0)?,
             detect: time("detect", 0, 0)?,
             deadline: time("deadline", 10, 1)?,

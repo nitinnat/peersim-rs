@@ -1,7 +1,7 @@
 use crate::pool;
 use crate::{child_args, range_parts, usage, values, NO_VALUES};
 use peersim_javarand::{JavaRandom, RandomSource};
-use peersim_config::{log::Capture, Config, ConfigError, Properties};
+use peersim_config::{log::Capture, Config, ConfigError, Number, Properties};
 use peersim_core::{
     cli::{self, Components},
     engine::{automatic_threads, AUTO},
@@ -151,17 +151,46 @@ impl Plan {
     }
 
     /// The parameters in effect: of two ranges for the same one, the last counts.
-    fn params(&self, index: usize) -> Vec<(String, Value)> {
+    fn in_effect(&self, index: usize) -> Vec<(&str, &str)> {
         let point = self.point(index);
         let used = point.iter().enumerate().filter(|(i, (name, _))| {
             (*i > 0 || *name != EXP) && point[i + 1..].iter().all(|(later, _)| later != name)
         });
-        used.map(|(_, (name, value))| (name.to_string(), Value::parse(value))).collect()
+        used.map(|(_, &parameter)| parameter).collect()
     }
 
-    fn swept(&self) -> Vec<String> {
-        self.params(0).into_iter().map(|(name, _)| name).collect()
+    fn names(&self) -> Vec<String> {
+        self.in_effect(0).into_iter().map(|(name, _)| name.to_string()).collect()
     }
+
+    /// Their values. An expression such as `200*MS` counts as its result, because results tables
+    /// are for programs that cannot evaluate it.
+    fn params(&self, properties: &Properties, index: usize) -> Vec<Value> {
+        let used = self.in_effect(index);
+        let mut values: Vec<_> = used.iter().map(|(_, value)| Value::parse(value)).collect();
+        if values.iter().all(|value| value.as_f64().is_some()) {
+            return values;
+        }
+        // the text of a class name is no expression, which the parser would log
+        let _log = Capture::new();
+        let mut properties = properties.clone();
+        for (name, value) in &used {
+            let _ = properties.load_property_string(&format!("{name}={value}"));
+        }
+        let Ok(config) = Config::new(properties) else {
+            return values;
+        };
+        for ((name, _), value) in used.iter().zip(&mut values) {
+            if let (Value::Text(_), Ok(number)) = (&value, config.get_number(name)) {
+                *value = match number {
+                    Number::Int(number) => Value::parse(&number.to_string()),
+                    Number::Double(number) => number.into(),
+                };
+            }
+        }
+        values
+    }
+
 }
 
 /// Draws the seeds of the points, in their order.
@@ -178,7 +207,7 @@ fn seeds(config: &Config) -> SimResult<JavaRandom> {
 /// A finished point of [`points`].
 #[derive(Clone, Debug)]
 pub struct Point {
-    /// The ranges of the configuration with their values here.
+    /// The ranges of the configuration with their values here, those of expressions evaluated.
     pub params: Vec<(String, Value)>,
     /// The rows have the number of the experiment within the sweep. Of the log lines that
     /// `rangesim` adds to stdout there are none here.
@@ -220,7 +249,7 @@ pub fn points<C: Components>(
     };
     let seeds = seeds(&config)?;
     drop(log);
-    let swept = plan.swept();
+    let swept = plan.names();
     let unread: Vec<_> = unread_names(&config, &swept).into_iter().map(cli::unread_warning).collect();
     let runs = plan.runs;
     let next = Mutex::new((0, seeds));
@@ -229,12 +258,12 @@ pub fn points<C: Components>(
         let (sender, receiver) = mpsc::channel();
         for _ in 0..jobs.clamp(1, runs) {
             let (next, plan, swept, unread) = (&next, &plan, &swept, &unread);
-            let properties = properties.clone();
+            let base = properties.clone();
             let (sender, finished) = (sender.clone(), Arc::clone(&finished));
             scope.spawn(move || {
                 let registry = OnceCell::new();
                 loop {
-                    let mut properties = properties.clone();
+                    let mut properties = base.clone();
                     let (index, seed) = {
                         let (started, seeds) = &mut *next.lock().unwrap();
                         if *started >= runs {
@@ -263,7 +292,9 @@ pub fn points<C: Components>(
                     outcome.warnings.retain(|warning| unread.contains(warning));
                     finished.0.lock().unwrap().add(index);
                     finished.1.notify_all();
-                    if sender.send((index, Point { params: plan.params(index), outcome })).is_err() {
+                    let values = plan.params(&base, index);
+                    let params = plan.names().into_iter().zip(values).collect();
+                    if sender.send((index, Point { params, outcome })).is_err() {
                         return;
                     }
                 }
@@ -322,11 +353,11 @@ fn sweep(
         SimError::Config(error) => Box::<dyn Error>::from(error),
         error => error.into(),
     })?;
-    let swept = plan.swept();
+    let swept = plan.names();
     let mut table = results.map(|path| Table::create(path, &swept)).transpose()?;
     let mut write_rows = table.as_mut().map(|table| {
         |index: usize, rows: Vec<Row>| {
-            let params: Vec<_> = plan.params(index).into_iter().map(|(_, value)| value).collect();
+            let params = plan.params(config.properties(), index);
             for mut row in rows {
                 row.experiment = plan.experiment(index).unwrap_or(row.experiment);
                 table.write(&params, &row);

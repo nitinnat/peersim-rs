@@ -256,8 +256,9 @@ def test_results():
 
 def test_columns_have_one_type():
     controls = "\ncontrol.b ConnectivityObserver\ncontrol.b.protocol lnk\n"
-    results = peersim.sweep(TEXT + controls, {"init.rnd.k": ["2", "4.5 - 0.5"]})
-    assert set(results.columns["init.rnd.k"]) == {"2", "4.5 - 0.5"}
+    results = peersim.sweep(TEXT + controls, {"init.rnd.k": ["2", "4.5 - 0.5"], "NOTE": ["2", "two"]})
+    assert set(results.columns["init.rnd.k"]) == {2.0, 4.0}
+    assert set(results.columns["NOTE"]) == {"2", "two"}
     assert None in results.columns["cluster"] and None in results.columns["min"]
     text = "\n".join(",".join("" if v is None else str(v) for v in row.values()) for row in results.rows())
     assert len(pandas.read_csv(io.StringIO(text), header=None)) == len(results.to_polars())

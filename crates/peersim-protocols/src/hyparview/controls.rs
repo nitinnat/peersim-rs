@@ -4,7 +4,7 @@ use crate::observe;
 use peersim_core::*;
 
 fn pid_of<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Pid> {
-    Ok(sim.config.get_pid(&format!("{prefix}.protocol"))? as Pid)
+    crate::pid_of::<HyParView, R>(prefix, "HyParView", sim)
 }
 
 fn protocol<R: SimRng>(sim: &Sim<R>, pid: Pid) -> SimResult<&HyParView> {
@@ -26,10 +26,11 @@ impl Join {
     }
 
     pub fn one<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        let single = sim.config.contains(&format!("{prefix}.single"));
         Ok(Join {
             pid: pid_of(prefix, sim)?,
-            contacts: int_in(prefix, "contacts", 3, 1..=i32::MAX, sim)? as usize,
-            single: sim.config.contains(&format!("{prefix}.single")),
+            contacts: if single { 0 } else { int_in(prefix, "contacts", 3, 1..=i32::MAX, sim)? as usize },
+            single,
             within: 0,
         })
     }
@@ -199,7 +200,7 @@ impl<R: SimRng> Control<R> for Observer {
             ("last_hop", mean(|b| f64::from(b.last_hop))),
             ("latency", mean(|b| (b.end - b.start) as f64)),
             ("redundancy", ratio(redundancy, spread.len())),
-            ("control", mean(|b| b.control as f64)),
+            ("control_messages", mean(|b| b.control as f64)),
         ];
         self.done += count;
         drop(all);
