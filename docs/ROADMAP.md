@@ -91,11 +91,12 @@ before the next:
 1. Profile the event-driven engine, whose lead over Java fell from 3.1 to 1.7 times as networks grew (done).
 2. Improve the event queue and memory layout, keeping results identical (done).
 3. Run independent simulations in a sweep on all cores (done in `rangesim`).
-4. Add an optional mode for faster event-driven runs (done). `simulation.threads=1` runs them in time windows on one thread. It uses separate random streams, so its results are reproducible but differ from Java's. On the workload with long delays it is 1.1 to 4 times as fast as the normal engine.
+4. Add an optional mode for faster event-driven runs (done). `simulation.threads` runs them in time windows, on one or several threads. It uses separate random streams, so its results are reproducible but differ from Java's. On the workload with long delays one thread is 1.1 to 4 times as fast as the normal engine. [A TLA+ model](verification/TimeWindows.tla) describes how several threads work together.
 
-Several threads within one simulation were tried and not merged. Eight threads were 2.8 times as fast
-as one at 250,000 nodes, where a limit set in advance asked for 4 times, and 15 threads were slower
-than one at 50,000. The code and a TLA+ model are on branch `feature/time-window-threads`.
+Eight threads run one simulation 2.6 to 2.8 times as fast as one thread at 250,000 nodes and 3.1 to 3.3 times at
+1,000,000. A first version (#60) was not merged, because 15 threads were slower than one at 50,000 nodes.
+The simulator now measures whether threads pay off and uses fewer if they do not (#96). The goal of 4 times
+at 250,000 nodes is still missed. For sweeps, one thread per run gives more throughput.
 
 The [final benchmark set](../bench/results/arm64-final) covers all steps, on one ARM64 machine with
 15 cores. Of [10,000 fresh random configurations](../conformance/results/final.txt) run at abe1786,

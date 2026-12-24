@@ -4,6 +4,7 @@ use peersim_javarand::{JavaRandom, RandomSource};
 use peersim_config::{log::Capture, Config, ConfigError, Properties};
 use peersim_core::{
     cli::{self, Components},
+    engine::{automatic_threads, AUTO},
     results::{self, Outcome, Table},
     Row, SimError, SimResult, Value,
 };
@@ -24,6 +25,7 @@ const TAGGED: &str = "peersim.rangesim.TaggedOutputStream";
 /// The axis of `simulation.experiments`.
 const EXP: &str = "EXP";
 const SEED: &str = "random.seed";
+const THREADS: &str = "simulation.threads";
 
 fn load(args: &[String], compat_1_0_5: bool) -> Result<Properties, i32> {
     eprintln!("Simulator: loading configuration");
@@ -325,6 +327,7 @@ fn sweep(
     let on_rows = write_rows.as_mut().map(|write| write as &mut dyn FnMut(usize, Vec<Row>));
     let runs = plan.runs;
     let compat = config.properties().compat_1_0_5;
+    let jobs = jobs.map_or_else(|| default_jobs(config, &plan.axes), NonZero::get);
     let summary = pool::run(args, jobs, runs, compat, on_rows, |index| {
         let point = plan.point(index);
         let log: String = point
@@ -374,13 +377,35 @@ fn sweep(
     }
 }
 
+/// As many points at once as there are cores for all their threads.
+fn default_jobs(config: &Config, axes: &[Axis]) -> usize {
+    let threads = |properties: &Properties| match properties.get(THREADS)?.trim() {
+        AUTO => Some(automatic_threads()),
+        // it can be an expression
+        _ => usize::try_from(Config::new(properties.clone()).ok()?.get_int(THREADS).ok()?).ok(),
+    };
+    let properties = config.properties();
+    let mut most = threads(properties).unwrap_or(1);
+    if properties.contains_key(THREADS) || axes.iter().any(|(name, _)| name == THREADS) {
+        // a range can also be over a constant in the expression
+        for (name, values) in axes {
+            for value in values {
+                let mut properties = properties.clone();
+                let _ = properties.load_property_string(&format!("{name}={value}"));
+                most = most.max(threads(&properties).unwrap_or(1));
+            }
+        }
+    }
+    let cores = available_parallelism().map_or(1, NonZero::get);
+    (cores / most.max(1)).max(1)
+}
+
 struct Options {
-    jobs: usize,
+    jobs: Option<NonZero<usize>>,
     results: Option<String>,
 }
 
-/// Takes `--jobs N` and `--results FILE` off the front of the arguments. The default is one job
-/// per core.
+/// Takes `--jobs N` and `--results FILE` off the front of the arguments.
 fn options(args: &mut Vec<String>) -> Result<Options, String> {
     let mut jobs = None;
     let mut results = None;
@@ -400,7 +425,6 @@ fn options(args: &mut Vec<String>) -> Result<Options, String> {
         }
         args.drain(..used);
     }
-    let jobs = jobs.or(available_parallelism().ok()).map_or(1, NonZero::get);
     Ok(Options { jobs, results })
 }
 
@@ -442,4 +466,28 @@ pub fn run<C: Components>(args: Vec<String>) -> i32 {
         return pool::work::<C>(args);
     }
     try_run(args).err().unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jobs_leave_cores_for_the_threads_of_a_point() {
+        let cores = available_parallelism().map_or(1, NonZero::get);
+        let jobs = |text: &str| {
+            let mut properties = Properties::new();
+            properties.load_parsed(text).unwrap();
+            let config = Config::new(properties).unwrap();
+            default_jobs(&config, &axes(&config).unwrap())
+        };
+        assert_eq!(jobs(""), cores);
+        assert_eq!(jobs("simulation.threads 1\n"), cores);
+        assert_eq!(jobs("simulation.threads 2\n"), (cores / 2).max(1));
+        assert_eq!(jobs("simulation.threads 100000\n"), 1);
+        assert_eq!(jobs("T 2\nsimulation.threads T*2\n"), (cores / 4).max(1));
+        assert_eq!(jobs("T 1\nsimulation.threads T\nrange.0 T;1,3\n"), (cores / 3).max(1));
+        assert_eq!(jobs("simulation.threads auto\n"), cores / automatic_threads());
+        assert_eq!(jobs("simulation.threads 1\nrange.0 simulation.threads;1,3\n"), (cores / 3).max(1));
+    }
 }

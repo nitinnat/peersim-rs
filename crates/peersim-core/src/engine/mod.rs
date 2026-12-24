@@ -2,7 +2,10 @@
 
 pub mod cd;
 pub mod ed;
+mod team;
 pub(crate) mod windows;
+
+pub use windows::{automatic_threads, AUTO};
 
 use crate::components::wave3_graph::overlay::Overlay;
 use crate::error::{catch, SimError, SimResult};
