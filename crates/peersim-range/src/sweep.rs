@@ -1,21 +1,28 @@
-use crate::pool::{self, Point};
+use crate::pool;
 use crate::{child_args, range_parts, usage, values, NO_VALUES};
 use peersim_javarand::{JavaRandom, RandomSource};
 use peersim_config::{Config, ConfigError, Properties};
 use peersim_core::{
     cli::{self, Components},
-    SimError, SimResult,
+    results::{self, Outcome, Table},
+    Row, SimError, SimResult, Value,
 };
 use peersim_kernel::list_parser::ListError;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::num::NonZero;
-use std::thread::available_parallelism;
+use std::ops::ControlFlow;
+use std::sync::{mpsc, Arc, Condvar, Mutex};
+use std::thread::{self, available_parallelism};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const EXPERIMENTS: &str = "simulation.experiments";
 const REDIRECT: &str = "simulation.stdout";
 const RANGES: &str = "simulation.stdout.ranges";
 const TAGGED: &str = "peersim.rangesim.TaggedOutputStream";
+/// The axis of `simulation.experiments`.
+const EXP: &str = "EXP";
 const SEED: &str = "random.seed";
 
 fn load(args: &[String], compat_1_0_5: bool) -> Result<Properties, i32> {
@@ -58,7 +65,7 @@ fn axes(config: &Config) -> SimResult<Vec<Axis>> {
     let mut axes = Vec::new();
     if names.is_empty() || config.contains(EXPERIMENTS) {
         axes.push((
-            "EXP".into(),
+            EXP.into(),
             range_values(
                 &format!("1:{}", config.get_int_or(EXPERIMENTS, 1).map_err(uncaught)?),
                 compat,
@@ -90,50 +97,234 @@ fn axes(config: &Config) -> SimResult<Vec<Axis>> {
     Ok(axes)
 }
 
-/// The values of sweep point `index`. The last axis varies fastest.
-fn point(axes: &[Axis], mut index: usize) -> Vec<(&str, &str)> {
-    let mut point: Vec<_> = axes
-        .iter()
-        .rev()
-        .map(|(name, values)| {
-            let value = &values[index % values.len()];
-            index /= values.len();
-            (name.as_str(), value.as_str())
-        })
-        .collect();
-    point.reverse();
-    point
+/// The points of a sweep. The last axis varies fastest.
+struct Plan {
+    axes: Vec<Axis>,
+    runs: usize,
 }
 
-fn sweep(args: &[String], jobs: usize, config: &Config) -> Result<(), Box<dyn Error>> {
-    let axes = axes(config)?;
-    if axes[0].1.is_empty() {
-        return Ok(());
-    }
-    if axes.iter().any(|(_, values)| values.is_empty()) {
-        return Err(SimError::Exit {
-            code: 1,
-            stderr: format!(
-                "{}\nTerminating simulation.",
-                SimError::index_out_of_bounds(0, 0)
-            ),
+impl Plan {
+    /// `None` if there is nothing to run.
+    fn new(config: &Config) -> SimResult<Option<Self>> {
+        let axes = axes(config)?;
+        if axes[0].1.is_empty() {
+            return Ok(None);
         }
-        .into());
+        if axes.iter().any(|(_, values)| values.is_empty()) {
+            return Err(SimError::Exit {
+                code: 1,
+                stderr: format!(
+                    "{}\nTerminating simulation.",
+                    SimError::index_out_of_bounds(0, 0)
+                ),
+            });
+        }
+        let runs = axes
+            .iter()
+            .fold(1usize, |runs, (_, values)| runs.saturating_mul(values.len()));
+        Ok(Some(Plan { axes, runs }))
     }
+
+    fn point(&self, mut index: usize) -> Vec<(&str, &str)> {
+        let mut point: Vec<_> = self
+            .axes
+            .iter()
+            .rev()
+            .map(|(name, values)| {
+                let value = &values[index % values.len()];
+                index /= values.len();
+                (name.as_str(), value.as_str())
+            })
+            .collect();
+        point.reverse();
+        point
+    }
+
+    /// The value of `EXP`, unless the sweep has only ranges.
+    fn experiment(&self, index: usize) -> Option<i32> {
+        match self.point(index)[0] {
+            (EXP, value) => value.parse().ok(),
+            _ => None,
+        }
+    }
+
+    /// The parameters in effect: of two ranges for the same one, the last counts.
+    fn params(&self, index: usize) -> Vec<(String, Value)> {
+        let point = self.point(index);
+        let used = point.iter().enumerate().filter(|(i, (name, _))| {
+            (*i > 0 || *name != EXP) && point[i + 1..].iter().all(|(later, _)| later != name)
+        });
+        used.map(|(_, (name, value))| (name.to_string(), Value::parse(value))).collect()
+    }
+}
+
+/// Draws the seeds of the points, in their order.
+fn seeds(config: &Config) -> SimResult<JavaRandom> {
+    if config.contains("random") {
+        return Err(SimError::initializer());
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |now| now.as_millis() as i64);
+    Ok(JavaRandom::new(config.get_long_or(SEED, now)?))
+}
+
+/// A finished point of [`points`].
+#[derive(Clone, Debug)]
+pub struct Point {
+    /// The ranges of the configuration with their values here.
+    pub params: Vec<(String, Value)>,
+    /// The rows have the number of the experiment within the sweep. Of the log lines that
+    /// `rangesim` adds to stdout there are none here.
+    pub outcome: Outcome,
+}
+
+/// Runs the sweep that `properties` describe on up to `jobs` threads of this process, with the
+/// seeds and so the results of `rangesim`. `on_point` gets every point, also failed ones, in the
+/// order of the sweep, and can end it early. The error is one of the sweep itself, before any
+/// point ran.
+///
+/// It prints nothing and reads no environment variable. The components must keep nothing in a
+/// `static`, whatever [`Components::REUSE_PROCESS`] says, and an `exit` or a failed allocation in
+/// one point ends the whole process.
+///
+/// ```
+/// use peersim_core::{cli::Stock, Properties};
+/// use std::ops::ControlFlow;
+///
+/// let args = [concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sweep.conf"), "range.a=N;5,10"];
+/// let properties = Properties::from_args(&args, false)?.properties;
+/// let mut rows = Vec::new();
+/// peersim_range::sweep::points::<Stock>(properties, 2, |point| {
+///     rows.extend(point.outcome.rows.into_iter().map(|row| (point.params.clone(), row)));
+///     ControlFlow::Continue(())
+/// })?;
+/// assert_eq!(rows.len(), 24);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn points<C: Components>(
+    properties: Properties,
+    jobs: usize,
+    mut on_point: impl FnMut(Point) -> ControlFlow<()>,
+) -> SimResult<()> {
+    let config = Config::new(properties.clone())?;
+    let Some(plan) = Plan::new(&config)? else {
+        return Ok(());
+    };
+    let seeds = seeds(&config)?;
+    let unread: Vec<_> =
+        config.properties().unread_overrides().into_iter().map(cli::unread_warning).collect();
+    let runs = plan.runs;
+    let next = Mutex::new((0, seeds));
+    let finished = Arc::new((Mutex::new(Finished::default()), Condvar::new()));
+    thread::scope(|scope| {
+        let (sender, receiver) = mpsc::channel();
+        for _ in 0..jobs.clamp(1, runs) {
+            let (next, plan, unread) = (&next, &plan, &unread);
+            let properties = properties.clone();
+            let (sender, finished) = (sender.clone(), Arc::clone(&finished));
+            scope.spawn(move || {
+                let registry = OnceCell::new();
+                loop {
+                    let mut properties = properties.clone();
+                    let (index, seed) = {
+                        let (started, seeds) = &mut *next.lock().unwrap();
+                        if *started >= runs {
+                            return;
+                        }
+                        *started += 1;
+                        (*started - 1, seeds.next_long())
+                    };
+                    let own = [(EXPERIMENTS, "1"), (SEED, &seed.to_string())];
+                    for (name, value) in own.into_iter().chain(plan.point(index)) {
+                        // a malformed escape is no error in Java either
+                        let _ = properties.load_property_string(&format!("{name}={value}"));
+                    }
+                    let turn = Arc::clone(&finished);
+                    let before_files = Box::new(move || {
+                        let (state, changed) = &*turn;
+                        let state = state.lock().unwrap();
+                        drop(changed.wait_while(state, |state| state.first < index).unwrap());
+                    });
+                    let mut outcome =
+                        results::run_point::<C>(properties, Some(before_files), &registry);
+                    if let Some(experiment) = plan.experiment(index) {
+                        outcome.rows.iter_mut().for_each(|row| row.experiment = experiment);
+                    }
+                    outcome.warnings.retain(|warning| unread.contains(warning));
+                    finished.0.lock().unwrap().add(index);
+                    finished.1.notify_all();
+                    if sender.send((index, Point { params: plan.params(index), outcome })).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        drop(sender);
+        let mut waiting = BTreeMap::new();
+        let mut current = 0;
+        for (index, point) in receiver {
+            waiting.insert(index, point);
+            while let Some(point) = waiting.remove(&current) {
+                current += 1;
+                if on_point(point).is_break() {
+                    next.lock().unwrap().0 = runs;
+                    return;
+                }
+            }
+        }
+    });
+    Ok(())
+}
+
+#[derive(Default)]
+struct Finished {
+    /// All points before this one have ended.
+    first: usize,
+    later: BTreeSet<usize>,
+}
+
+impl Finished {
+    fn add(&mut self, index: usize) {
+        self.later.insert(index);
+        while self.later.remove(&self.first) {
+            self.first += 1;
+        }
+    }
+}
+
+fn sweep(
+    args: &[String],
+    Options { jobs, results }: Options,
+    config: &Config,
+) -> Result<(), Box<dyn Error>> {
+    let Some(plan) = Plan::new(config)? else {
+        return Ok(());
+    };
     if !config.get_string_or("jvm.options", "").is_empty() {
         eprintln!("rangesim: jvm.options applies only to Java");
     }
-    if config.contains("random") {
-        return Err(SimError::initializer().into());
-    }
-    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as i64;
-    let mut rng = JavaRandom::new(config.get_long_or(SEED, now)?);
-    let runs = axes
-        .iter()
-        .fold(1usize, |runs, (_, values)| runs.saturating_mul(values.len()));
+    let mut seeds = seeds(config).map_err(|error| match error {
+        SimError::Config(error) => Box::<dyn Error>::from(error),
+        error => error.into(),
+    })?;
+    let names: Vec<_> = plan.params(0).into_iter().map(|(name, _)| name).collect();
+    let mut table = results.map(|path| Table::create(path, &names)).transpose()?;
+    let mut write_rows = table.as_mut().map(|table| {
+        |index: usize, rows: Vec<Row>| {
+            let params: Vec<_> = plan.params(index).into_iter().map(|(_, value)| value).collect();
+            for mut row in rows {
+                row.experiment = plan.experiment(index).unwrap_or(row.experiment);
+                table.write(&params, &row);
+            }
+            table.flush();
+        }
+    });
+    let on_rows = write_rows.as_mut().map(|write| write as &mut dyn FnMut(usize, Vec<Row>));
+    let runs = plan.runs;
     let compat = config.properties().compat_1_0_5;
-    let summary = pool::run(args, jobs, runs, compat, |index| {
-        let point = point(&axes, index);
+    let summary = pool::run(args, jobs, runs, compat, on_rows, |index| {
+        let point = plan.point(index);
         let log: String = point
             .iter()
             .map(|(name, value)| format!("{name} {value} "))
@@ -142,17 +333,21 @@ fn sweep(args: &[String], jobs: usize, config: &Config) -> Result<(), Box<dyn Er
             format!("{EXPERIMENTS}=1"),
             format!("{REDIRECT}={TAGGED}"),
             format!("{RANGES}={log}"),
-            format!("{SEED}={}", rng.next_long()),
+            format!("{SEED}={}", seeds.next_long()),
         ];
         args.extend(point.iter().map(|(name, value)| format!("{name}={value}")));
-        Point {
+        pool::Point {
             header: format!("Experiment: {log}"),
             args,
         }
     })?;
+    if let Some(table) = &mut table {
+        table.finish()?;
+    }
     match summary.first_failed {
         Some(first) if !compat => {
-            let first: Vec<_> = point(&axes, first)
+            let first: Vec<_> = plan
+                .point(first)
                 .iter()
                 .map(|(name, value)| format!("{name} {value}"))
                 .collect();
@@ -177,20 +372,34 @@ fn sweep(args: &[String], jobs: usize, config: &Config) -> Result<(), Box<dyn Er
     }
 }
 
-/// Takes `--jobs N` off the front of the arguments. The default is one job per core.
-fn jobs(args: &mut Vec<String>) -> Result<usize, String> {
+struct Options {
+    jobs: usize,
+    results: Option<String>,
+}
+
+/// Takes `--jobs N` and `--results FILE` off the front of the arguments. The default is one job
+/// per core.
+fn options(args: &mut Vec<String>) -> Result<Options, String> {
     let mut jobs = None;
-    while let Some(value) = args.first().and_then(|arg| arg.strip_prefix("--jobs")) {
-        let (value, used) = match value.strip_prefix('=') {
-            Some(value) => (value, 1),
-            None if value.is_empty() => (args.get(1).map_or("", String::as_str), 2),
-            None => break,
+    let mut results = None;
+    while let Some(arg) = args.first() {
+        let (name, value, used) = match arg.split_once('=') {
+            Some((name, value)) => (name, value, 1),
+            None => (arg.as_str(), args.get(1).map_or("", String::as_str), 2),
         };
-        let number = value.parse::<NonZero<usize>>();
-        jobs = Some(number.map_err(|_| "--jobs needs a positive number")?);
+        match name {
+            "--jobs" => {
+                let number = value.parse::<NonZero<usize>>();
+                jobs = Some(number.map_err(|_| "--jobs needs a positive number")?);
+            }
+            "--results" if value.is_empty() => return Err("--results needs a file".into()),
+            "--results" => results = Some(value.to_string()),
+            _ => break,
+        }
         args.drain(..used);
     }
-    Ok(jobs.or(available_parallelism().ok()).map_or(1, NonZero::get))
+    let jobs = jobs.or(available_parallelism().ok()).map_or(1, NonZero::get);
+    Ok(Options { jobs, results })
 }
 
 fn try_run(mut args: Vec<String>) -> Result<(), i32> {
@@ -198,7 +407,7 @@ fn try_run(mut args: Vec<String>) -> Result<(), i32> {
         eprintln!("rangesim: {message}");
         2
     })?;
-    let jobs = jobs(&mut args).map_err(|message| {
+    let options = options(&mut args).map_err(|message| {
         eprintln!("rangesim: {message}");
         2
     })?;
@@ -206,14 +415,14 @@ fn try_run(mut args: Vec<String>) -> Result<(), i32> {
         eprintln!("Usage:\n  peersim.RangeSimulator <configfile> [property]*");
         return Err(101);
     }
-    if let Some(code) = usage("rangesim [--jobs N]", &args, compat_1_0_5) {
+    if let Some(code) = usage("rangesim [--jobs N] [--results FILE.csv|FILE.jsonl]", &args, compat_1_0_5) {
         return Err(code);
     }
     let config = Config::new(load(&args, compat_1_0_5)?).map_err(|error| {
         eprintln!("{}", SimError::Config(error));
         1
     })?;
-    sweep(&args, jobs, &config).map_err(|error| {
+    sweep(&args, options, &config).map_err(|error| {
         if error.is::<SimError>() {
             eprintln!("{error}");
         } else {
@@ -224,7 +433,8 @@ fn try_run(mut args: Vec<String>) -> Result<(), i32> {
 }
 
 /// `peersim.rangesim.RangeSimulator` on command-line arguments (without the program name).
-/// `--jobs N` before them sets how many points run at once. Returns the exit status.
+/// `--jobs N` before them sets how many points run at once, and `--results FILE` writes what
+/// controls report. Returns the exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
     if let Some(args) = child_args() {
         return pool::work::<C>(args);

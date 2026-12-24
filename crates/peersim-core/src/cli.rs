@@ -1,5 +1,6 @@
 //! The `peersim` command line:
-//! `peersim [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] <config> [key=value ...]`.
+//! `peersim [--results FILE] [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] <config>
+//! [key=value ...]`.
 //!
 //! Everything after the options is what `peersim.Simulator` takes. With `--trace-out` the
 //! run behaves like the oracle's `trace.Main`: the same three properties are added to the
@@ -9,12 +10,15 @@
 //! default come back.
 
 use crate::engine::{self, Engine};
+use crate::error::{SimError, SimResult};
 use crate::registry::Registry;
+use crate::results::{Row, Table};
 use crate::sim::{Sim, SimRng, TraceObserver, UntracedRng};
 use peersim_javarand::JavaRandom;
 use peersim_config::{Config, Properties};
 use peersim_trace::{Mode, NullTracer, TraceWriter, Tracer};
-use std::cell::OnceCell;
+use std::any::Any;
+use std::cell::{OnceCell, RefCell};
 use std::fs::File;
 use std::io::{self, BufWriter};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -39,7 +43,7 @@ impl Components for Stock {
     fn register<R: SimRng>(_: &mut Registry<R>) {}
 }
 
-const USAGE: &str = "usage: peersim [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] \
+const USAGE: &str = "usage: peersim [--results FILE.csv|FILE.jsonl] [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] \
                      <config> [key=value ...]";
 
 /// Starts the warnings that `rangesim` collects from its runs.
@@ -50,6 +54,7 @@ pub fn unread_warning(name: &str) -> String {
 }
 
 struct Options {
+    results: Option<String>,
     trace_out: Option<String>,
     mode: Mode,
     step: i64,
@@ -58,6 +63,7 @@ struct Options {
 
 fn parse(args: Vec<String>) -> Result<Options, String> {
     let mut options = Options {
+        results: None,
         trace_out: None,
         mode: Mode::Digest,
         step: 0,
@@ -73,6 +79,7 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
             .or_else(|| args.next())
             .ok_or_else(|| format!("{name} needs a value"))?;
         match name.as_str() {
+            "--results" => options.results = Some(value),
             "--trace-out" => options.trace_out = Some(value),
             "--trace-mode" => {
                 options.mode = match value.as_str() {
@@ -96,15 +103,17 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
 /// Runs the simulator on command-line arguments (without the program name) and returns the
 /// exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
-    run_point::<C>(args, None, &OnceCell::new())
+    run_point::<C>(args, None, None, &OnceCell::new())
 }
 
 /// [`run`] for one point of a sweep. `before_files` is called before the simulator creates its
-/// first file, and returns once the points before this one have ended. Points that run in the
-/// same process share `registry`, which the first one fills.
+/// first file, and returns once the points before this one have ended. `on_report` gets what
+/// controls report, unless the arguments name a file for it. Points that run in the same process
+/// share `registry`, which the first one fills.
 pub fn run_point<C: Components>(
     args: Vec<String>,
     before_files: Option<Box<dyn FnOnce()>>,
+    on_report: Option<ReportSink>,
     registry: &OnceCell<Rc<Registry<UntracedRng>>>,
 ) -> i32 {
     let compat_1_0_5 = match compat_from_env() {
@@ -149,9 +158,14 @@ pub fn run_point<C: Components>(
         }
     };
     let Some(path) = options.trace_out else {
+        let (on_report, table) = match results_sink(options.results, on_report) {
+            Ok(sink) => sink,
+            Err(code) => return code,
+        };
         let rng = JavaRandom::with_observer(0, TraceObserver(NullTracer));
         let registry = || Rc::clone(registry.get_or_init(|| Rc::new(registered::<C, _>())));
-        return simulate(properties, registry, rng, 0, before_files);
+        let code = simulate(properties, registry, rng, 0, before_files, on_report);
+        return finish_results(table, code);
     };
 
     let engine = Engine::of(|name| properties.contains_key(name));
@@ -178,9 +192,49 @@ pub fn run_point<C: Components>(
             return 2;
         }
     };
+    let (on_report, table) = match results_sink(options.results, on_report) {
+        Ok(sink) => sink,
+        Err(code) => return code,
+    };
     let tracer = TraceWriter::new(BufWriter::new(file), options.mode);
     let rng = JavaRandom::with_observer(0, TraceObserver(tracer));
-    simulate(properties, registered::<C, _>, rng, options.step, before_files)
+    let code = simulate(properties, registered::<C, _>, rng, options.step, before_files, on_report);
+    finish_results(table, code)
+}
+
+type ReportSink = Box<dyn FnMut(Row)>;
+type SharedTable = Rc<RefCell<Table>>;
+
+/// The sink that writes to the file `path`, if there is one, or else `on_report`.
+fn results_sink(
+    path: Option<String>,
+    on_report: Option<ReportSink>,
+) -> Result<(Option<ReportSink>, Option<SharedTable>), i32> {
+    let Some(path) = path else {
+        return Ok((on_report, None));
+    };
+    let table = Table::create(path, &[]).map_err(|e| {
+        eprintln!("peersim: {e}");
+        2
+    })?;
+    let table = Rc::new(RefCell::new(table));
+    let writer = Rc::clone(&table);
+    let sink = Box::new(move |row: Row| {
+        let mut table = writer.borrow_mut();
+        table.write(&[], &row);
+        table.flush();
+    });
+    Ok((Some(sink), Some(table)))
+}
+
+fn finish_results(table: Option<SharedTable>, code: i32) -> i32 {
+    match table.map(|table| table.borrow_mut().finish()) {
+        Some(Err(e)) => {
+            eprintln!("peersim: {e}");
+            code.max(1)
+        }
+        _ => code,
+    }
 }
 
 /// The value of [`Properties::compat_1_0_5`] that `PEERSIM_COMPAT` asks for.
@@ -192,7 +246,7 @@ pub fn compat_from_env() -> Result<bool, String> {
     }
 }
 
-fn registered<C: Components, R: SimRng>() -> Registry<R> {
+pub(crate) fn registered<C: Components, R: SimRng>() -> Registry<R> {
     let mut registry = Registry::new();
     C::register(&mut registry);
     registry
@@ -204,11 +258,12 @@ fn simulate<R: SimRng, T: Into<Rc<Registry<R>>>>(
     mut rng: R,
     trace_step: i64,
     before_files: Option<Box<dyn FnOnce()>>,
+    on_report: Option<ReportSink>,
 ) -> i32 {
     let config = match Config::new(properties) {
         Ok(config) => config,
         Err(e) => {
-            eprintln!("{}", crate::SimError::Config(e));
+            eprintln!("{}", SimError::Config(e));
             let _ = rng.tracer().close();
             return 1;
         }
@@ -221,39 +276,48 @@ fn simulate<R: SimRng, T: Into<Rc<Registry<R>>>>(
     };
     let mut sim = Sim::new(config, registry, rng, stdout, trace_step);
     sim.before_files = before_files;
-    let run = |sim: &mut Sim<R>| match engine::run(sim)? {
-        Some(_) => sim.final_checkpoint(),
-        None => Ok(()),
-    };
-    let mut code = match catch_unwind(AssertUnwindSafe(|| run(&mut sim))) {
-        Ok(Ok(())) => 0,
+    sim.report_sink = on_report;
+    let mut code = match execute(&mut sim) {
+        Ok(Ok(_)) => 0,
         Ok(Err(e)) => {
             eprintln!("{e}");
             e.exit_code()
         }
         // the panic message is already on stderr; Java ends with an uncaught exception here
-        Err(panic) => match crate::SimError::of_panic(panic) {
-            // thrown where no `SimResult` could be returned
-            Ok(e) => {
-                eprintln!("{e}");
-                e.exit_code()
-            }
-            Err(_) => 1,
-        },
+        Err(_) => 1,
     };
     if let Err(e) = sim.finish() {
         eprintln!("peersim: {e}");
         code = code.max(1);
     }
-    let properties = sim.config.properties();
     // the reads of a failed run are incomplete
-    if code == 0
-        && !sim.compat_1_0_5
-        && Engine::of(|name| properties.contains_key(name)).is_some()
-    {
-        for name in properties.unread_overrides() {
-            eprintln!("peersim: {}", unread_warning(name));
+    if code == 0 {
+        for warning in unread_warnings(&sim) {
+            eprintln!("peersim: {warning}");
         }
     }
     code
+}
+
+/// Runs the simulator and returns the engine, or what a component panicked with.
+pub(crate) fn execute<R: SimRng>(
+    sim: &mut Sim<R>,
+) -> Result<SimResult<Option<Engine>>, Box<dyn Any + Send>> {
+    let run = AssertUnwindSafe(|| {
+        let engine = engine::run(sim)?;
+        if engine.is_some() {
+            sim.final_checkpoint()?;
+        }
+        Ok(engine)
+    });
+    // an error may be thrown where no `SimResult` could be returned
+    catch_unwind(run).or_else(|panic| SimError::of_panic(panic).map(Err))
+}
+
+pub(crate) fn unread_warnings<R: SimRng>(sim: &Sim<R>) -> Vec<String> {
+    let properties = sim.config.properties();
+    if sim.compat_1_0_5 || Engine::of(|name| properties.contains_key(name)).is_none() {
+        return Vec::new();
+    }
+    properties.unread_overrides().into_iter().map(unread_warning).collect()
 }

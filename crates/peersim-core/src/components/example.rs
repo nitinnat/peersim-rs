@@ -6,6 +6,7 @@ use crate::error::SimResult;
 use crate::local::{LocalCtx, LocalProtocol};
 use crate::network::NodeId;
 use crate::protocol::{CdProtocol, Control, Event, Pid, Protocol, SingleValue};
+use crate::results::stats_columns;
 use crate::sim::{Sim, SimRng};
 
 /// Averaging by pairwise exchange: a node and a random neighbour both take their mean.
@@ -95,6 +96,7 @@ impl<R: SimRng> Control<R> for AverageObserver {
             sim.time(),
             stats_string(&stats.to_fields())
         ));
+        sim.report(&self.name, stats_columns(&stats));
         Ok(stats.std() <= self.accuracy)
     }
 }

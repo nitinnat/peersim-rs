@@ -92,10 +92,10 @@ Version 0.2.0 has binaries only for Linux, so on a Mac Homebrew downloads Rust a
 
 Without Homebrew, unpack an archive from the [latest release](https://github.com/nitinnat/peersim-rs/releases/latest). The Linux binaries, for ARM64 and x86-64, need glibc 2.34 or later, as in Ubuntu 22.04, Debian 12 or RHEL 9. macOS blocks binaries that a browser downloaded until you run `xattr -d com.apple.quarantine` on them.
 
-With a [Rust toolchain](https://rustup.rs), install the four commands from a clone:
+With a [Rust toolchain](https://rustup.rs), install the five commands from a clone:
 
 ```sh
-cargo install --locked --path crates/peersim-cli     # peersim
+cargo install --locked --path crates/peersim-cli     # peersim, peersim-plot
 cargo install --locked --path crates/peersim-range   # rangesim, checkconfig
 cargo install --locked --path crates/peersim-trace   # tracediff
 ```
@@ -108,6 +108,7 @@ Without Rust, use the Docker command above. It leaves Linux binaries in `target/
 | --- | --- |
 | `peersim <config> [key=value ...]` | Runs a simulation, with optional property overrides. |
 | `rangesim [--jobs N] <config> [key=value ...]` | Runs a parameter sweep ([example](crates/peersim-range/tests/sweep.conf)) on all cores, or `N` points at a time. Exits with 1 if any run failed or a range has no values. |
+| `peersim-plot <results>` | Draws a chart from a [results file](#results-as-a-table). |
 | `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. It builds and initializes the network but runs no controls, so it misses errors that show up only when they run. It leaves files alone. Exits with 1 if there is any error. |
 | `tracediff <a> <b>` | Finds the first difference between two [traces](#comparing-two-runs). |
 
@@ -140,6 +141,31 @@ control.avgo.protocol avg
 ```
 
 The [corpus](oracle/corpus/configs) has examples of every stock component. File paths inside a configuration are relative to the directory you run from, so run examples that use `corpus/data/` from `oracle/`.
+
+### Results as a table
+
+`--results FILE` before the configuration makes `peersim` and `rangesim` also write what the observers print to a table with named columns. Stdout stays as it is. This sweep runs 3 numbers of neighbors with 5 seeds each:
+
+```sh
+rangesim --results sweep.csv oracle/corpus/configs/cd_basic.txt 'range.k=init.rnd.k;2,5,20' 'range.s=random.seed;1:5'
+head -3 sweep.csv
+peersim-plot --y variance --log sweep.csv   # writes sweep.svg
+```
+
+```text
+experiment,init.rnd.k,random.seed,time,control,min,max,n,average,variance,min_count,max_count
+1,2,1,0,control.avgo,1.0,100.0,100,50.5,841.6666666666667,1,1
+1,2,1,1,control.avgo,17.75,77.0,100,50.5,180.8212496054294,2,1
+```
+
+<img alt="Line chart of the variance over time on a logarithmic axis, with one line for each number of neighbors. With 20 neighbors it falls fastest." src="docs/assets/results-example.svg" width="640">
+
+- The name has to end in `.csv` or `.jsonl`, which gives one JSON object per line. The rows are the same for any number of jobs.
+- All controls share the table. In CSV, the cells of columns that a control does not have are empty. An observer that prints a list, such as `ValueDumper`, adds a row per item. `GraphPrinter` and `InetObserver` add none, because they write whole graphs in formats of their own.
+- `experiment` counts from 1. If a run fails, the rows from before the failure are kept.
+- `peersim-plot` averages runs that differ only in the seed or the experiment. `--x init.rnd.k` draws the values at the end of each run against a parameter. `peersim-plot --help` lists the options.
+
+Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.rs). A Rust program can run a simulation with `peersim_core::results::run` or a sweep with `peersim_range::sweep::points` and get the rows back without files.
 
 ### Comparing two runs
 

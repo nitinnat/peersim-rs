@@ -22,6 +22,7 @@ impl<R: SimRng> Control<R> for Agreement {
         let max = values().fold(f64::NEG_INFINITY, f64::max);
         let holders = values().filter(|&value| value == max).count();
         sim.println(format_args!("{}: {} {holders}", self.prefix, sim.time()));
+        sim.report(&self.prefix, [("holders", holders.into()), ("max", max.into())]);
         Ok(holders == sim.network.size())
     }
 }
