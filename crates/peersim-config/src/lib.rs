@@ -3,10 +3,17 @@
 //! Behaviour follows the Java original including its quirks; `tests/vectors.rs`
 //! checks it against outputs of the real classes.
 
+macro_rules! eprintln {
+    ($($line:tt)*) => {
+        crate::log::line(format_args!($($line)*))
+    };
+}
+
 mod class;
 mod config;
 mod fast;
 mod jep;
+pub mod log;
 mod props;
 
 pub use class::{short_class_name, ClassRegistry};

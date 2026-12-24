@@ -437,3 +437,15 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - At 250,000 nodes in default mode, `cd_basic` takes 56.0 ms (60.9 ms before, 41 alternating runs) and `ed_basic` 1.11 s (1.11 s before, 21 runs). `--results` adds less than 1%, which is within the noise.
 - A sweep of 5,000 runs with 1,000 nodes takes 0.14 s, or 0.31 s with a CSV file of 75,000 rows.
 - Stdout, stderr, exit codes and full traces of all 168 corpus entries equal those of c1baffc in both modes, with and without `--results`. The full suite passed, and 3,000 random configurations (`results93`) had no differences from Java, with 55 skipped.
+
+## 2026-12-23 — Python package
+
+- `python` holds the package `peersim` (#94), built with PyO3 and maturin. One abi3 wheel per platform covers Python 3.10 and later. The functions run `results::run` and `sweep::points` without the GIL.
+- It is a Cargo workspace of its own with its own `Cargo.lock`, because `cargo build --workspace` would otherwise need a Python to link to. A release has to set the version in `python/Cargo.toml` too.
+- `python/glue` (crate `peersim-python`) has all of the code, and the macro `module!` turns any `Components` into an extension module. The wheel is that macro with the stock components, and users build their own the same way. There is no Python code, so nothing else has to be copied.
+- `Results` stores a dictionary of columns, which pandas and Polars take directly. Each column has one type, because Polars refuses mixed ones: text if there is any, or else floats. `pandas.read_csv` does the same with the CSV. `Table` and the package share the column names (`results::Header`).
+- `Outcome::stderr` is new: the log of a run. `peersim_config::log` collects it per thread, also the lines of the configuration parser, which went to the process's stderr before. The package adds the messages of panics. The warning about directed graphs in Chaco format moved from `peersim-graph` to `GraphPrinter`.
+- Ctrl-C is checked between the points of a sweep. A single run cannot be stopped midway. Panics become exceptions. `exit`, failed allocations and aborts still end Python, so `Results` and `SimulationError` can be pickled to run simulations in a child process.
+- `PyErr::new_type` of PyO3 0.30.1 frees the dictionary it is given while the type still uses it, which crashed Python. The attribute is now set afterwards.
+- `python/test.sh` builds the wheel and tests it on Python 3.10 and 3.14. For every corpus configuration, in both modes, the dataframe, stdout, log and error equal those of `peersim --results`, and sweeps equal `rangesim --results`. The stubs are checked with `stubtest`.
+- `.github/workflows/python.yml` does this on Linux and macOS, ARM64 and x86-64, and keeps the wheels as artifacts. Nothing is published.

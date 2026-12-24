@@ -1,0 +1,38 @@
+[build-system]
+requires = ["maturin>=1.14,<2"]
+build-backend = "maturin"
+
+[project]
+name = "peersim"
+dynamic = ["version"]
+description = "A fast peer-to-peer network simulator that runs PeerSim configurations and returns dataframes"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-2.0-only"
+license-files = ["LICENSE", "NOTICE"]
+keywords = ["peersim", "simulation", "peer-to-peer", "gossip", "networks"]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.optional-dependencies]
+pandas = ["pandas"]
+polars = ["polars"]
+
+[project.urls]
+Repository = "https://github.com/nitinnat/peersim-rs"
+
+[dependency-groups]
+test = ["mypy", "pandas", "pandas-stubs", "polars", "pytest"]
+
+[tool.maturin]
+locked = true
+strip = true
+
+[tool.pytest.ini_options]
+filterwarnings = ["ignore:The 'float_precision' argument"]

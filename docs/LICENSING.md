@@ -8,6 +8,11 @@ compatible license.
 Apache 2.0 remains a possible later license. The rest of this document records
 where the code comes from and what that change would need.
 
+The Python package in [`python`](../python) has a lock file of its own. It adds PyO3 and the
+crates it needs, which offer MIT. The exceptions run only while PyO3 is built and are not part of
+the package: `target-lexicon` (Apache 2.0 with the LLVM exception) and data in `unicode-ident`
+(Unicode 3.0).
+
 ## Java reference
 
 `oracle/prepare.sh` downloads the official PeerSim 1.0.5 archive and checks its

@@ -112,12 +112,9 @@ pub fn write_ucinet_dl_matrix<G: Graph + ?Sized, W: Write + ?Sized>(
     writeln!(out)
 }
 
-/// Chaco. The edge count is half the sum of the degrees; a directed graph gets a warning on
-/// stderr and is written anyway.
+/// Chaco. The edge count is half the sum of the degrees, also in a directed graph, which the
+/// format is not meant for.
 pub fn write_chaco<G: Graph + ?Sized, W: Write + ?Sized>(g: &G, out: &mut W) -> io::Result<()> {
-    if g.directed() {
-        eprintln!("warning: you're saving a directed graph in Chaco format");
-    }
     let mut edges = 0i64;
     for i in 0..g.size() {
         edges += g.neighbours(i).len() as i64;
