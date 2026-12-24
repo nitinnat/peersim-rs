@@ -280,3 +280,23 @@ fn wrong_parameters_are_named() {
         assert!(error.message().contains(parameter), "{}", error.message());
     }
 }
+
+#[test]
+fn observers_report_what_they_print() {
+    let file = format!("{}/configs/kademlia_churn.txt", env!("CARGO_MANIFEST_DIR"));
+    let args = [file, "network.size=100".into()];
+    let outcome = results::run::<Library>(Properties::from_args(&args, false).unwrap().properties);
+    outcome.result.unwrap();
+    let printed: Vec<_> = outcome.stdout.lines().filter(|line| line.starts_with("control.")).collect();
+    let line = |row: &Row| {
+        let values: String = row.values.iter().map(|(_, value)| format!(" {value}")).collect();
+        format!("{}: {}{values}", row.control, row.time)
+    };
+    assert_eq!(outcome.rows.iter().map(line).collect::<Vec<_>>(), printed);
+    let columns = |control: &str| -> Vec<_> {
+        let row = outcome.rows.iter().find(|row| row.control == control).unwrap();
+        row.values.iter().map(|(name, _)| name.as_str()).collect()
+    };
+    assert_eq!(columns("control.tables"), ["nodes", "contacts", "live", "filled"]);
+    assert_eq!(columns("control.lookups")[..5], ["lookups", "given_up", "success", "hops", "max_hops"]);
+}

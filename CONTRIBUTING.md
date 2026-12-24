@@ -23,9 +23,17 @@ Bug reports, fixes and new test configurations are welcome.
    conformance/verify.sh --jobs 6
    ```
 
-5. Open a pull request. CI runs the same suite on Linux ARM64.
+5. Open a pull request. CI runs the same suite on Linux ARM64 and x86-64.
 
 For performance changes, include results from `bench/run.sh` before and after.
+
+## Releasing
+
+1. Set the new version in every `Cargo.toml` and `Cargo.lock`, and merge that.
+2. Push the tag `vX.Y.Z`. The release workflow builds the archives, compares their results on all platforms and creates a draft release. To try it without a release, run the workflow by hand.
+3. Write the notes and publish the draft.
+4. Copy `peersim.rb` from the `release` artifact of that run to `Formula/peersim.rb` and merge that. Update the installation section of the README if it names a version.
+5. For crates.io, run the "Publish crates" workflow on the tag with `publish` checked. It needs the repository secret `CARGO_REGISTRY_TOKEN`. If it stops halfway, run it again.
 
 ## License
 

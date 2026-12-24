@@ -5,6 +5,10 @@ edition = "2021"
 description = "Parameter sweeps and configuration checks for PeerSim simulations"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories = ["simulation", "command-line-utilities"]
 
 [dependencies]
 peersim-config = { version = "0.2.0", path = "../peersim-config" }

@@ -5,6 +5,8 @@
 //! runs several points at once, each in a process of its own unless
 //! [`Components::REUSE_PROCESS`](peersim_core::cli::Components::REUSE_PROCESS) is set. Components
 //! that write a file should create it with [`Sim::create_file`](peersim_core::Sim::create_file).
+//!
+//! [`sweep::points`] runs a sweep in threads of the calling process and returns its results.
 
 pub mod check;
 mod pool;

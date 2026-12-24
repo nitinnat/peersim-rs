@@ -234,3 +234,20 @@ fn sweeps_the_protocol_library() {
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(stdout.contains("protocol.dht.k 2 ") && stdout.contains("protocol.dht.k 4 "), "{stdout}");
 }
+
+#[test]
+fn the_note_on_jvm_options_comes_before_an_error_of_the_seed() {
+    for compat in ["", "1.0.5"] {
+        for (setting, error) in [
+            ("random=1", "Exception in thread"),
+            ("random.seed=1+", "rangesim: "),
+        ] {
+            let result = sweep_in_mode(compat, &["jvm.options=-Xmx1g", setting]);
+            assert_eq!(result.status.code(), Some(1));
+            let stderr = String::from_utf8(result.stderr).unwrap();
+            let note = stderr.find("rangesim: jvm.options applies only to Java");
+            let error = stderr.rfind(error);
+            assert!(note.is_some() && note < error, "{setting}: {stderr}");
+        }
+    }
+}

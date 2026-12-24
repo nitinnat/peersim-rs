@@ -61,30 +61,31 @@
 //! answers. With 1 it has to reach the closest node. More of them stand for a value stored at
 //! that many nodes.
 //!
-//! `KademliaObserver` prints its name and, separated by spaces:
+//! `KademliaObserver` prints its name, the time and these values, separated by spaces. The names
+//! are those of the columns in a table written with `--results`.
 //!
-//! 1. the time
-//! 2. lookups that ended
-//! 3. lookups that were given up, because the node that ran it or all replicas left
-//! 4. the share of successful lookups among those that ended
-//! 5. mean hops to the first replica that answered. A contact from the node's own table is one
-//!    hop away, and one that it learns from a node `h` hops away is `h + 1`
-//! 6. the most hops of a lookup
-//! 7. mean, 8. median and 9. 95th percentile of the time from the start of the lookup to that
-//!    answer
-//! 10. mean requests per lookup
-//! 11. mean requests per lookup that were not answered in time while it ran
+//! | Column | Value |
+//! | --- | --- |
+//! | `lookups` | Lookups that ended |
+//! | `given_up` | Lookups that were given up, because the node that ran it or all replicas left |
+//! | `success` | The share of successful lookups among those that ended |
+//! | `hops` | Mean hops to the first replica that answered. A contact from the node's own table is one hop away, and one that it learns from a node `h` hops away is `h + 1` |
+//! | `max_hops` | The most hops of a lookup |
+//! | `latency` | Mean time from the start of the lookup to that answer |
+//! | `latency_median`, `latency_p95` | Its median and 95th percentile |
+//! | `requests` | Mean requests per lookup |
+//! | `timeouts` | Mean requests per lookup that were not answered in time while it ran |
 //!
-//! 5 to 9 are for successful lookups. `NaN` means that there were none.
+//! The hops and latencies are of successful lookups. `NaN` means that there were none.
 //!
-//! `KademliaTables` prints its name and:
+//! `KademliaTables` does the same with:
 //!
-//! 1. the time
-//! 2. nodes that are up
-//! 3. mean contacts per node, without replacement caches
-//! 4. the share of contacts that are up
-//! 5. how full the buckets are: contacts that are up, as a share of what they could hold, which
-//!    is `k` or all nodes that belong there if they are fewer
+//! | Column | Value |
+//! | --- | --- |
+//! | `nodes` | Nodes that are up |
+//! | `contacts` | Mean contacts per node, without replacement caches |
+//! | `live` | The share of contacts that are up |
+//! | `filled` | How full the buckets are: contacts that are up, as a share of what they could hold, which is `k` or all nodes that belong there if they are fewer |
 //!
 //! # Differences from the paper
 //!

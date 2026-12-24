@@ -11,7 +11,7 @@
   <a href="LICENSE"><img alt="License: GPL v2" src="https://img.shields.io/badge/license-GPL_v2-blue"></a>
   <a href="https://peersim.sourceforge.net/"><img alt="Reference: PeerSim 1.0.5" src="https://img.shields.io/badge/reference-PeerSim_1.0.5-475569"></a>
   <a href="https://www.rust-lang.org/"><img alt="Built with Rust" src="https://img.shields.io/badge/built_with-Rust-b7410e?logo=rust"></a>
-  <img alt="Platform: Linux ARM64" src="https://img.shields.io/badge/verified_on-Linux_ARM64-2563eb">
+  <img alt="Platforms: Linux ARM64 and x86-64" src="https://img.shields.io/badge/verified_on-Linux_ARM64_%7C_x86--64-2563eb">
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@ The [benchmarks](#benchmarks) have every size.
 ### When to use the Java version
 
 - Your experiment depends on your own Java protocol classes. They need a Rust implementation to run here.
-- You are not on Linux ARM64 and need floating-point output identical to Java's. That is the only platform checked so far.
+- You need results identical to those of Java on an x86-64 machine down to the last bit. Java's own `Math` functions [differ between processors](docs/QUIRKS.md#platform), and the Rust version follows ARM64.
 
 ## Quick start
 
@@ -82,17 +82,26 @@ control.avgo: 14 50.368413305980404 50.60854932594916 1000 50.50000000000003 6.8
 
 ## Installation
 
-The [latest release](https://github.com/nitinnat/peersim-rs/releases/latest) has Linux binaries for ARM64 and x86-64. They need glibc 2.34 or later, as in Ubuntu 22.04, Debian 12 or RHEL 9.
-
-With a [Rust toolchain](https://rustup.rs), install the four commands from a clone:
+With [Homebrew](https://brew.sh), on macOS or Linux:
 
 ```sh
-cargo install --locked --path crates/peersim-cli     # peersim
+brew tap nitinnat/peersim-rs https://github.com/nitinnat/peersim-rs
+brew install nitinnat/peersim-rs/peersim
+```
+
+Version 0.2.0 has binaries only for Linux, so on a Mac Homebrew downloads Rust and builds it. Later releases will have Mac binaries too. `peersim-plot` and `--results` came after 0.2.0 and need a build from a clone.
+
+Without Homebrew, unpack an archive from the [latest release](https://github.com/nitinnat/peersim-rs/releases/latest). The Linux binaries, for ARM64 and x86-64, need glibc 2.34 or later, as in Ubuntu 22.04, Debian 12 or RHEL 9. macOS blocks binaries that a browser downloaded until you run `xattr -d com.apple.quarantine` on them.
+
+With a [Rust toolchain](https://rustup.rs), install the five commands from a clone:
+
+```sh
+cargo install --locked --path crates/peersim-cli     # peersim, peersim-plot
 cargo install --locked --path crates/peersim-range   # rangesim, checkconfig
 cargo install --locked --path crates/peersim-trace   # tracediff
 ```
 
-Without one, use the Docker command above. It leaves Linux binaries in `target/release`.
+Without Rust, use the Docker command above. It leaves Linux binaries in `target/release`.
 
 ## Usage
 
@@ -100,6 +109,7 @@ Without one, use the Docker command above. It leaves Linux binaries in `target/r
 | --- | --- |
 | `peersim <config> [key=value ...]` | Runs a simulation, with optional property overrides. |
 | `rangesim [--jobs N] <config> [key=value ...]` | Runs a parameter sweep ([example](crates/peersim-range/tests/sweep.conf)) on all cores, or `N` points at a time. Exits with 1 if any run failed or a range has no values. |
+| `peersim-plot <results>` | Draws a chart from a [results file](#results-as-a-table). |
 | `checkconfig <config> [key=value ...]` | Lists the properties a configuration reads, the defaults it uses and the errors it finds, without running the simulation. It builds and initializes the network but runs no controls, so it misses errors that show up only when they run. It leaves files alone. Exits with 1 if there is any error. |
 | `tracediff <a> <b>` | Finds the first difference between two [traces](#comparing-two-runs). |
 
@@ -132,6 +142,31 @@ control.avgo.protocol avg
 ```
 
 The [corpus](oracle/corpus/configs) has examples of every stock component. File paths inside a configuration are relative to the directory you run from, so run examples that use `corpus/data/` from `oracle/`.
+
+### Results as a table
+
+`--results FILE` before the configuration makes `peersim` and `rangesim` also write what the observers print to a table with named columns. Stdout stays as it is. This sweep runs 3 numbers of neighbors with 5 seeds each:
+
+```sh
+rangesim --results sweep.csv oracle/corpus/configs/cd_basic.txt 'range.k=init.rnd.k;2,5,20' 'range.s=random.seed;1:5'
+head -3 sweep.csv
+peersim-plot --y variance --log sweep.csv   # writes sweep.svg
+```
+
+```text
+experiment,init.rnd.k,random.seed,time,control,min,max,n,average,variance,min_count,max_count
+1,2,1,0,control.avgo,1.0,100.0,100,50.5,841.6666666666667,1,1
+1,2,1,1,control.avgo,17.75,77.0,100,50.5,180.8212496054294,2,1
+```
+
+<img alt="Line chart of the variance over time on a logarithmic axis, with one line for each number of neighbors. With 20 neighbors it falls fastest." src="docs/assets/results-example.svg" width="640">
+
+- The name has to end in `.csv` or `.jsonl`, which gives one JSON object per line. The rows are the same for any number of jobs.
+- All controls share the table. In CSV, the cells of columns that a control does not have are empty. An observer that prints a list, such as `ValueDumper`, adds a row per item. `GraphPrinter` and `InetObserver` add none, because they write whole graphs in formats of their own.
+- `experiment` counts from 1. If a run fails, the rows from before the failure are kept.
+- `peersim-plot` averages runs that differ only in the seed or the experiment. `--x init.rnd.k` draws the values at the end of each run against a parameter. `peersim-plot --help` lists the options.
+
+Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.rs). A Rust program can run a simulation with `peersim_core::results::run` or a sweep with `peersim_range::sweep::points` and get the rows back without files.
 
 ### Comparing two runs
 
@@ -188,7 +223,7 @@ peersim crates/peersim-protocols/configs/kademlia.txt
 ```
 
 ```text
-control.lookups: 10000 962 0 1 2.453222453222453 4 268.68087318087316 266 383 23.033264033264032 0
+control.lookups: 10000 962 0 1.0 2.453222453222453 4 268.68087318087316 266 383 23.033264033264032 0.0
 ...
 ```
 
@@ -286,7 +321,7 @@ By default, a few [PeerSim bugs are fixed](docs/ROADMAP.md#fixed), so runs that 
 PEERSIM_COMPAT=1.0.5 peersim config.txt
 ```
 
-The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JDK 21, Linux ARM64.
+The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JDK 21. All ran on Linux ARM64. CI repeats all but the generated configurations on x86-64 too.
 
 | Check | Result |
 | --- | --- |
@@ -297,7 +332,7 @@ The checks below run in that mode against the unmodified PeerSim 1.0.5 jar on JD
 
 The generated configurations include many invalid ones: 49,904 of the agreements are successful runs and 48,543 are runs that both versions reject with the same error. Of the 1,549 exclusions, 1,094 had no seed or gave different output on two Java runs, and all of them agreed once replayed with a fixed seed. The rest include Java timeouts, memory failures and JVM-specific output. The [baseline](conformance/results/stock100k-baseline.txt) and [follow-up](conformance/results/stock100k-closeout.txt) reports give the full breakdown.
 
-[Known differences](docs/QUIRKS.md) cover JVM memory readings, object identities and some diagnostics. Floating-point results can vary between processor architectures, so compare stored traces on Linux ARM64.
+[Known differences](docs/QUIRKS.md) cover JVM memory readings, object identities and some diagnostics. The Rust version gives the same output on ARM64 and x86-64, but [Java does not always](docs/QUIRKS.md#platform). In traces, the sign of a NaN can differ.
 
 Run the whole suite, or look into one case (needs Docker, Bash, curl, unzip and shasum):
 

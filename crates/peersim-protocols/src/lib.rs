@@ -30,6 +30,8 @@
 //! - Classes are called `protocols.<module>.<Class>`. Configurations usually give only the last
 //!   part, so it has to be unlike all others: the class of the protocol has its name, and those
 //!   of its controls and observers start with it, such as `Kademlia` and `KademliaObserver`.
+//! - An observer prints its name, the time and its values, and reports the same values with
+//!   column names for `--results`.
 //! - Random numbers come from `sim.rng` or the context of the handler only, so that the seed
 //!   fixes a run.
 //! - [`Library`] keeps the reuse of memory under churn switched on, so all components have to
@@ -44,7 +46,7 @@
 pub mod kademlia;
 
 use peersim_core::cli::Components;
-use peersim_core::{Registry, SimRng};
+use peersim_core::{Registry, Sim, SimRng, Value};
 
 /// All protocols of this crate.
 pub struct Library;
@@ -57,4 +59,14 @@ impl Components for Library {
         kademlia::register(registry);
         registry.reuse_slots = reuse_slots;
     }
+}
+
+/// Prints a line of an observer, and reports it with the names of the columns.
+fn observe<R: SimRng, const N: usize>(sim: &mut Sim<R>, name: &str, columns: [(&'static str, Value); N]) {
+    let mut line = format!("{name}: {}", sim.time());
+    for (_, value) in &columns {
+        line += &format!(" {value}");
+    }
+    sim.println(line);
+    sim.report(name, columns);
 }

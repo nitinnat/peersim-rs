@@ -21,8 +21,7 @@ control.load.protocol dht
 control.load.count 10
 control.load.step 100
 
-# time, lookups, given up, success, hops (mean, max), latency (mean, median, 95%),
-# requests and timeouts per lookup
+# time lookups given_up success hops max_hops latency latency_median latency_p95 requests timeouts
 control.lookups KademliaObserver
 control.lookups.protocol dht
 control.lookups.from 10000

@@ -9,6 +9,7 @@ use crate::protocol::{
     Control, Event, Linkable, NextCycleEvent, NodeInitializer, Pid, Protocol, SingleValue,
 };
 use crate::registry::{ClassEntry, Ctor, Registry};
+use crate::results::Row;
 use peersim_javarand::{JavaRandom, Observer, RandomSource};
 use peersim_config::{Config, ConfigError, FastConfig, LoadError, Properties};
 use peersim_kernel::prefetch::prefetch_ref;
@@ -157,6 +158,8 @@ impl<R: SimRng> Protocols<R> {
         &self.names[pid]
     }
 
+    #[cold]
+    #[inline(never)]
     fn missing(&self, pid: Pid) -> SimError {
         if self.no_prototype {
             return SimError::null_pointer(
@@ -177,6 +180,8 @@ impl<R: SimRng> Protocols<R> {
 
     /// The error of reaching for the column `pid` as a `to` when it cannot be had: the
     /// failing Java cast if the column is running and its class is no `to`.
+    #[cold]
+    #[inline(never)]
     fn cast_error(&self, pid: Pid, to: &str, is: fn(&ClassInfo<R>) -> bool) -> SimError {
         match (self.columns.get(pid), self.classes.get(pid)) {
             (Some(None), Some(info)) if !self.no_prototype && !is(info) => {
@@ -503,6 +508,9 @@ pub struct Sim<R: SimRng> {
     statics: HashMap<TypeId, Box<dyn Any>>,
     out: Out,
     pub(crate) before_files: Option<Box<dyn FnOnce()>>,
+    pub(crate) report_sink: Option<Box<dyn FnMut(Row)>>,
+    /// Counts from 1.
+    pub(crate) experiment: i32,
     trace_step: i64,
 }
 
@@ -584,6 +592,8 @@ impl<R: SimRng> Sim<R> {
                 tags: None,
             },
             before_files: None,
+            report_sink: None,
+            experiment: 1,
             trace_step,
         }
     }

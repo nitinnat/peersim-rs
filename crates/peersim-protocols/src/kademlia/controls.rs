@@ -1,5 +1,6 @@
 use super::table::Digits;
 use super::{int_in, positive_time, Kademlia, Message};
+use crate::observe;
 use peersim_core::*;
 use std::collections::BinaryHeap;
 
@@ -219,38 +220,35 @@ impl Observer {
 }
 
 /// The value that the share `p` of `sorted` is not larger than.
-fn percentile(sorted: &[i64], p: f64) -> f64 {
+fn percentile(sorted: &[i64], p: f64) -> Value {
     let rank = (p * sorted.len() as f64).ceil() as usize;
-    sorted.get(rank.saturating_sub(1)).map_or(f64::NAN, |&value| value as f64)
+    sorted.get(rank.saturating_sub(1)).map_or(f64::NAN.into(), |&value| value.into())
 }
 
 impl<R: SimRng> Control<R> for Observer {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
         let results = protocol(sim, self.pid)?.results();
         let ended = &results.ended[self.ended..];
-        let given_up = results.given_up - self.given_up;
-        let lookups = ended.len() as f64;
-        let requests = ended.iter().map(|o| f64::from(o.requests)).sum::<f64>() / lookups;
-        let timeouts = ended.iter().map(|o| f64::from(o.timeouts)).sum::<f64>() / lookups;
+        let mean = |sum: f64, count: usize| Value::from(sum / count as f64);
         let found: Vec<_> = ended.iter().filter_map(|o| o.found).collect();
         let mut latency: Vec<_> = found.iter().map(|f| f.latency).collect();
         latency.sort_unstable();
-        let successes = found.len() as f64;
-        let line = format!(
-            "{}: {} {lookups} {given_up} {} {} {} {} {} {} {requests} {timeouts}",
-            self.prefix,
-            sim.time(),
-            successes / lookups,
-            found.iter().map(|f| f64::from(f.hops)).sum::<f64>() / successes,
-            found.iter().map(|f| f64::from(f.hops)).fold(f64::NAN, f64::max),
-            latency.iter().map(|&l| l as f64).sum::<f64>() / successes,
-            percentile(&latency, 0.5),
-            percentile(&latency, 0.95),
-        );
+        let columns = [
+            ("lookups", ended.len().into()),
+            ("given_up", (results.given_up - self.given_up).into()),
+            ("success", mean(found.len() as f64, ended.len())),
+            ("hops", mean(found.iter().map(|f| f64::from(f.hops)).sum(), found.len())),
+            ("max_hops", found.iter().map(|f| f.hops).max().map_or(f64::NAN.into(), Value::from)),
+            ("latency", mean(latency.iter().map(|&l| l as f64).sum(), found.len())),
+            ("latency_median", percentile(&latency, 0.5)),
+            ("latency_p95", percentile(&latency, 0.95)),
+            ("requests", mean(ended.iter().map(|o| f64::from(o.requests)).sum(), ended.len())),
+            ("timeouts", mean(ended.iter().map(|o| f64::from(o.timeouts)).sum(), ended.len())),
+        ];
         self.ended = results.ended.len();
         self.given_up = results.given_up;
         drop(results);
-        sim.println(line);
+        observe(sim, &self.prefix, columns);
         Ok(false)
     }
 }
@@ -283,17 +281,14 @@ impl<R: SimRng> Control<R> for Tables {
             }
             possible += buckets(kademlia.digits, own, &sorted).map(|(_, nodes)| nodes.len().min(kademlia.k)).sum::<usize>();
         }
-        let ratio = |a: usize, b: usize| a as f64 / b as f64;
-        let line = format!(
-            "{}: {} {} {} {} {}",
-            self.prefix,
-            sim.time(),
-            sorted.len(),
-            ratio(contacts, sorted.len()),
-            ratio(up, contacts),
-            ratio(up, possible),
-        );
-        sim.println(line);
+        let ratio = |a: usize, b: usize| Value::from(a as f64 / b as f64);
+        let columns = [
+            ("nodes", sorted.len().into()),
+            ("contacts", ratio(contacts, sorted.len())),
+            ("live", ratio(up, contacts)),
+            ("filled", ratio(up, possible)),
+        ];
+        observe(sim, &self.prefix, columns);
         Ok(false)
     }
 }

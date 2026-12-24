@@ -5,6 +5,10 @@ edition = "2021"
 description = "Graph algorithms, generators and file formats of PeerSim"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories = ["simulation", "algorithms"]
 
 [dependencies]
 peersim-javacoll = { version = "0.2.0", path = "../peersim-javacoll" }

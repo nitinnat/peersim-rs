@@ -5,6 +5,10 @@ edition = "2021"
 description = "Well-known peer-to-peer protocols for the PeerSim simulator, starting with Kademlia"
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 peersim-core = { version = "0.2.0", path = "../peersim-core" }

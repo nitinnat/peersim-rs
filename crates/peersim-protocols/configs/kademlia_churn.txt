@@ -38,15 +38,14 @@ control.load.protocol dht
 control.load.from 10*MINUTE
 control.load.step 1000
 
-# time, lookups, given up, success, hops (mean, max), latency (mean, median, 95%),
-# requests and timeouts per lookup
+# time lookups given_up success hops max_hops latency latency_median latency_p95 requests timeouts
 control.lookups KademliaObserver
 control.lookups.protocol dht
 control.lookups.from 20*MINUTE
 control.lookups.step 10*MINUTE
 control.lookups.FINAL
 
-# time, nodes, contacts per node, share that is up, share of the possible contacts
+# time nodes contacts live filled
 control.tables KademliaTables
 control.tables.protocol dht
 control.tables.from 10*MINUTE
