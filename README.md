@@ -297,7 +297,7 @@ cargo new mysim && cd mysim
 cargo add --git https://github.com/nitinnat/peersim-rs peersim-core
 ```
 
-This uses the `main` branch. For a fixed version, add `--tag v0.2.0` to `cargo add`. Release v0.1.0 has the old crate names, `pscore` and `psrange`.
+This uses the `main` branch. For a fixed version, add `--tag v0.3.0` to `cargo add`. Release v0.1.0 has the old crate names, `pscore` and `psrange`.
 
 You can also write the dependency into `Cargo.toml` yourself:
 

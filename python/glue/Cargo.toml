@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-peersim-config = { version = "0.2.0", path = "../../crates/peersim-config" }
-peersim-core = { version = "0.2.0", path = "../../crates/peersim-core" }
-peersim-range = { version = "0.2.0", path = "../../crates/peersim-range" }
+peersim-config = { version = "0.3.0", path = "../../crates/peersim-config" }
+peersim-core = { version = "0.3.0", path = "../../crates/peersim-core" }
+peersim-range = { version = "0.3.0", path = "../../crates/peersim-range" }
 pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
