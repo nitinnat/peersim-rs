@@ -34,6 +34,11 @@ fn try_s(f: impl FnOnce() -> String) -> String {
     attempt(f).unwrap_or_else(|| "EXC".into())
 }
 
+/// The bits of `d`, with one NaN: the sign of `0.0 / 0.0` depends on the processor.
+fn bits(d: f64) -> u64 {
+    if d.is_nan() { f64::NAN.to_bits() } else { d.to_bits() }
+}
+
 fn emit(s: &str) -> String {
     if s.len() <= 600 {
         return format!("={s}");
@@ -643,7 +648,7 @@ fn algorithms() {
                 }
                 b'c' => {
                     for i in 0..g.size() {
-                        res += &try_s(|| format!("{:x}", clustering(g, i, true).to_bits()));
+                        res += &try_s(|| format!("{:x}", bits(clustering(g, i, true))));
                         res.push(',');
                         if g.directed() {
                             break;
