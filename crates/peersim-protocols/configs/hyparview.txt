@@ -1,0 +1,62 @@
+# Broadcasts by flooding a HyParView overlay, of which 80% of the nodes fail at once.
+# This is the setting of the HyParView paper. Times are in milliseconds.
+SECOND 1000
+CYCLE 100*SECOND
+JOINED 5100*SECOND
+FAILURE JOINED+50*CYCLE
+random.seed 42
+simulation.endtime FAILURE+1500*SECOND
+network.size 10000
+
+protocol.net UniformRandomTransport
+protocol.net.mindelay 20
+protocol.net.maxdelay 100
+
+# 50 cycles after the joins, and none after the failure
+protocol.overlay HyParView
+protocol.overlay.transport net
+protocol.overlay.timeout 250
+protocol.overlay.active 5
+protocol.overlay.passive 30
+protocol.overlay.step CYCLE
+protocol.overlay.from JOINED
+protocol.overlay.until FAILURE
+
+# one after the other, as in the paper
+init.join HyParViewJoin
+init.join.protocol overlay
+init.join.within 5000*SECOND
+
+init.cycles CDScheduler
+init.cycles.protocol overlay
+init.cycles.randstart
+
+control.failure DynamicNetwork
+control.failure.add -0.8
+control.failure.at FAILURE
+
+# connections to nodes that are down break, also those that nobody sends over
+control.keepalive HyParViewKeepalive
+control.keepalive.protocol overlay
+control.keepalive.from FAILURE
+control.keepalive.step SECOND
+
+control.load HyParViewBroadcasts
+control.load.protocol overlay
+control.load.from FAILURE-100*SECOND
+control.load.step SECOND
+
+# time broadcasts reliability worst complete last_hop latency redundancy control
+control.broadcasts HyParViewObserver
+control.broadcasts.protocol overlay
+control.broadcasts.settle 10*SECOND
+control.broadcasts.from FAILURE-100*SECOND
+control.broadcasts.step 100*SECOND
+control.broadcasts.FINAL
+
+# time nodes active full isolated live mutual passive passive_live
+control.views HyParViewOverlay
+control.views.protocol overlay
+control.views.from FAILURE-100*SECOND
+control.views.step 100*SECOND
+control.views.FINAL

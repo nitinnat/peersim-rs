@@ -146,7 +146,7 @@ impl<R: SimRng> NodeInitializer<R> for Join {
 }
 
 /// A random node among the first `known` ones that is up.
-fn random_up<R: SimRng>(known: usize, sim: &mut Sim<R>) -> Option<NodeId> {
+pub(crate) fn random_up<R: SimRng>(known: usize, sim: &mut Sim<R>) -> Option<NodeId> {
     if known == 0 {
         return None;
     }
