@@ -4,6 +4,7 @@
 //! | Module | Protocol | Example |
 //! | --- | --- | --- |
 //! | [`kademlia`] | The Kademlia distributed hash table | [`configs/kademlia.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/kademlia.txt) |
+//! | [`chord`] | The Chord distributed hash table | [`configs/chord.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/chord.txt) |
 //!
 //! A program with components of its own adds these with
 //! [`Library::register`](peersim_core::cli::Components::register):
@@ -43,6 +44,7 @@
 //!   runs them and compares measurements with published results, with fixed seeds and with
 //!   limits that have room for another random stream.
 
+pub mod chord;
 pub mod kademlia;
 
 use peersim_core::cli::Components;
@@ -57,6 +59,7 @@ impl Components for Library {
     fn register<R: SimRng>(registry: &mut Registry<R>) {
         let reuse_slots = registry.reuse_slots;
         kademlia::register(registry);
+        chord::register(registry);
         registry.reuse_slots = reuse_slots;
     }
 }

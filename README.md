@@ -208,7 +208,7 @@ In the [measured workload](#in-time-windows) it is 1.4 times as fast as the norm
 
 The run is refused, with the reason, in these cases:
 
-- A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED` and `Kademlia` are, `SimpleNewscast` is not.
+- A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED`, `Kademlia` and `Chord` are, `SimpleNewscast` is not.
 - The transport is not a `UniformRandomTransport` with a `mindelay` of at least 1, or an `UnreliableTransport` over one.
 - It is a cycle-driven run, a traced run, or a run with `PEERSIM_COMPAT=1.0.5`.
 
@@ -228,6 +228,8 @@ control.lookups: 10000 962 0 1.0 2.453222453222453 4 268.68087318087316 266 383 
 ```
 
 All 962 lookups of the first ten seconds found the node closest to their key, on average after 2.5 hops and 269 ms. A [second example](crates/peersim-protocols/configs/kademlia_churn.txt) has nodes that join and leave, and lost messages. The parameters and output columns are in the documentation: `cargo doc --open -p peersim-protocols`.
+
+- [Chord](crates/peersim-protocols/src/chord/mod.rs): the ring with successor lists, finger tables and stabilization. Examples: [stable](crates/peersim-protocols/configs/chord.txt), [with churn](crates/peersim-protocols/configs/chord_churn.txt).
 
 ## Writing a protocol
 
