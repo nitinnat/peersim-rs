@@ -1,33 +1,34 @@
 class Peersim < Formula
   desc "Peer-to-peer network simulator that runs PeerSim configurations"
   homepage "https://github.com/nitinnat/peersim-rs"
-  # Release 0.2.0 has no binaries for macOS. Later formulas come from packaging/formula.sh.
-  url "https://github.com/nitinnat/peersim-rs/archive/refs/tags/v0.2.0.tar.gz"
-  sha256 "a9f05f631f6e016fd784c023663def245efe157055f5308aeda2e93f04989b24"
+  version "0.3.0"
   license "GPL-2.0-only"
 
   on_macos do
-    depends_on "rust" => :build
+    on_arm do
+      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-rs-v0.3.0-macos-aarch64.tar.gz"
+      sha256 "87f7b61ee0554eb82a976c0c956acab867c69009eb7add3631cd23b99480bb63"
+    end
+    on_intel do
+      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-rs-v0.3.0-macos-x86_64.tar.gz"
+      sha256 "5ade3d91fecc47a5bc2cd29f6f971d9c669f9dd0f46a7958431ec6ba072226d6"
+    end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.2.0/peersim-rs-v0.2.0-linux-aarch64.tar.gz"
-      sha256 "62745c9e48fce27a096355c963db6bcfa64b33e382c9ac4c46cfeffd00e559d7"
+      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-rs-v0.3.0-linux-aarch64.tar.gz"
+      sha256 "3fd2cc60767d3f3223322bb89349c88051c393ddc710d787e3ea594ad356d8c4"
     end
     on_intel do
-      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.2.0/peersim-rs-v0.2.0-linux-x86_64.tar.gz"
-      sha256 "e7805f5317704239c4525a0f34280a279f3da0ab66cb21356b4c8cc7a117447c"
+      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-rs-v0.3.0-linux-x86_64.tar.gz"
+      sha256 "9b4e460b8fa9d4ad735120c451b233bab421ff88e20eaae249a11fe258e17b66"
     end
   end
 
   def install
-    if OS.mac?
-      %w[cli range trace].each { |crate| system "cargo", "install", *std_cargo_args(path: "crates/peersim-#{crate}") }
-    else
-      bin.install "peersim", "rangesim", "checkconfig", "tracediff"
-      pkgshare.install "licenses"
-    end
+    bin.install "peersim", "peersim-plot", "rangesim", "checkconfig", "tracediff"
+    pkgshare.install "licenses"
   end
 
   test do

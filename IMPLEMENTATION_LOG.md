@@ -573,3 +573,9 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - `run` and `sweep` looked for Ctrl-C every 50 ms and not at the end, so one from the last 50 ms came out of the call as a plain `KeyboardInterrupt` without `results` (#125). Calls shorter than 50 ms never had them. They now look again once the results are built and after the warnings. An exception from inside a warning and a second Ctrl-C during the run get the results too.
 - `results` can still be missing if Python raises the exception before the first simulation starts (nothing ran), or in the few instructions between the last check and the next statement of the caller, which an extension module cannot close. The README and the docstrings say so. Python handles signals in its main thread only, so a call in another thread is never interrupted.
 - The tests of interrupts and of the GIL no longer use timers. A named pipe that the package or the simulation reads holds the call until the signal has arrived.
+
+## 2026-12-24 — Release v0.3.0
+
+- First release built by the release workflow: binaries for Linux and macOS on ARM64 and x86-64, and Python wheels. The first run needed its macOS ARM64 wheel job run again, because no runner was free.
+- The Homebrew formula now installs the released binaries on all four platforms.
+- Not published yet: the crates on crates.io and the package on PyPI. Both need a token of the owner.
