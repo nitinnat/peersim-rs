@@ -1,0 +1,63 @@
+# GossipSub with nodes that join and leave, and lost messages. Times are in milliseconds.
+MINUTE 60*1000
+random.seed 42
+simulation.endtime 60*MINUTE
+network.size 1000
+
+protocol.udp UniformRandomTransport
+protocol.udp.mindelay 20
+protocol.udp.maxdelay 100
+
+protocol.net UnreliableTransport
+protocol.net.transport udp
+protocol.net.drop 0.01
+
+protocol.links IdleProtocol
+
+protocol.pubsub GossipSub
+protocol.pubsub.linkable links
+protocol.pubsub.transport net
+protocol.pubsub.heartbeat 1000
+protocol.pubsub.d 6
+protocol.pubsub.px 16
+# a node that is gone is noticed after ten seconds
+protocol.pubsub.detect 10000
+
+init.a WireKOut
+init.a.protocol links
+init.a.k 10
+init.b GossipSubJoin
+init.b.protocol pubsub
+init.b.within MINUTE
+
+# every minute 1% of the nodes are replaced
+control.churn DynamicNetwork
+control.churn.add 0.01
+control.churn.substitute
+control.churn.from 2*MINUTE
+control.churn.step MINUTE
+control.churn.init.0 RandNI
+control.churn.init.0.protocol links
+control.churn.init.0.k 10
+control.churn.init.1 GossipSubJoin
+control.churn.init.1.protocol pubsub
+
+control.load GossipSubPublish
+control.load.protocol pubsub
+control.load.from 2*MINUTE
+control.load.step 1000
+
+# time messages delivery complete hops max_hops latency latency_median latency_p99 max_latency
+# duplicates pulled grafts prunes ihaves iwants
+control.messages GossipSubObserver
+control.messages.protocol pubsub
+control.messages.from 10*MINUTE
+control.messages.step 10*MINUTE
+control.messages.FINAL
+
+# time subscribers connections degree min_degree max_degree mutual
+control.mesh GossipSubMesh
+control.mesh.protocol pubsub
+control.mesh.from 10*MINUTE
+control.mesh.step 10*MINUTE
+control.mesh.FINAL

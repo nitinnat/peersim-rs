@@ -443,6 +443,15 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
   | Churn | 100,000 | 522 s, 809 MiB | 404 s, 837 MiB |
 - Review found that a refresh made the next one skip its buckets, that one-by-one losses emptied the tables of networks with fewer than about 10 nodes, and an overflow of very long refresh periods. All fixed. The last contact of a node now stays until there is a replacement. Lookups of a node that is set down stay uncounted, which is documented.
 
+## 2026-12-23 — GossipSub
+
+- `protocols.gossipsub` in `peersim-protocols` (#92): GossipSub v1.0 with the v1.1 parts flood publishing, adaptive gossip, backoff and peer exchange, and `FloodSub` as the baseline. Peer scoring and all that depends on it is left out. Both are a `LocalProtocol`.
+- `linkable` gives the first connections only. A node keeps its own list, because connections have two ends and change, and a handler cannot change a linkable.
+- Every open message has a bit per node that should get it. So nodes that leave are told from nodes that miss a message, and memory does not grow with the length of a run. After the `deadline` only sums and histograms stay.
+- A node gets k - 2 duplicates with k mesh links, whatever the delays, and the tests hold this to 0.08. The published duplicates for D = 4 to 32 lie on a line that fits this too. Published latencies are higher than here (p99 of 139 ms against 75 ms for D = 8), and they fall less with D. The testbed ran real nodes with one fixed delay per node, and here there is no processing time.
+- In a star without peer exchange 58% of the deliveries succeed, which is the 1 - 0.75^3 that the specification computes.
+- An hour with churn, 100,000 nodes and one message per second takes 2,333 s and 248 MiB, or 1,188 s and 383 MiB in time windows (single runs, ARM64). 100 simulated hours with 1,000 nodes stay within 10 MiB.
+- The review found that a node that left between the deadline and the next observer run hid its miss, and that nodes after a run of unusable ones were drawn more often as publishers. Both are fixed. `random_up` of Kademlia draws in the same uneven way.
 ## 2026-12-23 — Chord
 
 - `protocols.chord.*` in `peersim-protocols` (#92): iterative lookups, successor lists, stabilization, joins, failures and leaves with a word (`ChordChurn`). It is a `LocalProtocol`. It shares the node IDs and parameter helpers of the Kademlia module.
