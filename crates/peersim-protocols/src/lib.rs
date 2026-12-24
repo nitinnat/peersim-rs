@@ -4,6 +4,7 @@
 //! | Module | Protocol | Example |
 //! | --- | --- | --- |
 //! | [`kademlia`] | The Kademlia distributed hash table | [`configs/kademlia.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/kademlia.txt) |
+//! | [`raft`] | The Raft consensus algorithm, for many small clusters | [`configs/raft.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/raft.txt) |
 //!
 //! A program with components of its own adds these with
 //! [`Library::register`](peersim_core::cli::Components::register):
@@ -44,6 +45,7 @@
 //!   limits that have room for another random stream.
 
 pub mod kademlia;
+pub mod raft;
 
 use peersim_core::cli::Components;
 use peersim_core::{Registry, Sim, SimRng, Value};
@@ -57,6 +59,7 @@ impl Components for Library {
     fn register<R: SimRng>(registry: &mut Registry<R>) {
         let reuse_slots = registry.reuse_slots;
         kademlia::register(registry);
+        raft::register(registry);
         registry.reuse_slots = reuse_slots;
     }
 }

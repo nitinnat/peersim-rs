@@ -1,0 +1,76 @@
+# Raft with crashes, partitions, lost messages and clients. The run fails if a safety property is
+# violated. Times are in milliseconds.
+SECOND 1000
+MINUTE 60*SECOND
+random.seed 42
+simulation.endtime 10*MINUTE
+network.size 100
+
+protocol.udp UniformRandomTransport
+protocol.udp.mindelay 1
+protocol.udp.maxdelay 40
+
+protocol.net UnreliableTransport
+protocol.net.transport udp
+protocol.net.drop 0.05
+
+protocol.raft Raft
+protocol.raft.transport net
+protocol.raft.mintimeout 150
+protocol.raft.maxtimeout 300
+protocol.raft.write 5
+
+init.clusters RaftInit
+init.clusters.protocol raft
+init.clusters.size 5
+
+control.clients RaftCommands
+control.clients.protocol raft
+control.clients.step 50
+
+# the leader, and any two servers at a time
+control.crash RaftCrash
+control.crash.protocol raft
+control.crash.mintime 100
+control.crash.maxtime 5*SECOND
+control.crash.step 5*SECOND
+
+control.crashes RaftCrash
+control.crashes.protocol raft
+control.crashes.target any
+control.crashes.servers 2
+control.crashes.share 0.5
+control.crashes.mintime 1
+control.crashes.maxtime 2*SECOND
+control.crashes.step 3*SECOND
+
+control.isolate RaftPartition
+control.isolate.protocol raft
+control.isolate.mintime 100
+control.isolate.maxtime 3*SECOND
+control.isolate.step 7*SECOND
+
+control.split RaftPartition
+control.split.protocol raft
+control.split.target any
+control.split.mintime 100
+control.split.maxtime 3*SECOND
+control.split.step 4*SECOND
+
+control.check RaftChecker
+control.check.protocol raft
+control.check.step 10*SECOND
+
+# time failovers downtime downtime_median downtime_p95 downtime_max elections terms other leaderless
+control.elections RaftObserver
+control.elections.protocol raft
+control.elections.from 5*MINUTE
+control.elections.step 5*MINUTE
+control.elections.FINAL
+
+# time submitted committed latency latency_median latency_p95 latency_max
+control.commits RaftCommits
+control.commits.protocol raft
+control.commits.from 5*MINUTE
+control.commits.step 5*MINUTE
+control.commits.FINAL

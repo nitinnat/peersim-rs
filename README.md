@@ -229,6 +229,8 @@ control.lookups: 10000 962 0 1.0 2.453222453222453 4 268.68087318087316 266 383 
 
 All 962 lookups of the first ten seconds found the node closest to their key, on average after 2.5 hops and 269 ms. A [second example](crates/peersim-protocols/configs/kademlia_churn.txt) has nodes that join and leave, and lost messages. The parameters and output columns are in the documentation: `cargo doc --open -p peersim-protocols`.
 
+[Raft](crates/peersim-protocols/src/raft/mod.rs) elects leaders and replicates logs in many small clusters at once, with crashes, partitions and a checker for its safety properties: `peersim crates/peersim-protocols/configs/raft.txt`.
+
 ## Writing a protocol
 
 Your protocols and controls go into a program of your own, which can also use every stock component. With a [Rust toolchain](https://rustup.rs), create one and add the simulator:

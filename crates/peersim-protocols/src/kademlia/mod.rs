@@ -262,7 +262,7 @@ impl Event for Message {
 }
 
 /// An `int` parameter that has to be in a range.
-fn int_in<R: SimRng>(
+pub(crate) fn int_in<R: SimRng>(
     prefix: &str,
     name: &str,
     default: i32,
@@ -281,7 +281,7 @@ fn int_in<R: SimRng>(
     Err(SimError::illegal_parameter(name, message))
 }
 
-fn positive_time<R: SimRng>(name: &str, sim: &Sim<R>) -> SimResult<i64> {
+pub(crate) fn positive_time<R: SimRng>(name: &str, sim: &Sim<R>) -> SimResult<i64> {
     match sim.config.get_long(name)? {
         time @ 1.. => Ok(time),
         _ => Err(SimError::illegal_parameter(name.to_string(), "must be at least 1")),
