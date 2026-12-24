@@ -318,8 +318,14 @@ fn text_of(name: &str, value: &Bound<'_, PyAny>) -> PyResult<String> {
 
 const INCLUDE: &str = "include.range";
 
-/// Adds a range to the configuration, or replaces its one for the same parameter.
-fn add_range(properties: &mut Properties, index: usize, parameter: &str, values: &str) {
+/// Adds a range to the configuration, or replaces its one for the same parameter. Returns the name
+/// it generated for a new range, if it made one.
+fn add_range(
+    properties: &mut Properties,
+    index: usize,
+    parameter: &str,
+    values: &str,
+) -> Option<String> {
     let existing = properties
         .names()
         .filter(|name| name.strip_prefix("range.").is_some_and(|name| !name.contains('.')))
@@ -329,6 +335,7 @@ fn add_range(properties: &mut Properties, index: usize, parameter: &str, values:
         })
         .max()
         .map(str::to_string);
+    let generated = existing.is_none();
     // sorts after the names of the configuration
     let name = existing.unwrap_or_else(|| format!("range.zzzz_{index:04}"));
     if let Some(included) = properties.get(INCLUDE) {
@@ -338,7 +345,8 @@ fn add_range(properties: &mut Properties, index: usize, parameter: &str, values:
             properties.set(INCLUDE, included);
         }
     }
-    properties.set(name, format!("{parameter};{values}"));
+    properties.set(name.clone(), format!("{parameter};{values}"));
+    generated.then_some(name)
 }
 
 fn range_text(parameter: &str, values: &Bound<'_, PyAny>) -> PyResult<String> {
@@ -432,10 +440,14 @@ pub fn sweep<C: Components>(
 ) -> PyResult<Results> {
     let py = config.py();
     let mut properties = load(config, overrides, compat_1_0_5)?;
+    // the names that add_range generated, with the parameters they stand for
+    let mut generated = Vec::new();
     for (index, (parameter, values)) in ranges.into_iter().flatten().enumerate() {
         let parameter: String = parameter.extract()?;
         let values = range_text(&parameter, &values)?;
-        add_range(&mut properties, index, &parameter, &values);
+        if let Some(name) = add_range(&mut properties, index, &parameter, &values) {
+            generated.push((name, parameter));
+        }
     }
     let jobs = jobs.or(available_parallelism().ok()).map_or(1, NonZero::get);
 
@@ -463,7 +475,13 @@ pub fn sweep<C: Components>(
             ControlFlow::Continue(())
         })
     })?;
-    result.map_err(|failed| error(py, failed.message(), None))?;
+    result.map_err(|failed| {
+        // errors name a range by its key, which the user never wrote for a range given here
+        let message = generated.iter().fold(failed.message(), |message, (name, parameter)| {
+            message.replace(&format!("\"{name}\""), &format!("\"{parameter}\""))
+        });
+        error(py, message, None)
+    })?;
     let results = collector.finish(py)?;
     if let Some(first) = first_failed {
         let message = format!("{failed} of {runs} runs failed, the first was {first}");
