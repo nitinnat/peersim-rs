@@ -4,6 +4,7 @@
 //! | Module | Protocol | Example |
 //! | --- | --- | --- |
 //! | [`kademlia`] | The Kademlia distributed hash table | [`configs/kademlia.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/kademlia.txt) |
+//! | [`chord`] | The Chord distributed hash table | [`configs/chord.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/chord.txt) |
 //! | [`raft`] | The Raft consensus algorithm, for many small clusters | [`configs/raft.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/raft.txt) |
 //!
 //! A program with components of its own adds these with
@@ -44,6 +45,7 @@
 //!   runs them and compares measurements with published results, with fixed seeds and with
 //!   limits that have room for another random stream.
 
+pub mod chord;
 pub mod kademlia;
 pub mod raft;
 
@@ -59,6 +61,7 @@ impl Components for Library {
     fn register<R: SimRng>(registry: &mut Registry<R>) {
         let reuse_slots = registry.reuse_slots;
         kademlia::register(registry);
+        chord::register(registry);
         raft::register(registry);
         registry.reuse_slots = reuse_slots;
     }

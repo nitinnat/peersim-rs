@@ -461,13 +461,22 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
   | Churn | 100,000 | 522 s, 809 MiB | 404 s, 837 MiB |
 - Review found that a refresh made the next one skip its buckets, that one-by-one losses emptied the tables of networks with fewer than about 10 nodes, and an overflow of very long refresh periods. All fixed. The last contact of a node now stays until there is a replacement. Lookups of a node that is set down stay uncounted, which is documented.
 
+## 2026-12-23 — Chord
+
+- `protocols.chord.*` in `peersim-protocols` (#92): iterative lookups, successor lists, stabilization, joins, failures and leaves with a word (`ChordChurn`). It is a `LocalProtocol`. It shares the node IDs and parameter helpers of the Kademlia module.
+- Three things go beyond the pseudocode of the paper, because rings that grow fast or lose messages stayed out of order for hours without them: a round of stabilization follows predecessor pointers until the successor is the closest one, a node that learns of a new successor from it stabilizes at once, and a node that has lost all others goes on alone and asks the last one again. The old predecessor is told about the new one, as in the simulator of the paper.
+- Path length excludes the request to the successor of the key. Only then it equals the figures and tables of the paper.
+- Without `stabilize` nothing is evicted, as in table II of the paper. A lookup whose path reaches a node that knows no live way on fails. Searching on through earlier nodes found some more keys with very short successor lists, but took 45 to 70 requests per lookup instead of 10 to 16.
+- With 1% loss and an initial ring that doubles within seconds, a few seeds need 10 to 20 minutes until all successors are right (seed 4 with 10,000 nodes).
+- The simulator keeps 48 bytes per ended lookup for the observers, which is most of the memory of very long runs.
+
 ## 2026-12-23 — Releases, Homebrew, crates.io and x86-64
 
 - A version tag builds archives for Linux and macOS on ARM64 and x86-64 and puts them in a draft release (#95). Every platform runs all 168 corpus entries in both modes with the packed commands. The hashes of all output must be the same on all four, and the 1.0.5 traces must match the Java goldens. Pull requests that touch the workflow or `packaging` do the same without the release.
 - The Linux binaries are built on AlmaLinux 8, so they will need glibc 2.28 instead of 2.34.
 - CI also runs the full comparison with Java on x86-64. Java reproduces all goldens there even with its default `Math` intrinsics, although these differ from ARM64 in `exp`, `log`, `pow`, `sin` and `cos`. The oracle image turns them off on x86-64, which leaves only `sin` and `cos` (QUIRKS, Platform). `-XX:DisableIntrinsic` does the same. No Rust code changed for this. One test compared the sign of a NaN, which depends on the processor.
 - `Formula/peersim.rb` makes this repository a Homebrew tap. On macOS it builds 0.2.0 from source, because that release has no Mac binaries. `packaging/formula.sh` writes the formula for later releases.
-- All 11 crates package and build from their packages with `cargo publish --workspace --dry-run`. The `LICENSE` of every crate and the README of `peersim-core` are symbolic links, which Cargo replaces with the files. `rust-version` is 1.88 because of `sha2`. Nothing is published. crates.io accepts five new crates at once and then one every ten minutes, so the first publication takes about an hour.
+- All 12 crates package and build from their packages with `cargo publish --workspace --dry-run`. The `LICENSE` of every crate and the README of `peersim-core` are symbolic links, which Cargo replaces with the files. `rust-version` is 1.88 because of `sha2`. Nothing is published. crates.io accepts five new crates at once and then one every ten minutes, so the first publication takes over an hour. The script takes the crates and their order from Cargo, so a new crate such as `peersim-protocols` needs no change there.
 
 ## 2026-12-23 — Structured results
 
@@ -481,3 +490,15 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - At 250,000 nodes in default mode, `cd_basic` takes 56.0 ms (60.9 ms before, 41 alternating runs) and `ed_basic` 1.11 s (1.11 s before, 21 runs). `--results` adds less than 1%, which is within the noise.
 - A sweep of 5,000 runs with 1,000 nodes takes 0.14 s, or 0.31 s with a CSV file of 75,000 rows.
 - Stdout, stderr, exit codes and full traces of all 168 corpus entries equal those of c1baffc in both modes, with and without `--results`. The full suite passed, and 3,000 random configurations (`results93`) had no differences from Java, with 55 skipped.
+
+## 2026-12-23 — Python package
+
+- `python` holds the package `peersim` (#94), built with PyO3 and maturin. One abi3 wheel per platform covers Python 3.10 and later. The functions run `results::run` and `sweep::points` without the GIL.
+- It is a Cargo workspace of its own with its own `Cargo.lock`, because `cargo build --workspace` would otherwise need a Python to link to. A release has to set the version in `python/Cargo.toml` too.
+- `python/glue` (crate `peersim-python`) has all of the code, and the macro `module!` turns any `Components` into an extension module. The wheel is that macro with `peersim_protocols::Library`, like the commands. Users build their own the same way, with the library only if they register it. There is no Python code, so nothing else has to be copied.
+- `Results` stores a dictionary of columns, which pandas and Polars take directly. Each column has one type, because Polars refuses mixed ones: text if there is any, or else floats. `pandas.read_csv` does the same with the CSV. `Table` and the package share the column names (`results::Header`).
+- `Outcome::stderr` is new: the log of a run. `peersim_config::log` collects it per thread, also the lines of the configuration parser, which went to the process's stderr before. The package adds the messages of panics. The warning about directed graphs in Chaco format moved from `peersim-graph` to `GraphPrinter`.
+- Simulations run in a thread with 8 MiB of stack, like the commands. Threads of Python have 512 KiB on macOS, where deeply nested references crashed the process. The calling thread waits and checks for Ctrl-C, which takes effect between the points of a sweep. A single run cannot be stopped midway. Panics become exceptions. `exit`, failed allocations and aborts still end Python, so `Results` and `SimulationError` can be pickled to run simulations in a child process.
+- `PyErr::new_type` of PyO3 0.30.1 frees the dictionary it is given while the type still uses it, which crashed Python. The attribute is now set afterwards.
+- `python/test.sh` builds the wheel and tests it on Python 3.10 and 3.14. For every corpus configuration, in both modes, the dataframe, stdout, log and error equal those of `peersim --results`, and sweeps equal `rangesim --results`. The stubs are checked with `stubtest`.
+- `.github/workflows/python.yml` does this on Linux and macOS, ARM64 and x86-64, and keeps the wheels as artifacts. Nothing is published.
