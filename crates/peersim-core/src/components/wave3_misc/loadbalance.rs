@@ -6,6 +6,7 @@ use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{CdProtocol, Control, Pid, Protocol, SingleValue};
 use crate::reflect::{JavaType, Method};
+use crate::results::stats_columns;
 use crate::sim::{Protocols, Sim, SimRng};
 use peersim_javafmt::JavaDouble;
 use peersim_kernel::IncrementalStats;
@@ -286,6 +287,22 @@ impl<R: SimRng> Control<R> for LBObserver {
             JavaDouble(stats.min()),
             JavaDouble(stats.var())
         ));
+        sim.report(
+            &self.name,
+            [
+                ("average", stats.average().into()),
+                ("max", stats.max().into()),
+                ("min", stats.min().into()),
+                ("zeros", zeros.into()),
+                ("variance", stats.var().into()),
+            ],
+        );
+        if self.show_values && sim.is_reporting() {
+            for i in 0..sim.network.size() {
+                let value = sim.protocols.single_value(self.pid)?.value(sim.network.get(i));
+                sim.report(&self.name, [("node", i.into()), ("value", value.into())]);
+            }
+        }
         Ok(false)
     }
 }
@@ -320,6 +337,7 @@ impl<R: SimRng> Control<R> for QuotaObserver {
             sim.time(),
             stats_string(&stats.to_fields())
         ));
+        sim.report(&self.name, stats_columns(&stats));
         Ok(false)
     }
 }

@@ -5,6 +5,7 @@ use crate::error::{catch, SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{CdProtocol, Control, NodeInitializer, Num, Pid, Protocol, SingleValue};
 use crate::reflect::{self, GetFn, JavaType, SetFn};
+use crate::results::stats_columns;
 use crate::sim::{Sim, SimRng};
 use peersim_kernel::IncrementalStats;
 use std::io::Write;
@@ -535,6 +536,7 @@ impl<R: SimRng> Control<R> for SingleValueObserver {
             self.name,
             stats_string(&stats.to_fields())
         ));
+        sim.report(&self.name, stats_columns(&stats));
         Ok(stats.std() <= self.accuracy && sim.time() > 0)
     }
 }
@@ -567,6 +569,7 @@ impl<R: SimRng> Control<R> for VectorObserver<R> {
             self.prefix,
             stats_string(&stats.to_fields())
         ));
+        sim.report(&self.prefix, stats_columns(&stats));
         Ok(false)
     }
 }
@@ -607,6 +610,9 @@ impl<R: SimRng> Control<R> for ValueDumper<R> {
                 writeln!(out, "{value}").map_err(|e| SimError::runtime(e.to_string()))?;
             } else {
                 sim.println(value);
+            }
+            if sim.is_reporting() {
+                sim.report(&self.prefix, [("node", i.into()), ("value", value.into())]);
             }
             i += 1;
         }

@@ -118,14 +118,25 @@ impl<R: SimRng> Control<R> for VectAngle<R> {
             prod += v2 * v1;
         }
         let cos = (prod / sqrsum1.sqrt() / sqrsum2.sqrt()).clamp(-1.0, 1.0);
+        let (norm1, norm2) = (sqrsum1.sqrt(), sqrsum2.sqrt());
+        let angle = peersim_javamath::acos(cos);
         sim.println(format_args!(
             "{}: {} {} {} {}",
             self.name,
             JavaDouble(cos),
-            JavaDouble(sqrsum1.sqrt()),
-            JavaDouble(sqrsum2.sqrt()),
-            JavaDouble(peersim_javamath::acos(cos))
+            JavaDouble(norm1),
+            JavaDouble(norm2),
+            JavaDouble(angle)
         ));
+        sim.report(
+            &self.name,
+            [
+                ("cosine", cos.into()),
+                ("norm1", norm1.into()),
+                ("norm2", norm2.into()),
+                ("angle", angle.into()),
+            ],
+        );
         Ok(false)
     }
 }
