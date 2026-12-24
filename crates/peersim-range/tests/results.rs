@@ -101,7 +101,7 @@ fn points_come_in_order_write_files_in_order_and_can_be_stopped() {
     ];
     let properties = Properties::from_args(&args, false).unwrap().properties;
     let mut sizes = Vec::new();
-    sweep::points::<Stock>(properties.clone(), 7, |point| {
+    sweep::points::<Stock>(properties, 7, |point| {
         assert_eq!(point.outcome.result, Ok(()));
         sizes.push(point.params[0].1.clone());
         ControlFlow::Continue(())
@@ -111,12 +111,19 @@ fn points_come_in_order_write_files_in_order_and_can_be_stopped() {
     let last = std::fs::read_to_string(format!("{base}00000000.vec")).unwrap();
     assert_eq!(last.lines().count(), 2);
 
-    let mut count = 0;
-    sweep::points::<Stock>(properties, 2, |_| {
-        count += 1;
+    // points that started before the end still count
+    let args = [CONFIG, "simulation.experiments=100000", "include.range=a", "range.a=N;4,2"];
+    let properties = Properties::from_args(&args, false).unwrap().properties;
+    let mut numbers = Vec::new();
+    sweep::points::<Stock>(properties, 2, |point| {
+        if numbers.is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        numbers.push(point.outcome.rows[0].experiment);
         ControlFlow::Break(())
     })
     .unwrap();
-    assert_eq!(count, 1);
+    assert!((2..200_000).contains(&numbers.len()), "{}", numbers.len());
+    assert!(numbers.iter().enumerate().all(|(i, n)| *n == i as i32 / 2 + 1));
     std::fs::remove_dir_all(dir).unwrap();
 }

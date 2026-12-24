@@ -86,7 +86,7 @@ pub fn run<C: Components>(args: Vec<String>) -> i32 {
             }
         };
     }
-    if let Some(code) = usage("checkconfig", &args, compat) {
+    if let Some(code) = usage("checkconfig", "", &args, compat) {
         return code;
     }
     // Engine and component diagnostics also use stderr, which CheckConfig discards.

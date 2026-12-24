@@ -51,7 +51,8 @@ macro_rules! module {
             /// variable `PEERSIM_COMPAT` decides, as for the command `peersim`.
             ///
             /// Raises `SimulationError` if the simulation fails, and `OSError` if the file cannot
-            /// be read. Other Python threads go on during the run. Ctrl-C takes effect at its end.
+            /// be read. Other Python threads go on during the run. Ctrl-C takes effect at its end. The
+            /// `KeyboardInterrupt` then has the results in an attribute `results`.
             #[pyfunction]
             #[pyo3(crate = "peersim_python::pyo3")]
             #[pyo3(signature = (config, overrides=None, *, compat_1_0_5=None))]
@@ -75,7 +76,8 @@ macro_rules! module {
             ///
             /// If simulations fail, the others still run. `SimulationError` is raised at the end,
             /// with all results in its attribute `results`. Ctrl-C stops the sweep as soon as the
-            /// simulations that are running have ended.
+            /// simulations that are running have ended. The `KeyboardInterrupt` has the results so
+            /// far in an attribute `results`.
             #[pyfunction]
             #[pyo3(crate = "peersim_python::pyo3")]
             #[pyo3(signature = (config, ranges=None, jobs=None, *, overrides=None, compat_1_0_5=None))]
@@ -91,6 +93,7 @@ macro_rules! module {
 
             module.add_function(pyo3::wrap_pyfunction!(run, module)?)?;
             module.add_function(pyo3::wrap_pyfunction!(sweep, module)?)?;
+            module.add("__version__", env!("CARGO_PKG_VERSION"))?;
             $crate::add_classes(module)
         }
     };
@@ -341,6 +344,20 @@ fn add_range(properties: &mut Properties, index: usize, parameter: &str, values:
     properties.set(name, format!("{parameter};{values}"));
 }
 
+/// The errors that a range would cause in the sweep, which knows only the name `range.*`.
+fn check_range(parameter: &str, values: &str, compat_1_0_5: bool) -> Result<(), String> {
+    let definition = format!("{parameter};{values}");
+    let (_, list) = range_parts(&definition).ok_or_else(|| {
+        format!("range of {parameter}: {values:?} is neither a range such as 1:10|3 nor a list such as 1,2,5")
+    })?;
+    let values = peersim_range::values(list, compat_1_0_5)
+        .map_err(|error| format!("range of {parameter}: {error}"))?;
+    if values.is_empty() && !compat_1_0_5 {
+        return Err(format!("range of {parameter}: no values (a range has to go up, as in 1:10|3)"));
+    }
+    Ok(())
+}
+
 fn range_text(parameter: &str, values: &Bound<'_, PyAny>) -> PyResult<String> {
     if let Ok(range) = values.extract() {
         return Ok(range);
@@ -377,8 +394,12 @@ fn warn(py: Python<'_>, warnings: &[String]) -> PyResult<()> {
 /// little for the nesting that the simulator allows.
 const STACK: usize = 8 << 20;
 
-/// Runs `work` without the GIL. Ctrl-C sets the flag that `work` gets, and is raised at its end.
-fn in_thread<T: Send>(py: Python<'_>, work: impl FnOnce(&AtomicBool) -> T + Send) -> PyResult<T> {
+/// Runs `work` without the GIL. Ctrl-C sets the flag that `work` gets. Its exception is returned
+/// next to the result.
+fn in_thread<T: Send>(
+    py: Python<'_>,
+    work: impl FnOnce(&AtomicBool) -> T + Send,
+) -> PyResult<(T, Option<PyErr>)> {
     let stop = AtomicBool::new(false);
     let mut interrupted = None;
     let result = py.detach(|| {
@@ -398,7 +419,13 @@ fn in_thread<T: Send>(py: Python<'_>, work: impl FnOnce(&AtomicBool) -> T + Send
             io::Result::Ok(worker.join().unwrap_or_else(|panic| panic::resume_unwind(panic)))
         })
     })?;
-    interrupted.map_or(Ok(result), Err)
+    Ok((result, interrupted))
+}
+
+fn interrupt(py: Python<'_>, exception: PyErr, results: Results) -> PyErr {
+    // a signal handler can raise an exception that takes no attributes
+    let _ = exception.value(py).setattr("results", results);
+    exception
 }
 
 #[doc(hidden)]
@@ -409,12 +436,15 @@ pub fn run<C: Components>(
 ) -> PyResult<Results> {
     let py = config.py();
     let properties = load(config, overrides, compat_1_0_5)?;
-    let mut outcome = in_thread(py, |_| results::run::<C>(properties))?;
+    let (mut outcome, interrupted) = in_thread(py, |_| results::run::<C>(properties))?;
     let result = std::mem::replace(&mut outcome.result, Ok(()));
     let warnings = std::mem::take(&mut outcome.warnings);
     let mut collector = Collector::default();
     py.detach(|| collector.add(Vec::new(), outcome));
     let results = collector.finish(py)?;
+    if let Some(exception) = interrupted {
+        return Err(interrupt(py, exception, results));
+    }
     if let Err(failed) = result {
         return Err(error(py, failed.message(), Some(results)));
     }
@@ -432,10 +462,13 @@ pub fn sweep<C: Components>(
 ) -> PyResult<Results> {
     let py = config.py();
     let mut properties = load(config, overrides, compat_1_0_5)?;
+    let compat_1_0_5 = properties.compat_1_0_5;
+    let mut added = Vec::new();
     for (index, (parameter, values)) in ranges.into_iter().flatten().enumerate() {
         let parameter: String = parameter.extract()?;
         let values = range_text(&parameter, &values)?;
         add_range(&mut properties, index, &parameter, &values);
+        added.push((parameter, values));
     }
     let jobs = jobs.or(available_parallelism().ok()).map_or(1, NonZero::get);
 
@@ -444,8 +477,11 @@ pub fn sweep<C: Components>(
     let mut failed = 0;
     let mut first_failed = None;
     let mut unread: Option<Vec<String>> = None;
-    let result = in_thread(py, |stop| {
-        sweep::points::<C>(properties, jobs, |mut point| {
+    let (result, interrupted) = in_thread(py, |stop| {
+        for (parameter, values) in &added {
+            check_range(parameter, values, compat_1_0_5)?;
+        }
+        Ok(sweep::points::<C>(properties, jobs, |mut point| {
             runs += 1;
             if let Err(error) = std::mem::replace(&mut point.outcome.result, Ok(())) {
                 failed += 1;
@@ -461,10 +497,15 @@ pub fn sweep<C: Components>(
                 return ControlFlow::Break(());
             }
             ControlFlow::Continue(())
-        })
+        }))
     })?;
-    result.map_err(|failed| error(py, failed.message(), None))?;
     let results = collector.finish(py)?;
+    if let Some(exception) = interrupted {
+        return Err(interrupt(py, exception, results));
+    }
+    result
+        .map_err(PyValueError::new_err)?
+        .map_err(|failed| error(py, failed.message(), None))?;
     if let Some(first) = first_failed {
         let message = format!("{failed} of {runs} runs failed, the first was {first}");
         return Err(error(py, message, Some(results)));

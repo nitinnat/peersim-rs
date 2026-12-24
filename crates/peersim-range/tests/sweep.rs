@@ -167,11 +167,52 @@ fn reports_overrides_that_no_run_reads() {
         let warnings: Vec<_> = stderr.lines().filter(|l| l.contains("warning")).collect();
         (result.status.code(), warnings.join("\n"))
     };
-    let expected = "rangesim: warning: nothing read the property network.sise, so it had no effect";
-    assert_eq!(warnings("", &[]), (Some(0), expected.into()));
+    let unread = |names: &[&str]| {
+        let warning = |name| format!("rangesim: warning: nothing read the property {name}, so it had no effect");
+        (Some(0), names.iter().map(warning).collect::<Vec<_>>().join("\n"))
+    };
+    assert_eq!(warnings("", &[]), unread(&["LABEL", "network.sise"]));
+    // also if the property has another value elsewhere, and once for two ranges
+    let set = ["LABEL=0", "init.v.unused=0", "range.d=LABEL;3,4"];
+    assert_eq!(warnings("", &set), unread(&["LABEL", "init.v.unused", "network.sise"]));
     assert_eq!(warnings("1.0.5", &[]), (Some(0), String::new()));
     let failing = ["include.range=c e", "range.e=simulation.endtime;-1,2"];
     assert_eq!(warnings("", &failing), (Some(1), String::new()));
+}
+
+#[test]
+fn reports_swept_properties_of_the_file_that_no_run_reads() {
+    let config = std::env::temp_dir().join(format!("peersim-{}-swept.conf", std::process::id()));
+    let text = include_str!("sweep.conf");
+    std::fs::write(&config, format!("{text}\nUNUSED 3\nOTHER 3\n")).unwrap();
+    let [fixed, compat] = ["", "1.0.5"].map(|compat| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rangesim"));
+        let output = command.env("PEERSIM_COMPAT", compat).arg(&config).output().unwrap();
+        assert!(output.status.success());
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        stderr.lines().filter(|l| l.contains("warning")).map(String::from).collect::<Vec<_>>()
+    });
+    assert_eq!(fixed, ["rangesim: warning: nothing read the property UNUSED, so it had no effect"]);
+    assert!(compat.is_empty());
+    std::fs::remove_file(config).unwrap();
+}
+
+#[test]
+fn prints_its_version() {
+    let run = |program: &str, compat| {
+        Command::new(program).arg("--version").env("PEERSIM_COMPAT", compat).output().unwrap()
+    };
+    for (program, name) in [
+        (env!("CARGO_BIN_EXE_rangesim"), "rangesim"),
+        (env!("CARGO_BIN_EXE_checkconfig"), "checkconfig"),
+    ] {
+        let output = run(program, "");
+        let expected = format!("{name} {}\n", env!("CARGO_PKG_VERSION"));
+        assert_eq!((output.status.code(), output.stdout), (Some(0), expected.into_bytes()));
+        // a property for Java
+        let output = run(program, "1.0.5");
+        assert!(!output.stdout.starts_with(name.as_bytes()));
+    }
 }
 
 #[test]

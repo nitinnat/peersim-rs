@@ -229,3 +229,9 @@ fn malformed_input() {
     assert_eq!(code, 2);
     assert!(err.contains("usage: tracediff <a> <b>"), "{err}");
 }
+
+#[test]
+fn version() {
+    let (code, out, _) = tracediff(&[&"--version".into()]);
+    assert_eq!((code, out), (0, format!("tracediff {}\n", env!("CARGO_PKG_VERSION"))));
+}

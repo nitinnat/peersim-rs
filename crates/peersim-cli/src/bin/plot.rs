@@ -358,9 +358,10 @@ fn draw(options: &Options) -> Result<PathBuf, Box<dyn Error>> {
 }
 
 fn main() {
-    if std::env::args().nth(1).is_some_and(|arg| arg == "--help" || arg == "-h") {
-        println!("{USAGE}");
-        return;
+    match std::env::args().nth(1).as_deref() {
+        Some("--help" | "-h") => return println!("{USAGE}"),
+        Some("--version") => return println!("peersim-plot {}", env!("CARGO_PKG_VERSION")),
+        _ => {}
     }
     let result = parse(std::env::args().skip(1)).map_err(|error| {
         eprintln!("peersim-plot: {error}\n{USAGE}");

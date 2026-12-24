@@ -1,12 +1,13 @@
 name: Python package
-# Builds and tests the wheels. They are kept as artifacts of the run and published nowhere.
+# Builds and tests the wheels and keeps them as artifacts of the run. The release workflow calls it
+# and attaches them to the release.
 on:
   push:
     branches: [main]
-    tags: ['v[0-9]*']
   pull_request:
     paths: ['python/**', 'crates/**', 'Cargo.toml', '.github/workflows/python.yml']
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
