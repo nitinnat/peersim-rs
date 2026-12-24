@@ -5,8 +5,8 @@
 //! ```
 //!
 //! The module has the functions `run` and `sweep` and the classes `Results` and `SimulationError`,
-//! like the Python package `peersim`, which is this macro with the stock components. The README in
-//! the folder `python` of the repository has the other files that a package needs.
+//! like the Python package `peersim`, which is this macro with `peersim_protocols::Library`. The
+//! README in the folder `python` of the repository has the other files that a package needs.
 
 use peersim_config::log;
 use peersim_core::cli::{self, Components};

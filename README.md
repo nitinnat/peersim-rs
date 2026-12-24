@@ -256,7 +256,14 @@ control.lookups: 10000 962 0 1.0 2.453222453222453 4 268.68087318087316 266 383 
 ...
 ```
 
-All 962 lookups of the first ten seconds found the node closest to their key, on average after 2.5 hops and 269 ms. A [second example](crates/peersim-protocols/configs/kademlia_churn.txt) has nodes that join and leave, and lost messages. The parameters and output columns are in the documentation: `cargo doc --open -p peersim-protocols`.
+All 962 lookups of the first ten seconds found the node closest to their key, on average after 2.5 hops and 269 ms. This draws the latency for 1, 3 and 10 requests at a time:
+
+```sh
+rangesim --results lookups.csv crates/peersim-protocols/configs/kademlia.txt 'range.a=protocol.dht.alpha;1,3,10'
+peersim-plot --y latency lookups.csv   # writes lookups.svg
+```
+
+The [Python package](#from-python) has the library too. A [second example](crates/peersim-protocols/configs/kademlia_churn.txt) has nodes that join and leave, and lost messages. The parameters and output columns are in the documentation: `cargo doc --open -p peersim-protocols`.
 
 ## Writing a protocol
 

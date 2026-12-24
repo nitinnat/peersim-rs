@@ -19,7 +19,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-peersim-core = { version = "0.2.0", path = "../crates/peersim-core" }
+peersim-protocols = { version = "0.2.0", path = "../crates/peersim-protocols" }
 peersim-python = { version = "0.2.0", path = "glue" }
 
 [profile.release]
