@@ -43,16 +43,20 @@ fn child_args() -> Option<Vec<String>> {
     Some(std::env::args().skip(1 + skipped).collect())
 }
 
-/// The exit status for `--help`, `-h` or no arguments, after printing the usage of `program`.
-/// `None` in compatibility mode, where Java's own behaviour applies.
-fn usage(program: &str, args: &[String], compat_1_0_5: bool) -> Option<i32> {
+/// The exit status for `--help`, `-h`, `--version` or no arguments, after printing the usage or
+/// the version of `program`. `None` in compatibility mode, where Java's own behaviour applies.
+fn usage(program: &str, options: &str, args: &[String], compat_1_0_5: bool) -> Option<i32> {
     if compat_1_0_5 {
         return None;
     }
-    let usage = format!("usage: {program} <config> [key=value ...]");
+    let usage = format!("usage: {program} {options}<config> [key=value ...]");
     match args.first().map(String::as_str) {
         Some("--help" | "-h") => {
             println!("{usage}");
+            Some(0)
+        }
+        Some("--version") => {
+            println!("{program} {}", env!("CARGO_PKG_VERSION"));
             Some(0)
         }
         None => {
@@ -103,6 +107,14 @@ pub fn values(list: &str, compat_1_0_5: bool) -> Result<Vec<String>, ListError<C
         ListItem::Double(value) => peersim_javafmt::double_to_string(value),
     })
     .collect())
+}
+
+/// [`values`], with an error message that needs no knowledge of Java.
+pub fn checked_values(list: &str, compat_1_0_5: bool) -> Result<Vec<String>, String> {
+    values(list, compat_1_0_5).map_err(|error| match error {
+        ListError::NullExpression => format!("cannot evaluate \"{list}\""),
+        error => error.to_string(),
+    })
 }
 
 pub fn range_parts(definition: &str) -> Option<(&str, &str)> {

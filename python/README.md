@@ -51,7 +51,8 @@ The nodes average a value by gossip. With more neighbors, the variance between t
 - `compat_1_0_5=True` reproduces PeerSim 1.0.5 exactly, with its bugs. By default they are fixed, unless the environment variable `PEERSIM_COMPAT` is `1.0.5`.
 - A failed simulation raises `SimulationError` with the simulator's message. Its attribute `results` has the rows from before the failure. In a sweep the other simulations still run first.
 - An override `None` removes a property. PeerSim's flags are on whenever they exist, so this turns them off.
-- An override that nothing reads, such as a misspelled one, causes a Python warning.
+- An override or a swept property that nothing reads, such as a misspelled one, causes a Python warning.
+- `peersim.__version__` is the version.
 
 `help(peersim.sweep)` has the details. File paths in a configuration are relative to the current directory.
 
@@ -66,7 +67,7 @@ print(results.to_pandas()[["time", "success", "hops", "latency"]])
 
 ### Limits
 
-- Ctrl-C, or the stop button of a notebook, ends a sweep once the simulations that are running have ended. A single run goes on to its end first.
+- Ctrl-C, or the stop button of a notebook, ends a sweep once the simulations that are running have ended. A single run goes on to its end first. The `KeyboardInterrupt` has the results so far in its attribute `results`: catch it, or look at `sys.last_value.results` in a notebook.
 - Simulations share the Python process. Panics in components become exceptions, but running out of memory, or a component of your own that calls `exit`, ends Python too. To be safe from that, run in another process: `ProcessPoolExecutor().submit(peersim.run, config).result()`. `Results` and `SimulationError` can be sent between processes.
 - There are no wheels for Windows, musl (Alpine) and the free-threaded builds of Python.
 

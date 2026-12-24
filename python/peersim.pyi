@@ -1,11 +1,12 @@
-from collections.abc import Iterable
 from os import PathLike
 from typing import Any, final
 
 import pandas
 import polars
 
-__all__ = ["run", "sweep", "SimulationError", "Results"]
+__all__ = ["run", "sweep", "__version__", "SimulationError", "Results"]
+
+__version__: str
 
 def run(
     config: str | PathLike[str],
@@ -24,12 +25,13 @@ def run(
     `PEERSIM_COMPAT` decides, as for the command `peersim`.
 
     Raises `SimulationError` if the simulation fails, and `OSError` if the file cannot be read.
-    Other Python threads go on during the run. Ctrl-C takes effect at its end.
+    Other Python threads go on during the run. Ctrl-C takes effect at its end. The
+    `KeyboardInterrupt` then has the results in an attribute `results`.
     """
 
 def sweep(
     config: str | PathLike[str],
-    ranges: dict[str, str | Iterable[Any]] | None = None,
+    ranges: dict[str, Any] | None = None,
     jobs: int | None = None,
     *,
     overrides: dict[str, Any] | None = None,
@@ -47,7 +49,7 @@ def sweep(
 
     If simulations fail, the others still run. `SimulationError` is raised at the end, with all
     results in its attribute `results`. Ctrl-C stops the sweep as soon as the simulations that are
-    running have ended.
+    running have ended. The `KeyboardInterrupt` has the results so far in an attribute `results`.
     """
 
 class SimulationError(RuntimeError):
