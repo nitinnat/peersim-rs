@@ -443,6 +443,15 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
   | Churn | 100,000 | 522 s, 809 MiB | 404 s, 837 MiB |
 - Review found that a refresh made the next one skip its buckets, that one-by-one losses emptied the tables of networks with fewer than about 10 nodes, and an overflow of very long refresh periods. All fixed. The last contact of a node now stays until there is a replacement. Lookups of a node that is set down stay uncounted, which is documented.
 
+## 2026-12-23 — Chord
+
+- `protocols.chord.*` in `peersim-protocols` (#92): iterative lookups, successor lists, stabilization, joins, failures and leaves with a word (`ChordChurn`). It is a `LocalProtocol`. It shares the node IDs and parameter helpers of the Kademlia module.
+- Three things go beyond the pseudocode of the paper, because rings that grow fast or lose messages stayed out of order for hours without them: a round of stabilization follows predecessor pointers until the successor is the closest one, a node that learns of a new successor from it stabilizes at once, and a node that has lost all others goes on alone and asks the last one again. The old predecessor is told about the new one, as in the simulator of the paper.
+- Path length excludes the request to the successor of the key. Only then it equals the figures and tables of the paper.
+- Without `stabilize` nothing is evicted, as in table II of the paper. A lookup whose path reaches a node that knows no live way on fails. Searching on through earlier nodes found some more keys with very short successor lists, but took 45 to 70 requests per lookup instead of 10 to 16.
+- With 1% loss and an initial ring that doubles within seconds, a few seeds need 10 to 20 minutes until all successors are right (seed 4 with 10,000 nodes).
+- The simulator keeps 48 bytes per ended lookup for the observers, which is most of the memory of very long runs.
+
 ## 2026-12-23 — Releases, Homebrew, crates.io and x86-64
 
 - A version tag builds archives for Linux and macOS on ARM64 and x86-64 and puts them in a draft release (#95). Every platform runs all 168 corpus entries in both modes with the packed commands. The hashes of all output must be the same on all four, and the 1.0.5 traces must match the Java goldens. Pull requests that touch the workflow or `packaging` do the same without the release.

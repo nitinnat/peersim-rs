@@ -107,6 +107,7 @@ use peersim_core::*;
 use std::sync::{Mutex, MutexGuard};
 use table::{Digits, Table};
 
+pub(crate) use controls::{percentile, pid_of, random_up};
 pub use controls::{Init, Join, Lookups, Observer, Tables};
 
 pub(crate) fn register<R: SimRng>(registry: &mut Registry<R>) {
@@ -262,7 +263,7 @@ impl Event for Message {
 }
 
 /// An `int` parameter that has to be in a range.
-fn int_in<R: SimRng>(
+pub(crate) fn int_in<R: SimRng>(
     prefix: &str,
     name: &str,
     default: i32,
@@ -281,11 +282,20 @@ fn int_in<R: SimRng>(
     Err(SimError::illegal_parameter(name, message))
 }
 
-fn positive_time<R: SimRng>(name: &str, sim: &Sim<R>) -> SimResult<i64> {
+pub(crate) fn positive_time<R: SimRng>(name: &str, sim: &Sim<R>) -> SimResult<i64> {
     match sim.config.get_long(name)? {
         time @ 1.. => Ok(time),
         _ => Err(SimError::illegal_parameter(name.to_string(), "must be at least 1")),
     }
+}
+
+/// An ID with 64 bits. Two nodes never have the same one, because every step of the hash
+/// (SplitMix64 of Steele et al., 2014) can be undone.
+pub(crate) fn node_key(node: NodeId, salt: u64, network: &Network) -> u64 {
+    let mut z = (network.id(node) as u64).wrapping_add(salt).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ z >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ z >> 31
 }
 
 impl Kademlia {
@@ -307,13 +317,9 @@ impl Kademlia {
         })
     }
 
-    /// The Kademlia ID of a node. Two nodes never have the same one, because every step of the
-    /// hash (SplitMix64 of Steele et al., 2014) can be undone.
+    /// The Kademlia ID of a node.
     pub fn key(&self, node: NodeId, network: &Network) -> u64 {
-        let mut z = (network.id(node) as u64).wrapping_add(self.salt).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        z = (z ^ z >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ z >> 31
+        node_key(node, self.salt, network)
     }
 
     pub fn results(&self) -> MutexGuard<'_, Results> {
