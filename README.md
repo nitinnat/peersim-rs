@@ -166,7 +166,36 @@ experiment,init.rnd.k,random.seed,time,control,min,max,n,average,variance,min_co
 - `experiment` counts from 1. If a run fails, the rows from before the failure are kept.
 - `peersim-plot` averages runs that differ only in the seed or the experiment. `--x init.rnd.k` draws the values at the end of each run against a parameter. `peersim-plot --help` lists the options.
 
-Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.rs). A Rust program can run a simulation with `peersim_core::results::run` or a sweep with `peersim_range::sweep::points` and get the rows back without files.
+Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.rs). A Rust program can run a simulation with `peersim_core::results::run` or a sweep with `peersim_range::sweep::points` and get the rows back without files. So can [Python](#from-python).
+
+### From Python
+
+The Python package `peersim` runs simulations and sweeps and returns dataframes. It is not on PyPI yet. With a [Rust toolchain](https://rustup.rs), install it from a clone, with pandas for this example:
+
+```sh
+pip install ./python pandas
+```
+
+```python
+import peersim
+
+results = peersim.sweep(
+    "oracle/corpus/configs/cd_basic.txt",
+    {"init.rnd.k": [2, 5, 20], "random.seed": "1:5"},
+)
+frame = results.to_pandas()
+print(frame.groupby(["init.rnd.k", "time"])["variance"].mean().unstack("time")[[0, 5, 10]])
+```
+
+```text
+time                0          5         10
+init.rnd.k
+2           841.666667  11.612827  0.868144
+5           841.666667   3.670135  0.018140
+20          841.666667   2.069749  0.004829
+```
+
+The rows are those that `--results` writes. The [package's README](python/README.md) covers single runs, errors, both modes, and how to use your own Rust protocols from Python.
 
 ### Comparing two runs
 
@@ -227,7 +256,14 @@ control.lookups: 10000 962 0 1.0 2.453222453222453 4 268.68087318087316 266 383 
 ...
 ```
 
-All 962 lookups of the first ten seconds found the node closest to their key, on average after 2.5 hops and 269 ms. A [second example](crates/peersim-protocols/configs/kademlia_churn.txt) has nodes that join and leave, and lost messages. The parameters and output columns are in the documentation: `cargo doc --open -p peersim-protocols`.
+All 962 lookups of the first ten seconds found the node closest to their key, on average after 2.5 hops and 269 ms. This draws the latency for 1, 3 and 10 requests at a time:
+
+```sh
+rangesim --results lookups.csv crates/peersim-protocols/configs/kademlia.txt 'range.a=protocol.dht.alpha;1,3,10'
+peersim-plot --y latency lookups.csv   # writes lookups.svg
+```
+
+The [Python package](#from-python) has the library too. A [second example](crates/peersim-protocols/configs/kademlia_churn.txt) has nodes that join and leave, and lost messages. The parameters and output columns are in the documentation: `cargo doc --open -p peersim-protocols`.
 
 - [Chord](crates/peersim-protocols/src/chord/mod.rs): the ring with successor lists, finger tables and stabilization. Examples: [stable](crates/peersim-protocols/configs/chord.txt), [with churn](crates/peersim-protocols/configs/chord_churn.txt).
 
@@ -454,6 +490,7 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results -w /work peersim-
 | [`crates/peersim-kernel`](crates/peersim-kernel), [`crates/peersim-graph`](crates/peersim-graph) | Event queue, scheduling, statistics and graph algorithms |
 | [`crates/peersim-trace`](crates/peersim-trace) | Trace writer, reader and `tracediff` ([format](docs/TRACE_FORMAT.md)) |
 | `crates/peersim-java*` | Java's random numbers, math, number formatting and collection order |
+| [`python`](python) | The Python package, a Cargo workspace of its own |
 | [`examples/own-components`](examples/own-components) | A simulator with its own protocols and controls |
 | [`conformance`](conformance), [`oracle`](oracle), [`bench`](bench) | Java comparisons, fuzzer, test corpus and benchmarks |
 

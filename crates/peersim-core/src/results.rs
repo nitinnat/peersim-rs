@@ -32,15 +32,17 @@ use crate::error::{SimError, SimResult};
 use crate::protocol::Num;
 use crate::registry::Registry;
 use crate::sim::{Sim, TraceObserver, UntracedRng};
-use peersim_config::{Config, Properties};
+use peersim_config::{log, Config, Properties};
 use peersim_javafmt::JavaDouble;
 use peersim_javarand::JavaRandom;
 use peersim_kernel::IncrementalStats;
 use peersim_trace::NullTracer;
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::fmt::{self, Write as _};
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Seek, Write};
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -201,6 +203,8 @@ pub struct Outcome {
     pub result: SimResult<()>,
     pub rows: Vec<Row>,
     pub stdout: String,
+    /// The log, which the commands write to stderr. It does not include the error.
+    pub stderr: String,
     /// Properties set only by an argument of [`Properties::from_args`] that nothing read.
     pub warnings: Vec<String>,
 }
@@ -234,7 +238,7 @@ pub fn run_point<C: Components>(
     before_files: Option<Box<dyn FnOnce()>>,
     registry: &OnceCell<Rc<Registry<UntracedRng>>>,
 ) -> Outcome {
-    let _quiet = crate::Quiet::new();
+    let log = log::Capture::new();
     let stdout = Buffer::default();
     let rows = Rc::new(RefCell::new(Vec::new()));
     let mut warnings = Vec::new();
@@ -265,22 +269,73 @@ pub fn run_point<C: Components>(
         result,
         rows: rows.take(),
         stdout: String::from_utf8_lossy(&stdout.0.take()).into_owned(),
+        stderr: log.take(),
         warnings,
     }
 }
 
-/// A results file with one line per [`Row`]: the experiment, the parameters of a sweep, the time,
-/// the control, and then every column that any control has. The extension selects CSV, where the
-/// cells of columns that a control lacks are empty, or JSON lines, which leave them out.
+/// The column names of a table of [`Row`]s: the experiment, the parameters of a sweep, the time,
+/// the control, and then every column that any control has reported so far.
 ///
 /// A name that another column has already gets a `_` appended.
+pub struct Header {
+    leading: Vec<String>,
+    /// The reported names with those in the table.
+    reported: Vec<(String, String)>,
+}
+
+impl Header {
+    /// `params` are the names of the sweep's parameters.
+    pub fn new<'a>(params: impl IntoIterator<Item = &'a String>) -> Self {
+        let mut leading = FIXED.map(String::from).to_vec();
+        for param in params {
+            leading.push(unique(param, leading.iter()));
+        }
+        leading[1..].rotate_left(2);
+        Header { leading, reported: Vec::new() }
+    }
+
+    /// Adds the columns of `row` that are new, and returns how many there were.
+    pub fn add(&mut self, row: &Row) -> usize {
+        let known = self.reported.len();
+        for (name, _) in &row.values {
+            if !self.reported.iter().any(|(reported, _)| reported == name) {
+                let shown = unique(name, self.names());
+                self.reported.push((name.clone(), shown));
+            }
+        }
+        self.reported.len() - known
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &String> + Clone {
+        self.leading.iter().chain(self.reported.iter().map(|(_, shown)| shown))
+    }
+
+    /// The cells of a row that was added, one for each name. `params` are the values of the
+    /// parameters given to [`Header::new`].
+    pub fn cells<'a>(
+        &'a self,
+        params: &'a [Value],
+        row: &'a Row,
+    ) -> impl Iterator<Item = Option<Cow<'a, Value>>> {
+        let end = [row.time.into(), row.control.as_str().into()];
+        iter::once(row.experiment.into())
+            .map(Cow::Owned)
+            .chain(params.iter().map(Cow::Borrowed))
+            .chain(end.map(Cow::Owned))
+            .map(Some)
+            .chain(self.reported.iter().map(|(name, _)| row.get(name).map(Cow::Borrowed)))
+    }
+}
+
+/// A results file with one line per [`Row`] and the columns of [`Header`]. The extension selects
+/// CSV, where the cells of columns that a control lacks are empty, or JSON lines, which leave them
+/// out.
 pub struct Table {
     path: PathBuf,
     file: BufWriter<File>,
     json: bool,
-    leading: Vec<String>,
-    /// The reported names with those in the file.
-    columns: Vec<(String, String)>,
+    header: Header,
     header_len: usize,
     error: Option<io::Error>,
 }
@@ -309,17 +364,11 @@ impl Table {
         let path = path.as_ref();
         let json = is_json(path)?;
         let file = File::options().read(true).write(true).create(true).truncate(true).open(path);
-        let mut leading: Vec<_> = FIXED.map(String::from).to_vec();
-        for param in params {
-            leading.push(unique(param, leading.iter()));
-        }
-        leading[1..].rotate_left(2);
         let mut table = Table {
             path: path.to_path_buf(),
             file: BufWriter::new(file.map_err(|error| cannot("write", path, error))?),
             json,
-            leading,
-            columns: Vec::new(),
+            header: Header::new(params),
             header_len: 0,
             error: None,
         };
@@ -349,31 +398,18 @@ impl Table {
     }
 
     fn try_write(&mut self, params: &[Value], row: &Row) -> io::Result<()> {
-        let known = self.columns.len();
-        for (name, _) in &row.values {
-            if !self.columns.iter().any(|(reported, _)| reported == name) {
-                let taken = self.leading.iter().chain(self.columns.iter().map(|(_, shown)| shown));
-                let shown = unique(name, taken);
-                self.columns.push((name.clone(), shown));
-            }
+        let added = self.header.add(row);
+        if !self.json && added > 0 {
+            self.widen(added)?;
         }
-        if !self.json && self.columns.len() > known {
-            self.widen(self.columns.len() - known)?;
-        }
-        let experiment = [row.experiment.into()];
-        let end = [row.time.into(), row.control.as_str().into()];
-        let leading = experiment.iter().chain(params).chain(&end);
+        let cells = self.header.cells(params, row);
         let mut line = if self.json {
-            let values = row.values.iter().map(|(name, value)| {
-                let column = self.columns.iter().find(|(reported, _)| reported == name);
-                (column.map_or("", |(_, shown)| shown), value)
-            });
-            json_object(self.leading.iter().map(String::as_str).zip(leading).chain(values))
+            let cells: Vec<_> =
+                self.header.names().zip(cells).filter_map(|(name, cell)| Some((name, cell?))).collect();
+            json_object(cells.iter().map(|(name, value)| (name.as_str(), &**value)))
         } else {
-            let mut cells: Vec<_> = leading.map(Value::to_string).collect();
-            cells.extend(self.columns.iter().map(|(name, _)| {
-                row.get(name).map_or(String::new(), Value::to_string)
-            }));
+            let cells: Vec<_> =
+                cells.map(|cell| cell.map_or(String::new(), |value| value.to_string())).collect();
             csv_record(cells.iter())
         };
         line.push('\n');
@@ -381,8 +417,7 @@ impl Table {
     }
 
     fn write_header(&mut self) -> io::Result<()> {
-        let columns = self.columns.iter().map(|(_, shown)| shown);
-        let header = csv_record(self.leading.iter().chain(columns)) + "\n";
+        let header = csv_record(self.header.names()) + "\n";
         self.header_len = header.len();
         self.file.write_all(header.as_bytes())
     }

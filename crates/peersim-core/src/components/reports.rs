@@ -603,7 +603,13 @@ impl<R: SimRng> Control<R> for GraphPrinter {
             Some(writer) => writer,
             None => &mut text,
         };
-        let written = catch(|| write(&*self.base.graph(sim), out).and_then(|_| out.flush()));
+        let written = catch(|| {
+            let graph = &*self.base.graph(sim);
+            if self.format == "chaco" && graph.directed() {
+                eprintln!("warning: you're saving a directed graph in Chaco format");
+            }
+            write(graph, out).and_then(|_| out.flush())
+        });
         if file.is_none() {
             sim.print(String::from_utf8_lossy(&text));
         }

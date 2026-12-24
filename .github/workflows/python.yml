@@ -1,0 +1,60 @@
+name: Python package
+# Builds and tests the wheels. They are kept as artifacts of the run and published nowhere.
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]*']
+  pull_request:
+    paths: ['python/**', 'crates/**', 'Cargo.toml', '.github/workflows/python.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    name: wheel ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+          - platform: macos-aarch64
+            runner: macos-15
+          - platform: macos-x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n '1,/^version/s/^version = "\(.*\)"/\1/p' python/Cargo.toml)"
+      - name: Build and test on Linux
+        if: runner.os == 'Linux'
+        run: python/test.sh
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.os == 'macOS'
+        with:
+          python-version: '3.14'
+      - name: Build and test on macOS
+        if: runner.os == 'macOS'
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/python
+          PEERSIM_BIN: ${{ github.workspace }}/target/python/release
+        run: |
+          pip install --upgrade pip maturin==1.17.0
+          cargo build --locked --release -p peersim-cli -p peersim-range
+          cd python
+          maturin build --release
+          pip install --group test ../target/python/wheels/*.whl
+          pytest -q tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-${{ matrix.platform }}
+          path: target/python/wheels/
