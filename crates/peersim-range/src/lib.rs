@@ -44,8 +44,7 @@ fn child_args() -> Option<Vec<String>> {
 }
 
 /// The exit status for `--help`, `-h`, `--version` or no arguments, after printing the usage or
-/// the version of `program`.
-/// `None` in compatibility mode, where Java's own behaviour applies.
+/// the version of `program`. `None` in compatibility mode, where Java's own behaviour applies.
 fn usage(program: &str, options: &str, args: &[String], compat_1_0_5: bool) -> Option<i32> {
     if compat_1_0_5 {
         return None;

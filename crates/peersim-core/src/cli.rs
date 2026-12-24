@@ -106,10 +106,10 @@ pub fn run<C: Components>(args: Vec<String>) -> i32 {
     run_point::<C>(args, &[], None, None, &OnceCell::new())
 }
 
-/// [`run`] for one point of a sweep over the properties `swept`. `before_files` is called before the simulator creates its
-/// first file, and returns once the points before this one have ended. `on_report` gets what
-/// controls report, unless the arguments name a file for it. Points that run in the same process
-/// share `registry`, which the first one fills.
+/// [`run`] for one point of a sweep over the properties `swept`. `before_files` is called before
+/// the simulator creates its first file, and returns once the points before this one have ended.
+/// `on_report` gets what controls report, unless the arguments name a file for it. Points that run
+/// in the same process share `registry`, which the first one fills.
 pub fn run_point<C: Components>(
     args: Vec<String>,
     swept: &[String],

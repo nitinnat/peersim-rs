@@ -455,8 +455,8 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
     }
 }
 
-/// Runs the points that `next_point` gives for `0..runs`, which differ in `swept`, up to `jobs` at a time.
-/// It is called in order. So is `on_rows`, with the rows that controls report.
+/// Runs the points that `next_point` gives for `0..runs`, which differ in `swept`, up to `jobs` at
+/// a time. It is called in order. So is `on_rows`, with the rows that controls report.
 pub fn run(
     args: &[String],
     swept: &[String],

@@ -188,8 +188,7 @@ pub struct Point {
 /// Runs the sweep that `properties` describe on up to `jobs` threads of this process, with the
 /// seeds and so the results of `rangesim`. `on_point` gets every point, also failed ones, in the
 /// order of the sweep. After a `Break` no more points start, but it still gets those that have
-/// started. The error is one of the sweep itself, before any
-/// point ran.
+/// started. The error is one of the sweep itself, before any point ran.
 ///
 /// It prints nothing and reads no environment variable. The components must keep nothing in a
 /// `static`, whatever [`Components::REUSE_PROCESS`] says, and an `exit` or a failed allocation in
