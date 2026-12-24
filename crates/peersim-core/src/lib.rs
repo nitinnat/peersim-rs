@@ -160,31 +160,9 @@
 #[doc = include_str!("../README.md")]
 mod readme {}
 
-thread_local! {
-    static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// While it exists, this crate prints no log in its thread.
-struct Quiet(bool);
-
-impl Quiet {
-    fn new() -> Self {
-        Quiet(QUIET.replace(true))
-    }
-}
-
-impl Drop for Quiet {
-    fn drop(&mut self) {
-        QUIET.set(self.0);
-    }
-}
-
-/// The standard macro writes every part of a line on its own, which is slow in short runs.
 macro_rules! eprintln {
     ($($line:tt)*) => {
-        if !crate::QUIET.get() {
-            std::eprint!("{}", format!("{}\n", format_args!($($line)*)))
-        }
+        peersim_config::log::line(format_args!($($line)*))
     };
 }
 

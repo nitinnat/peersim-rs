@@ -224,6 +224,10 @@ impl Properties {
         self.map.insert(name.into(), property);
     }
 
+    pub fn remove(&mut self, name: &str) {
+        self.map.remove(name);
+    }
+
     pub fn contains_key(&self, name: &str) -> bool {
         self.get(name).is_some()
     }
@@ -326,11 +330,22 @@ impl Properties {
     fn load_override(&mut self, property: &str) -> Result<(), LoadError> {
         let mut overrides = Properties::new();
         let result = overrides.load_property_string(property);
-        for (name, mut property) in overrides.map {
-            property.added = self.map.get(&name).is_none_or(|earlier| earlier.added);
-            self.map.insert(name, property);
+        for (name, property) in overrides.map {
+            self.set_override(name, property.value);
         }
         result
+    }
+
+    /// Sets a property like an argument `name=value` of [`Self::from_args`], but takes the value
+    /// as it is, without escapes.
+    pub fn set_override(&mut self, name: impl Into<String>, value: impl Into<String>) {
+        let name = name.into();
+        let property = Property {
+            value: value.into(),
+            added: self.map.get(&name).is_none_or(|earlier| earlier.added),
+            ..Property::default()
+        };
+        self.map.insert(name, property);
     }
 
     /// `ParsedProperties.load(fileName)`. The file is decoded as UTF-8, the default

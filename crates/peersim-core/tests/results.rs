@@ -149,6 +149,26 @@ fn unread_overrides_are_returned() {
     assert!(outcome.warnings[0].contains("init.rnd.kk"));
 }
 
+#[test]
+fn the_log_is_returned() {
+    let outcome = run::<Stock>("control.o SingleValueObserver\ncontrol.o.protocol val\ncontrol.o.step 1 +");
+    assert!(outcome.result.is_err());
+    assert!(outcome.stderr.contains("CDSimulator: running initializers\n"), "{}", outcome.stderr);
+    assert!(outcome.stderr.contains("Was expecting one of"), "{}", outcome.stderr);
+}
+
+#[test]
+fn set_override_takes_the_value_as_it_is() {
+    let mut properties = Properties::new();
+    properties.load_parsed(BASE).unwrap();
+    properties.set_override("network.size", "7");
+    properties.set_override("some.path", r"C:\new é");
+    assert_eq!(properties.unread_overrides(), ["some.path"]);
+    assert_eq!(properties.get("some.path"), Some(r"C:\new é"));
+    let outcome = results::run::<Stock>(properties);
+    assert_eq!((outcome.result, outcome.warnings), (Ok(()), vec![]));
+}
+
 fn cells(cells: &[(&str, Value)]) -> Vec<(String, Value)> {
     cells.iter().map(|(name, value)| (name.to_string(), value.clone())).collect()
 }
