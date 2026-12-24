@@ -12,7 +12,7 @@ use peersim_config::log;
 use peersim_core::cli::{self, Components};
 use peersim_core::results::{self, Header, Outcome};
 use peersim_core::{LoadError, Properties, SimError, Value};
-use peersim_range::{range_parts, sweep};
+use peersim_range::{checked_values, range_parts, sweep};
 use pyo3::exceptions::{PyRuntimeError, PyUserWarning, PyValueError};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
@@ -350,7 +350,7 @@ fn check_range(parameter: &str, values: &str, compat_1_0_5: bool) -> Result<(), 
     let (_, list) = range_parts(&definition).ok_or_else(|| {
         format!("range of {parameter}: {values:?} is neither a range such as 1:10|3 nor a list such as 1,2,5")
     })?;
-    let values = peersim_range::values(list, compat_1_0_5)
+    let values = checked_values(list, compat_1_0_5)
         .map_err(|error| format!("range of {parameter}: {error}"))?;
     if values.is_empty() && !compat_1_0_5 {
         return Err(format!("range of {parameter}: no values (a range has to go up, as in 1:10|3)"));

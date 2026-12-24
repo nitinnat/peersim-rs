@@ -215,7 +215,7 @@ def test_errors_in_ranges_name_the_parameter():
     for values in ("30:10", ",", "", "1:2;3", "1:2:3", "1:missing", "1:2+"):
         with pytest.raises(ValueError, match="^range of network.size: ") as caught:
             peersim.sweep(CONFIG, {"random.seed": "1:2", "network.size": values})
-        assert "zzzz" not in str(caught.value)
+        assert "zzzz" not in str(caught.value) and "java" not in str(caught.value)
         if values not in ("30:10", ","):  # PeerSim runs nothing or fails later
             with pytest.raises(ValueError, match="^range of network.size: "):
                 peersim.sweep(CONFIG, {"network.size": values}, compat_1_0_5=True)

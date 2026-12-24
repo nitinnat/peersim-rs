@@ -110,6 +110,14 @@ pub fn values(list: &str, compat_1_0_5: bool) -> Result<Vec<String>, ListError<C
     .collect())
 }
 
+/// [`values`], with an error message that needs no knowledge of Java.
+pub fn checked_values(list: &str, compat_1_0_5: bool) -> Result<Vec<String>, String> {
+    values(list, compat_1_0_5).map_err(|error| match error {
+        ListError::NullExpression => format!("cannot evaluate \"{list}\""),
+        error => error.to_string(),
+    })
+}
+
 pub fn range_parts(definition: &str) -> Option<(&str, &str)> {
     let (parameter, list) = definition.trim_end_matches(';').split_once(';')?;
     (!list.contains(';')).then_some((parameter, list))

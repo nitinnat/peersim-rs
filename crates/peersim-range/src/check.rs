@@ -1,9 +1,9 @@
-use crate::{child_args, range_parts, restart, usage, values, NO_VALUES};
+use crate::{checked_values, child_args, range_parts, restart, usage, NO_VALUES};
 use peersim_config::{Config, ConfigError, Properties};
 use peersim_core::cli::{compat_from_env, Components};
 use peersim_core::engine::{cd, Engine};
 use peersim_core::SimError;
-use peersim_kernel::{list_parser::ListError, SchedulerError};
+use peersim_kernel::SchedulerError;
 use std::process::Stdio;
 
 /// Whether the configuration has no errors, or the error that stopped the check.
@@ -37,10 +37,7 @@ fn use_first_value(config: &mut Config, range: &str) -> Result<(), String> {
     let definition = config.get_string(range).map_err(|error| error.to_string())?;
     let (parameter, list) =
         range_parts(&definition).ok_or("should be formatted as <parameter>;<value list>")?;
-    let values = values(list, config.properties().compat_1_0_5).map_err(|error| match error {
-        ListError::NullExpression => format!("cannot evaluate \"{list}\""),
-        error => error.to_string(),
-    })?;
+    let values = checked_values(list, config.properties().compat_1_0_5)?;
     config.set_property(parameter, values.first().ok_or(NO_VALUES)?);
     Ok(())
 }
