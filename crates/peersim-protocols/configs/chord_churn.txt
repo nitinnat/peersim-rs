@@ -1,0 +1,55 @@
+# Chord with nodes that join and fail, and lost messages. Times are in milliseconds.
+MINUTE 60*1000
+random.seed 42
+simulation.endtime 60*MINUTE
+network.size 1000
+
+protocol.udp UniformRandomTransport
+protocol.udp.mindelay 20
+protocol.udp.maxdelay 80
+
+protocol.net UnreliableTransport
+protocol.net.transport udp
+protocol.net.drop 0.01
+
+protocol.dht Chord
+protocol.dht.transport net
+protocol.dht.timeout 500
+protocol.dht.retries 2
+protocol.dht.successors 20
+protocol.dht.stabilize MINUTE/2
+
+# all nodes join during the first ten minutes
+init.join ChordJoin
+init.join.protocol dht
+init.join.within 10*MINUTE
+
+# then a node joins and another one fails every six seconds on average, 1% of the nodes per minute
+control.churn ChordChurn
+control.churn.protocol dht
+control.churn.joins 1/6.0
+control.churn.leaves 1/6.0
+control.churn.fail
+control.churn.from 10*MINUTE
+control.churn.step 1000
+control.churn.init.0 ChordJoin
+control.churn.init.0.protocol dht
+
+control.load ChordLookups
+control.load.protocol dht
+control.load.from 10*MINUTE
+control.load.step 1000
+
+# time lookups given_up success hops hops_p01 hops_p99 max_hops latency latency_median latency_p95 requests timeouts
+control.lookups ChordObserver
+control.lookups.protocol dht
+control.lookups.from 20*MINUTE
+control.lookups.step 10*MINUTE
+control.lookups.FINAL
+
+# time nodes joined successor predecessor successors fingers live
+control.ring ChordRing
+control.ring.protocol dht
+control.ring.from 10*MINUTE
+control.ring.step 10*MINUTE
+control.ring.FINAL

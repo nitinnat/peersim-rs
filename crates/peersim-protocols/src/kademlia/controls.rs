@@ -4,7 +4,7 @@ use crate::observe;
 use peersim_core::*;
 use std::collections::BinaryHeap;
 
-fn pid_of<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Pid> {
+pub(crate) fn pid_of<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Pid> {
     Ok(sim.config.get_pid(&format!("{prefix}.protocol"))? as Pid)
 }
 
@@ -220,7 +220,7 @@ impl Observer {
 }
 
 /// The value that the share `p` of `sorted` is not larger than.
-fn percentile(sorted: &[i64], p: f64) -> Value {
+pub(crate) fn percentile(sorted: &[i64], p: f64) -> Value {
     let rank = (p * sorted.len() as f64).ceil() as usize;
     sorted.get(rank.saturating_sub(1)).map_or(f64::NAN.into(), |&value| value.into())
 }

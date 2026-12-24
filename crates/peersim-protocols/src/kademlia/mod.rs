@@ -107,7 +107,7 @@ use peersim_core::*;
 use std::sync::{Mutex, MutexGuard};
 use table::{Digits, Table};
 
-pub(crate) use controls::random_up;
+pub(crate) use controls::{percentile, pid_of, random_up};
 pub use controls::{Init, Join, Lookups, Observer, Tables};
 
 pub(crate) fn register<R: SimRng>(registry: &mut Registry<R>) {
@@ -289,6 +289,15 @@ pub(crate) fn positive_time<R: SimRng>(name: &str, sim: &Sim<R>) -> SimResult<i6
     }
 }
 
+/// An ID with 64 bits. Two nodes never have the same one, because every step of the hash
+/// (SplitMix64 of Steele et al., 2014) can be undone.
+pub(crate) fn node_key(node: NodeId, salt: u64, network: &Network) -> u64 {
+    let mut z = (network.id(node) as u64).wrapping_add(salt).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ z >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ z >> 31
+}
+
 impl Kademlia {
     pub fn new<R: SimRng>(prefix: &str, sim: &mut Sim<R>) -> SimResult<Self> {
         let refresh = format!("{prefix}.refresh");
@@ -308,13 +317,9 @@ impl Kademlia {
         })
     }
 
-    /// The Kademlia ID of a node. Two nodes never have the same one, because every step of the
-    /// hash (SplitMix64 of Steele et al., 2014) can be undone.
+    /// The Kademlia ID of a node.
     pub fn key(&self, node: NodeId, network: &Network) -> u64 {
-        let mut z = (network.id(node) as u64).wrapping_add(self.salt).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        z = (z ^ z >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ z >> 31
+        node_key(node, self.salt, network)
     }
 
     pub fn results(&self) -> MutexGuard<'_, Results> {

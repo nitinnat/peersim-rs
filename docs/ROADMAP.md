@@ -122,5 +122,5 @@ in time windows.
 ## 4. Protocol library (in progress)
 
 Crate [`peersim-protocols`](../crates/peersim-protocols/src/lib.rs) has protocols that PeerSim does
-not ship. Kademlia and HyParView are done. Chord, GossipSub and Raft are planned. Each is checked
+not ship. Kademlia, Chord and HyParView are done. GossipSub and Raft are planned. Each is checked
 against published results in its tests.

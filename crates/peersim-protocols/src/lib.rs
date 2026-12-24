@@ -4,6 +4,7 @@
 //! | Module | Protocol | Example |
 //! | --- | --- | --- |
 //! | [`kademlia`] | The Kademlia distributed hash table | [`configs/kademlia.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/kademlia.txt) |
+//! | [`chord`] | The Chord distributed hash table | [`configs/chord.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/chord.txt) |
 //! | [`hyparview`] | The HyParView membership protocol, with broadcast by flooding or by Plumtree | [`configs/hyparview.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/hyparview.txt) |
 //!
 //! A program with components of its own adds these with
@@ -44,6 +45,7 @@
 //!   runs them and compares measurements with published results, with fixed seeds and with
 //!   limits that have room for another random stream.
 
+pub mod chord;
 pub mod hyparview;
 pub mod kademlia;
 
@@ -60,6 +62,7 @@ impl Components for Library {
         let reuse_slots = registry.reuse_slots;
         hyparview::register(registry);
         kademlia::register(registry);
+        chord::register(registry);
         registry.reuse_slots = reuse_slots;
     }
 }
