@@ -1,0 +1,60 @@
+//! Well-known protocols that PeerSim 1.0.5 does not have. The `peersim`, `rangesim` and
+//! `checkconfig` commands offer them next to the stock components.
+//!
+//! | Module | Protocol | Example |
+//! | --- | --- | --- |
+//! | [`kademlia`] | The Kademlia distributed hash table | [`configs/kademlia.txt`](https://github.com/nitinnat/peersim-rs/blob/main/crates/peersim-protocols/configs/kademlia.txt) |
+//!
+//! A program with components of its own adds these with
+//! [`Library::register`](peersim_core::cli::Components::register):
+//!
+//! ```
+//! use peersim_core::cli::Components;
+//! use peersim_core::{Registry, SimRng};
+//!
+//! struct Mine;
+//!
+//! impl Components for Mine {
+//!     fn register<R: SimRng>(registry: &mut Registry<R>) {
+//!         peersim_protocols::Library::register(registry);
+//!         // then its own
+//!     }
+//! }
+//! ```
+//!
+//! # Adding a protocol
+//!
+//! - One module per protocol, with a `register` function that [`Library`] calls. Its
+//!   documentation lists the components with their parameters, says what an observer prints
+//!   and names the publications that it follows and where it departs from them.
+//! - Classes are called `protocols.<module>.<Class>`. Configurations usually give only the last
+//!   part, so it has to be unlike all others: the class of the protocol has its name, and those
+//!   of its controls and observers start with it, such as `Kademlia` and `KademliaObserver`.
+//! - Random numbers come from `sim.rng` or the context of the handler only, so that the seed
+//!   fixes a run.
+//! - [`Library`] keeps the reuse of memory under churn switched on, so all components have to
+//!   meet the conditions of [`Sim::reuse_slots`](peersim_core::Sim::reuse_slots).
+//! - A protocol whose handlers change only their own node is a
+//!   [`LocalProtocol`](peersim_core::LocalProtocol) and also runs in time windows
+//!   (`simulation.threads=1`). Otherwise its documentation says why it does not.
+//! - `configs/<module>*.txt` are examples that run as they are, in seconds. `tests/<module>.rs`
+//!   runs them and compares measurements with published results, with fixed seeds and with
+//!   limits that have room for another random stream.
+
+pub mod kademlia;
+
+use peersim_core::cli::Components;
+use peersim_core::{Registry, SimRng};
+
+/// All protocols of this crate.
+pub struct Library;
+
+impl Components for Library {
+    const REUSE_PROCESS: bool = true;
+
+    fn register<R: SimRng>(registry: &mut Registry<R>) {
+        let reuse_slots = registry.reuse_slots;
+        kademlia::register(registry);
+        registry.reuse_slots = reuse_slots;
+    }
+}

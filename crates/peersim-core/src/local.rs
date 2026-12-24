@@ -86,6 +86,10 @@ pub trait LocalProtocol: Send + Sync + 'static {
 
     /// See [`Protocol::node_refs`].
     fn node_refs(_: &Self::Node, _visit: &mut dyn FnMut(NodeId)) {}
+
+    /// See [`Protocol::on_kill`]. A protocol that refers to other nodes should clear the state
+    /// here, or dead nodes keep each other in memory.
+    fn on_kill(&self, _: &mut Self::Node) {}
 }
 
 /// What a handler of a [`LocalProtocol`] can use besides its own node.
@@ -207,6 +211,10 @@ impl<R: SimRng, P: LocalProtocol> Protocol<R> for Local<P> {
 
     fn prefetch(&self, node: NodeId) {
         prefetch(&self.nodes, node.slot());
+    }
+
+    fn on_kill(&mut self, node: NodeId) {
+        self.protocol.on_kill(&mut self.nodes[node.slot()]);
     }
 
     fn single_value(&self) -> Option<&dyn SingleValue> {

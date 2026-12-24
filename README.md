@@ -25,6 +25,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#usage">Usage</a> ·
+  <a href="#protocol-library">Protocols</a> ·
   <a href="#writing-a-protocol">Writing a protocol</a> ·
   <a href="#compatibility">Compatibility</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
@@ -172,11 +173,26 @@ In the [measured workload](#in-time-windows) it is 1.4 times as fast as the norm
 
 The run is refused, with the reason, in these cases:
 
-- A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED` is one, `SimpleNewscast` is not.
+- A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED` and `Kademlia` are, `SimpleNewscast` is not.
 - The transport is not a `UniformRandomTransport` with a `mindelay` of at least 1, or an `UnreliableTransport` over one.
 - It is a cycle-driven run, a traced run, or a run with `PEERSIM_COMPAT=1.0.5`.
 
 Controls and initializers need no change. A control runs before all messages of its time.
+
+### Protocol library
+
+The commands also have protocols that PeerSim does not ship. This runs lookups in a [Kademlia](crates/peersim-protocols/src/kademlia/mod.rs) network of 10,000 nodes:
+
+```sh
+peersim crates/peersim-protocols/configs/kademlia.txt
+```
+
+```text
+control.lookups: 10000 962 0 1 2.453222453222453 4 268.68087318087316 266 383 23.033264033264032 0
+...
+```
+
+All 962 lookups of the first ten seconds found the node closest to their key, on average after 2.5 hops and 269 ms. A [second example](crates/peersim-protocols/configs/kademlia_churn.txt) has nodes that join and leave, and lost messages. The parameters and output columns are in the documentation: `cargo doc --open -p peersim-protocols`.
 
 ## Writing a protocol
 
@@ -396,6 +412,7 @@ docker run --rm -v "$PWD:/work" -v /tmp/peersim-bench:/results -w /work peersim-
 | --- | --- |
 | [`crates/peersim-cli`](crates/peersim-cli), [`crates/peersim-range`](crates/peersim-range) | The command-line tools |
 | [`crates/peersim-core`](crates/peersim-core) | Engines, network, protocol traits and stock components |
+| [`crates/peersim-protocols`](crates/peersim-protocols) | Protocols that PeerSim does not have, with example configurations |
 | [`crates/peersim-config`](crates/peersim-config) | Configuration files and expressions |
 | [`crates/peersim-kernel`](crates/peersim-kernel), [`crates/peersim-graph`](crates/peersim-graph) | Event queue, scheduling, statistics and graph algorithms |
 | [`crates/peersim-trace`](crates/peersim-trace) | Trace writer, reader and `tracediff` ([format](docs/TRACE_FORMAT.md)) |

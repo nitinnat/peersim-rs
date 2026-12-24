@@ -1,0 +1,54 @@
+# Kademlia with nodes that join and leave, and lost messages. Times are in milliseconds.
+MINUTE 60*1000
+random.seed 42
+simulation.endtime 60*MINUTE
+network.size 1000
+
+protocol.udp UniformRandomTransport
+protocol.udp.mindelay 20
+protocol.udp.maxdelay 100
+
+protocol.net UnreliableTransport
+protocol.net.transport udp
+protocol.net.drop 0.01
+
+protocol.dht Kademlia
+protocol.dht.transport net
+protocol.dht.timeout 500
+protocol.dht.k 20
+protocol.dht.alpha 3
+protocol.dht.refresh 10*MINUTE
+
+# all nodes join during the first ten minutes
+init.join KademliaJoin
+init.join.protocol dht
+init.join.within 10*MINUTE
+
+# then every minute 1% of the nodes are replaced
+control.churn DynamicNetwork
+control.churn.add 0.01
+control.churn.substitute
+control.churn.from 10*MINUTE
+control.churn.step MINUTE
+control.churn.init.0 KademliaJoin
+control.churn.init.0.protocol dht
+
+control.load KademliaLookups
+control.load.protocol dht
+control.load.from 10*MINUTE
+control.load.step 1000
+
+# time, lookups, given up, success, hops (mean, max), latency (mean, median, 95%),
+# requests and timeouts per lookup
+control.lookups KademliaObserver
+control.lookups.protocol dht
+control.lookups.from 20*MINUTE
+control.lookups.step 10*MINUTE
+control.lookups.FINAL
+
+# time, nodes, contacts per node, share that is up, share of the possible contacts
+control.tables KademliaTables
+control.tables.protocol dht
+control.tables.from 10*MINUTE
+control.tables.step 10*MINUTE
+control.tables.FINAL

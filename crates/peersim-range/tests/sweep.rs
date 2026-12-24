@@ -221,3 +221,16 @@ fn a_closed_stdout_stops_the_sweep() {
     drop(stdout);
     assert_eq!(sweep.wait().unwrap().code(), Some(1));
 }
+
+#[test]
+fn sweeps_the_protocol_library() {
+    let output = Command::new(env!("CARGO_BIN_EXE_rangesim"))
+        .env("PEERSIM_COMPAT", "")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../peersim-protocols/configs/kademlia.txt"))
+        .args(["network.size=100", "range.k=protocol.dht.k;2,4"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("protocol.dht.k 2 ") && stdout.contains("protocol.dht.k 4 "), "{stdout}");
+}
