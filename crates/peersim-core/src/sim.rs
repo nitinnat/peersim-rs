@@ -11,6 +11,7 @@ use crate::protocol::{
 use crate::registry::{ClassEntry, Ctor, Registry};
 use crate::results::Row;
 use crate::stream::{NodeStreams, Stream};
+use crate::traffic::{Loss, Traffic};
 use peersim_javarand::{JavaRandom, Observer, RandomSource};
 use peersim_config::{Config, ConfigError, FastConfig, LoadError, Properties};
 use peersim_kernel::prefetch::prefetch_ref;
@@ -137,6 +138,8 @@ pub struct Protocols<R: SimRng> {
     no_prototype: bool,
     /// By pid: what the class of the column is, also while the column is checked out.
     classes: Vec<ClassInfo<R>>,
+    /// By pid, for transports that count.
+    pub(crate) traffic: Vec<Option<Traffic>>,
 }
 
 struct ClassInfo<R: SimRng> {
@@ -201,6 +204,7 @@ impl<R: SimRng> Protocols<R> {
             cd: column.cd().is_some(),
             detached_cycle: column.detached_cycle(),
         });
+        self.traffic.push(column.counts_traffic().then(Traffic::default));
         self.columns.push(Some(column));
         self.names.push(name);
     }
@@ -209,6 +213,7 @@ impl<R: SimRng> Protocols<R> {
         self.columns.clear();
         self.names.clear();
         self.classes.clear();
+        self.traffic.clear();
         self.generation = self.generation.wrapping_add(1);
     }
 
@@ -512,6 +517,7 @@ pub struct Sim<R: SimRng> {
     out: Out,
     pub(crate) before_files: Option<Box<dyn FnOnce()>>,
     pub(crate) report_sink: Option<Box<dyn FnMut(Row)>>,
+    pub(crate) loss_hook: Option<Box<dyn FnMut(&Loss)>>,
     /// Counts from 1.
     pub(crate) experiment: i32,
     trace_step: i64,
@@ -571,6 +577,7 @@ impl<R: SimRng> Sim<R> {
                 names: Vec::new(),
                 no_prototype: false,
                 classes: Vec::new(),
+                traffic: Vec::new(),
             },
             state: State {
                 clock: Clock::new(),
@@ -597,6 +604,7 @@ impl<R: SimRng> Sim<R> {
             },
             before_files: None,
             report_sink: None,
+            loss_hook: None,
             experiment: 1,
             trace_step,
         }

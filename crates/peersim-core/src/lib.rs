@@ -221,6 +221,14 @@
 //! `column_mut::<Local<Model>>(pid)?.node_mut(node)` in the initializer. To give a node a part of
 //! a dataset, keep the dataset once in an `Arc` ([`Registry`]) and only the indices per node.
 //!
+//! # Lost messages and traffic
+//!
+//! `UnreliableTransport` and [`FaultyTransport`](components::faults::FaultyTransport), which also
+//! has loss per link, bursts and duplicates, count what they send and lose.
+//! [`sim.traffic(transport_pid)`](Sim::traffic) gives the numbers, and
+//! [`sim.on_loss(...)`](Sim::on_loss) calls a function with every lost message. Messages have a
+//! size if their type implements [`Event::size`].
+//!
 //! # Coming from Java
 //!
 //! The main difference: a Java protocol is one object per node, and a [`Protocol`] here is
@@ -282,6 +290,7 @@ mod registry;
 pub mod results;
 mod sim;
 mod stream;
+mod traffic;
 
 pub use error::{catch, throw, SimError, SimResult};
 pub use local::{Local, LocalCtx, LocalProtocol};
@@ -298,6 +307,7 @@ pub use sim::{
     POST_SIMULATION,
 };
 pub use stream::{NodeStreams, Stream};
+pub use traffic::{Count, Loss, Traffic};
 
 pub use peersim_javarand::{JavaRandom, RandomSource};
 pub use peersim_config::{Config, ConfigError, LoadError, Properties};

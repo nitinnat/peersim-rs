@@ -5,6 +5,7 @@ pub mod core;
 pub mod dynamics;
 pub mod edsim;
 pub mod example;
+pub mod faults;
 mod neighbor_lists;
 pub mod newscast;
 pub mod reports;
@@ -108,6 +109,13 @@ pub fn register<R: SimRng>(r: &mut Registry<R>) {
     });
     r.protocol("peersim.transport.UnreliableTransport", |p, s| {
         Ok(Box::new(transport::UnreliableTransport::new(p, s)?))
+    });
+
+    r.protocol("peersim.transport.FaultyTransport", |p, s| {
+        Ok(Box::new(faults::FaultyTransport::new(p, s)?))
+    });
+    r.control("peersim.reports.TrafficObserver", |p, s| {
+        Ok(Box::new(faults::TrafficObserver::new(p, s)?))
     });
 
     r.control("peersim.dynamics.WireKOut", |p, s| {

@@ -82,6 +82,8 @@ never released.
 - `WireRegularRandom` wires a random graph in which every node has the same degree.
 - Named random streams next to `sim.rng`, and node classes of a program's own for `network.node`.
 
+- `FaultyTransport` has loss rates per link, bursts of loss and duplicates, and counts messages and their sizes, as `UnreliableTransport` now does too. `TrafficObserver` prints the counts. They work in both modes, and results of other components do not change.
+
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 
 ## 3. Performance (done)
