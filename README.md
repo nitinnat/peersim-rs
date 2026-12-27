@@ -102,7 +102,7 @@ cargo install --locked --path crates/peersim-trace   # tracediff
 To stay on one version, install a tag or a commit without a clone. `--rev COMMIT` in place of `--tag` takes any commit:
 
 ```sh
-cargo install --locked --git https://github.com/nitinnat/peersim-rs --tag v0.3.0 peersim-cli peersim-range peersim-trace
+cargo install --locked --git https://github.com/nitinnat/peersim-rs --tag v0.4.0 peersim-cli peersim-range peersim-trace
 ```
 
 Without Rust, use the Docker command above. It leaves Linux binaries in `target/release`.
@@ -183,7 +183,7 @@ Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.r
 The Python package `peersim` runs simulations and sweeps and returns dataframes. It needs Python 3.10 or later and is not on PyPI yet. From version 0.3.0 on, the [releases](https://github.com/nitinnat/peersim-rs/releases) have wheels that install without Rust. This is the one for Linux on x86-64, with pandas for the example below:
 
 ```sh
-pip install pandas https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-0.3.0-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+pip install pandas https://github.com/nitinnat/peersim-rs/releases/download/v0.4.0/peersim-0.4.0-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
 ```
 
 For other platforms, replace the part after `abi3-`:
@@ -197,7 +197,7 @@ For other platforms, replace the part after `abi3-`:
 With a [Rust toolchain](https://rustup.rs), you can also install it from a clone, `pip install ./python pandas`, or pin a tag or commit without one. The part in quotes also works as a line of `requirements.txt`:
 
 ```sh
-pip install "peersim @ git+https://github.com/nitinnat/peersim-rs@v0.3.0#subdirectory=python"
+pip install "peersim @ git+https://github.com/nitinnat/peersim-rs@v0.4.0#subdirectory=python"
 ```
 
 ```python
@@ -369,7 +369,7 @@ cargo new mysim && cd mysim
 cargo add --git https://github.com/nitinnat/peersim-rs peersim-core
 ```
 
-This uses the `main` branch, at the commit that `Cargo.lock` records until you run `cargo update`. To pin a version, add `--tag v0.3.0` or `--rev COMMIT` to `cargo add`, for all `peersim-*` crates the same one. Release v0.1.0 has the old crate names, `pscore` and `psrange`.
+This uses the `main` branch, at the commit that `Cargo.lock` records until you run `cargo update`. To pin a version, add `--tag v0.4.0` or `--rev COMMIT` to `cargo add`, for all `peersim-*` crates the same one. Release v0.1.0 has the old crate names, `pscore` and `psrange`.
 
 You can also write the dependency into `Cargo.toml` yourself:
 
@@ -379,7 +379,7 @@ peersim-core = { git = "https://github.com/nitinnat/peersim-rs" }
 peersim-range = { git = "https://github.com/nitinnat/peersim-rs" } # only for sweeps and checks
 ```
 
-There, a pin is `tag = "v0.3.0"` or `rev = "COMMIT"` next to `git`.
+There, a pin is `tag = "v0.4.0"` or `rev = "COMMIT"` next to `git`.
 
 Replace `src/main.rs` with:
 
