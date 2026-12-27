@@ -1,28 +1,28 @@
 class Peersim < Formula
   desc "Peer-to-peer network simulator that runs PeerSim configurations"
   homepage "https://github.com/nitinnat/peersim-rs"
-  version "0.3.0"
+  version "0.4.0"
   license "GPL-2.0-only"
 
   on_macos do
     on_arm do
-      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-rs-v0.3.0-macos-aarch64.tar.gz"
-      sha256 "87f7b61ee0554eb82a976c0c956acab867c69009eb7add3631cd23b99480bb63"
+      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.4.0/peersim-rs-v0.4.0-macos-aarch64.tar.gz"
+      sha256 "47b1d8061e13e1ad2ddd652ed1174c721499c52be63963370f0f2604210bb55a"
     end
     on_intel do
-      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-rs-v0.3.0-macos-x86_64.tar.gz"
-      sha256 "5ade3d91fecc47a5bc2cd29f6f971d9c669f9dd0f46a7958431ec6ba072226d6"
+      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.4.0/peersim-rs-v0.4.0-macos-x86_64.tar.gz"
+      sha256 "e5c3aa5307fa3830460fa834d7d94749c70bd5ca7f5da5fc1d91e5cdfa4b70e7"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-rs-v0.3.0-linux-aarch64.tar.gz"
-      sha256 "3fd2cc60767d3f3223322bb89349c88051c393ddc710d787e3ea594ad356d8c4"
+      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.4.0/peersim-rs-v0.4.0-linux-aarch64.tar.gz"
+      sha256 "14c856125821ab619dbc325d06b4cc2882abe7908bdc1066a3de0652a6072e52"
     end
     on_intel do
-      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.3.0/peersim-rs-v0.3.0-linux-x86_64.tar.gz"
-      sha256 "9b4e460b8fa9d4ad735120c451b233bab421ff88e20eaae249a11fe258e17b66"
+      url "https://github.com/nitinnat/peersim-rs/releases/download/v0.4.0/peersim-rs-v0.4.0-linux-x86_64.tar.gz"
+      sha256 "a13dc721473600b89fef283912540b3a050931e4dbf56b2f55c62c54e521d8fb"
     end
   end
 
