@@ -532,3 +532,102 @@ fn slots_are_reused_while_nodes_go_down_and_come_back() {
     }
     assert_eq!(outcome("simulation.threads 1\n", true), outcome("simulation.threads 4\n", true));
 }
+
+/// Brings a node back up, or kills it, when it goes down. The other kind only listens.
+struct Medic {
+    does: &'static str,
+    log: Vec<&'static str>,
+}
+
+impl<R: SimRng> Protocol<R> for Medic {
+    fn java_class(&self) -> &'static str {
+        "user.Medic"
+    }
+
+    fn clone_node(&mut self, _: NodeId) {}
+
+    fn on_kill(&mut self, _: NodeId) {
+        self.log.push("kill");
+    }
+
+    fn on_down(&mut self, node: NodeId, _: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        self.log.push("down");
+        match self.does {
+            "revive" => sim.set_up(node, true),
+            "kill" => sim.kill(node),
+            _ => Ok(()),
+        }
+    }
+
+    fn on_up(&mut self, _: NodeId, _: Pid, _: &mut Sim<R>) -> SimResult<()> {
+        self.log.push("up");
+        Ok(())
+    }
+
+    fn on_death(&mut self, _: NodeId, _: Pid, _: &mut Sim<R>) -> SimResult<()> {
+        self.log.push("death");
+        throw(SimError::runtime("death"))
+    }
+
+    fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+        None
+    }
+}
+
+#[test]
+fn all_protocols_see_the_changes_in_order() {
+    for (does, expected) in [("revive", vec!["down", "up"]), ("kill", vec!["down", "death", "kill"])] {
+        let mut registry = Registry::new();
+        registry.protocol("user.Reviver", |_, _| Ok(Box::new(Medic { does: "revive", log: Vec::new() })));
+        registry.protocol("user.Killer", |_, _| Ok(Box::new(Medic { does: "kill", log: Vec::new() })));
+        registry.protocol("user.Listener", |_, _| Ok(Box::new(Medic { does: "", log: Vec::new() })));
+        let class = if does == "kill" { "user.Killer" } else { "user.Reviver" };
+        let config = format!("simulation.cycles 0\nnetwork.size 1\nprotocol.a {class}\nprotocol.b user.Listener\n");
+        let mut sim = run(&config, registry);
+        // a throw is an error like any other, and later changes still get through
+        for _ in 0..2 {
+            let result = sim.set_up(sim.network.get(0), false);
+            assert_eq!(result.is_err(), does == "kill");
+            for pid in [0, 1] {
+                assert_eq!(std::mem::take(&mut sim.protocols.column_mut::<Medic>(pid).unwrap().log), expected);
+            }
+            if does == "kill" {
+                break;
+            }
+        }
+    }
+}
+
+#[test]
+fn final_runs_change_nothing() {
+    for control in [
+        "MassCrash\ncontrol.c.at 10\ncontrol.c.fraction 0.5\ncontrol.c.downtime 5",
+        "RandomDepartures\ncontrol.c.step 10\ncontrol.c.until 100\ncontrol.c.lifetime 500",
+        "RandomOutages\ncontrol.c.step 10\ncontrol.c.until 100\ncontrol.c.uptime 100\ncontrol.c.downtime 20",
+    ] {
+        for engine in [NORMAL, WINDOWS, CYCLES] {
+            let config = format!("{engine}control.c {control}\n");
+            assert_eq!(log(&format!("{config}control.c.FINAL\n")), log(&config));
+        }
+    }
+}
+
+#[test]
+fn classes_of_users_have_the_short_names_first() {
+    struct Mine;
+
+    impl<R: SimRng> Control<R> for Mine {
+        fn execute(&mut self, _: &mut Sim<R>) -> SimResult<bool> {
+            Err(SimError::runtime("mine"))
+        }
+    }
+
+    for (class, expected) in [
+        ("MassCrash", Err(SimError::runtime("mine"))),
+        ("failures.MassCrash\ncontrol.c.at 1\ncontrol.c.fraction 0.5", Ok(())),
+    ] {
+        let mut registry = watcher();
+        registry.control("user.MassCrash", |_, _| Ok(Box::new(Mine)));
+        assert_eq!(try_run(&format!("{WATCHED}{CYCLES}control.c {class}\n"), registry).0, expected);
+    }
+}

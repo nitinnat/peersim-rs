@@ -60,7 +60,8 @@
 //! stabilization brings it back into the ring. If it had not joined yet, it starts over. This needs
 //! a control that uses [`Sim::set_up`], such as `RandomOutages` or `MassCrash`.
 //! [`Network::set_up`] does not tell the node. A lookup of a node that goes down at the very time it
-//! should start does not count.
+//! should start does not count. If all nodes of a young ring are down at once, a node that joins
+//! starts another ring, and only a node that was alone in the old one changes over.
 //!
 //! # Measuring
 //!
@@ -778,9 +779,22 @@ impl LocalProtocol for Chord {
                 return self.join(node, contacts, ctx);
             }
         }
-        if node.joined && self.stabilize.is_some() {
-            return self.round(node, ctx);
+        if !node.joined || self.stabilize.is_none() {
+            return Ok(());
         }
-        Ok(())
+        let links = &node.links;
+        if links.predecessor.is_none() && links.successors.is_empty() && links.lost.is_none() {
+            // it was alone, and others may have started a ring without it
+            let size = ctx.network().size() as i32;
+            let drawn: Vec<_> = (0..CONTACTS).map(|_| ctx.rng().next_int_bound(size) as usize).collect();
+            let network = ctx.network();
+            let others = drawn.into_iter().map(|i| network.get(i));
+            let contacts: Box<[_]> = others.filter(|&other| other != ctx.node() && network.is_up(other)).collect();
+            return self.join(node, contacts, ctx);
+        }
+        self.round(node, ctx)
     }
 }
+
+/// How many nodes a node asks that comes back and knows no other.
+const CONTACTS: usize = 3;

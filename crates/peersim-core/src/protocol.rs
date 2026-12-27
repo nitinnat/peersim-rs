@@ -58,7 +58,8 @@ pub trait Protocol<R: SimRng>: Any {
     ///
     /// For this method and the next two, the column is checked out as in
     /// [`CdProtocol::next_cycle`]. If the handler that changes the node belongs to this protocol,
-    /// they run after it returns.
+    /// they run after it returns. If a hook changes a node, the hooks for that run after all
+    /// protocols have been told of the first change.
     fn on_down(&mut self, _node: NodeId, _pid: Pid, _sim: &mut Sim<R>) -> SimResult<()> {
         Ok(())
     }
@@ -72,7 +73,8 @@ pub trait Protocol<R: SimRng>: Any {
 
     /// `node` has just left for good, whether it was up or down. Runs before the
     /// [`on_kill`](Self::on_kill) of any protocol, so the node's state and its neighbors are
-    /// still there. Not called for the nodes that are left when an experiment ends.
+    /// still there. The exception is a protocol whose own handler removes the node: it is told
+    /// after the handler returns, when the others have forgotten the node. Not called for the nodes that are left when an experiment ends.
     fn on_death(&mut self, _node: NodeId, _pid: Pid, _sim: &mut Sim<R>) -> SimResult<()> {
         Ok(())
     }

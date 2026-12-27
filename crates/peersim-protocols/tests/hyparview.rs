@@ -383,6 +383,18 @@ fn nodes_that_are_told_find_neighbors_at_once() {
     }
 }
 
+/// All nodes join through the first one, which is down for most of that time.
+#[test]
+fn nodes_wait_for_a_contact_that_is_down() {
+    let changes = "network.size=50 init.join.single control.churn.add=0 control.crash=MassCrash \
+                   control.crash.at=3000 control.crash.fraction=1 control.crash.downtime=200000";
+    for engine in ["", "simulation.threads=1"] {
+        let output = run("hyparview_churn.txt", &format!("{changes} {engine}"));
+        assert_eq!((output.views("nodes"), output.views("isolated")), (50.0, 0.0));
+        assert_eq!(output.broadcasts("reliability"), 1.0);
+    }
+}
+
 /// Takes a third of the nodes down in the first run, and brings them back in the second.
 struct Down {
     runs: usize,

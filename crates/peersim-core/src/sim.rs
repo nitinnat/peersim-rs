@@ -18,7 +18,7 @@ use peersim_kernel::{Clock, Heap, HeapError, Scheduler, SchedulerError, Schedule
 use peersim_trace::{NullTracer, StdoutLines, Tracer};
 use std::any::{Any, TypeId};
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt::{self, Write as _};
 use std::fs::File;
 use std::io::Write;
@@ -490,6 +490,10 @@ pub struct Sim<R: SimRng> {
     queue: Option<EventQueue<R>>,
     /// Events that wait for a node that is down, see [`Event::held_while_down`].
     held: HashMap<NodeId, Vec<Queued<R>>>,
+    /// Changes of nodes that the protocols still have to be told, in order.
+    changes: VecDeque<(NodeId, Change)>,
+    /// Whether the hooks for one of them are running.
+    telling: bool,
     /// By pid: what `detector` names.
     detectors: OnceCell<Vec<SimResult<Option<Pid>>>>,
     /// Whether the static initializer of `CommonState` has run.
@@ -573,6 +577,8 @@ impl<R: SimRng> Sim<R> {
             fast: OnceCell::new(),
             queue: None,
             held: HashMap::new(),
+            changes: VecDeque::new(),
+            telling: false,
             detectors: OnceCell::new(),
             common_state: false,
             node_depth: 0,
@@ -1024,6 +1030,7 @@ impl<R: SimRng> Sim<R> {
             self.run_on_kill(node);
         }
         self.held.clear();
+        self.changes.clear();
         let size = self.config.get_int("network.size")?;
         let capacity = self.config.get_int_or("network.initialCapacity", size)?;
         if capacity < size {
@@ -1179,9 +1186,7 @@ impl<R: SimRng> Sim<R> {
     pub fn kill(&mut self, node: NodeId) -> SimResult<()> {
         self.network.mark_dead(node);
         self.held.remove(&node);
-        let result = self.tell(node, Change::Dead);
-        self.run_on_kill(node);
-        result
+        self.announce(node, Change::Dead)
     }
 
     fn run_on_kill(&mut self, node: NodeId) {
@@ -1210,7 +1215,23 @@ impl<R: SimRng> Sim<R> {
                 self.schedule(0, queued, pid)?;
             }
         }
-        self.tell(node, if up { Change::Up } else { Change::Down })
+        self.announce(node, if up { Change::Up } else { Change::Down })
+    }
+
+    /// Tells all protocols of a change. One that a hook makes has to wait until all know of the
+    /// one before.
+    fn announce(&mut self, node: NodeId, change: Change) -> SimResult<()> {
+        self.changes.push_back((node, change));
+        if self.telling {
+            return Ok(());
+        }
+        self.telling = true;
+        let mut result = Ok(());
+        while let Some((node, change)) = self.changes.pop_front() {
+            result = result.and(self.tell(node, change));
+        }
+        self.telling = false;
+        result
     }
 
     pub(crate) fn hold(&mut self, node: NodeId, queued: Queued<R>) {
@@ -1219,15 +1240,25 @@ impl<R: SimRng> Sim<R> {
 
     /// Runs the hooks of all columns for `change`. Those that are checked out follow later.
     fn tell(&mut self, node: NodeId, change: Change) -> SimResult<()> {
+        let generation = self.protocols.generation;
         let mut result = Ok(());
         for pid in 0..self.protocols.len() {
             let told = if self.protocols.is_checked_out(pid) {
                 self.protocols.pending.push((self.protocols.generation, pid, node, change));
                 Ok(())
             } else {
-                self.with_protocol(pid, |column, sim| sim.run_hook(node, change, pid, column))
+                // a throw must not keep the others from being told
+                catch(|| self.with_protocol(pid, |column, sim| sim.run_hook(node, change, pid, column)))
+                    .and_then(|told| told)
             };
             result = result.and(told);
+            // the node is gone if the hook has reset the network
+            if self.protocols.generation != generation {
+                return result;
+            }
+        }
+        if let Change::Dead = change {
+            result = result.and(catch(|| self.run_on_kill(node)));
         }
         result
     }

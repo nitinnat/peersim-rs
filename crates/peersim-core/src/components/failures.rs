@@ -28,7 +28,7 @@
 //! With a step much shorter than the means, that is an exponential distribution. A mean cannot be
 //! shorter than a step. The first run changes nothing. Nodes that join later are treated like the
 //! others. `RandomOutages` brings back only the nodes that it took down, also those that are left
-//! after `until`.
+//! after `until`. `FINAL` has no effect on the controls.
 //!
 //! A node that leaves is removed from the network. One that is down stays in it, loses the
 //! messages that arrive meanwhile, and keeps its state. [`Protocol::on_down`],
@@ -60,7 +60,7 @@ use crate::error::{SimError, SimResult};
 use crate::network::{FailState, Network, NodeId};
 use crate::protocol::{CdProtocol, Control, Pid, Protocol};
 use crate::registry::Registry;
-use crate::sim::{Sim, SimRng};
+use crate::sim::{Sim, SimRng, POST_SIMULATION};
 use peersim_javarand::{JavaRandom, RandomSource};
 use peersim_kernel::Scheduler;
 use std::cell::Cell;
@@ -190,6 +190,9 @@ fn is_down<R: SimRng>(node: NodeId, id: i64, sim: &Sim<R>) -> bool {
 
 impl<R: SimRng> Control<R> for MassCrash {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        if sim.state.phase == POST_SIMULATION {
+            return Ok(false);
+        }
         let now = sim.time();
         while self.down.front().is_some_and(|&(time, _)| time <= now) {
             let (_, nodes) = self.down.pop_front().unwrap_or_default();
@@ -275,6 +278,9 @@ impl RandomDepartures {
 
 impl<R: SimRng> Control<R> for RandomDepartures {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        if sim.state.phase == POST_SIMULATION {
+            return Ok(false);
+        }
         let elapsed = self.repeated.elapsed(sim.time());
         let chosen = self.repeated.choose(sim.network.size(), elapsed, "lifetime", self.lifetime)?;
         let nodes: Vec<_> = chosen.into_iter().map(|i| sim.network.get(i)).collect();
@@ -315,6 +321,9 @@ impl RandomOutages {
 
 impl<R: SimRng> Control<R> for RandomOutages {
     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        if sim.state.phase == POST_SIMULATION {
+            return Ok(false);
+        }
         let elapsed = self.repeated.elapsed(sim.time());
         self.down.retain(|&(node, id)| is_down(node, id, sim));
         let back = self.repeated.choose(self.down.len(), elapsed, "downtime", self.downtime)?;

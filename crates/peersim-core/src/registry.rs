@@ -101,6 +101,12 @@ impl<R: SimRng> Registry<R> {
     }
 
     pub(crate) fn classes(&self) -> &ClassRegistry {
-        self.classes.get_or_init(|| ClassRegistry::new(&self.names))
+        self.classes.get_or_init(|| {
+            // PeerSim does not have these, so other classes with the same short name win
+            let (own, others): (Vec<_>, Vec<_>) = self.names.iter().partition(|name| name.starts_with("failures."));
+            let mut classes = ClassRegistry::new(others);
+            own.into_iter().for_each(|name| classes.add_fallback(name));
+            classes
+        })
     }
 }

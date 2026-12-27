@@ -346,6 +346,18 @@ fn nodes_that_were_down_come_back_into_the_ring() {
     }
 }
 
+/// The first node is down while the others join, so they start a ring without it.
+#[test]
+fn a_node_that_was_alone_joins_the_ring_of_the_others() {
+    let changes = "network.size=100 control.churn.joins=0 control.churn.leaves=0 control.crash=MassCrash \
+                   control.crash.at=3000 control.crash.fraction=1 control.crash.downtime=300000";
+    for engine in ["", "simulation.threads=1"] {
+        let ended = run("chord_churn.txt", &format!("{changes} {engine}"));
+        let line = last(&ended.output, "control.ring");
+        assert_eq!(line[1..5], [100.0, 100.0, 1.0, 1.0], "{line:?}");
+    }
+}
+
 #[test]
 fn wrong_parameters_are_named() {
     for (parameter, value) in [

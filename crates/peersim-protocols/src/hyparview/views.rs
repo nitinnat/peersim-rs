@@ -112,7 +112,9 @@ impl HyParView {
         if tries == 0 {
             *node = Node { since: ctx.time(), ..Node::default() };
         }
-        if node.joined || !contacts.iter().any(|&contact| ctx.network().is_up(contact)) {
+        // one that is down can come back
+        let gone = |&contact: &NodeId| ctx.network().fail_state(contact) == FailState::Dead;
+        if node.joined || contacts.iter().all(gone) {
             return Ok(());
         }
         ctx.send(contacts[tries as usize % contacts.len()], Message::Join { from: ctx.node() })?;
