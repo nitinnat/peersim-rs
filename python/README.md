@@ -157,7 +157,7 @@ print(mysim.run(config).stdout)
 
 - The stock components are included, so you do not need `peersim` next to it. For the [protocol library](#protocol-library), run `cargo add --git https://github.com/nitinnat/peersim-rs peersim-protocols` and call `peersim_protocols::Library::register(registry)` first in `register`.
 - Controls add rows with `sim.report`. Print with `sim.println`, because the standard `println!` does not reach `results.stdout`.
-- Sweeps run in threads of one process. Keep the state of your components in themselves or in `sim.statics`, not in a `static`.
+- Sweeps run in threads of one process. Keep the state of your components in themselves or in `sim.statics`, not in a `static`. A dataset that is only read may be in one, so that the threads share it.
 
 ## License
 

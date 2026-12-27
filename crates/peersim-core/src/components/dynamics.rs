@@ -103,6 +103,28 @@ impl Wiring for KOut {
     }
 }
 
+/// Gives every node links to and from `k` random nodes, whatever `undir` says. All such graphs are
+/// (almost) equally likely. See [`peersim_graph::wire_regular_random`].
+pub type WireRegularRandom = Wire<RegularRandom>;
+pub struct RegularRandom {
+    k: i32,
+    parameter: String,
+}
+
+impl Wiring for RegularRandom {
+    fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        Ok(RegularRandom {
+            k: int(prefix, "k", sim)?,
+            parameter: format!("{prefix}.k"),
+        })
+    }
+
+    fn wire<R: SimRng>(&self, g: &mut OverlayWire<R>, rng: &mut R) -> SimResult<()> {
+        peersim_graph::wire_regular_random(g, self.k, rng)
+            .map_err(|message| SimError::illegal_parameter(&self.parameter, message))
+    }
+}
+
 pub struct RingLattice(i32);
 
 impl Wiring for RingLattice {

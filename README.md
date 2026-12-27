@@ -408,9 +408,18 @@ For parameter sweeps with your own components:
 - Each point gets a new process. If your components keep nothing in a `static`, set `const REUSE_PROCESS: bool = true` in `impl Components` so that short runs do not spend their time starting processes.
 - Components must not read standard input. It is empty on Linux and macOS, but on Windows a read waits forever.
 
-Two things to know when nodes come and go:
+For setting up experiments:
+
+- Links: `WireRegularRandom` with `protocol` and `k` gives every node exactly `k` random neighbors, in both directions. `WireKOut` gives `k` links out and an uneven number in.
+- Random numbers: `sim.stream("name")` and `sim.node_streams("name")` are streams that follow from the seed, the experiment and the name only. With one for the choice of peers, two variants of a protocol make the same choices whatever else they draw from `sim.rng`. In a sweep every point gets another seed, so to compare variants there, sweep over the seed too: `range.seed random.seed;1:5`.
+- Data: the closures passed to the [`Registry`](crates/peersim-core/src/registry.rs) can hold a dataset that the program has loaded, also in sweeps.
+- Much state per node: leave it empty in the prototype and fill it in an `init` control ([example](crates/peersim-core/src/lib.rs), "Nodes with much state").
+- Node classes: `registry.node("user.MyNode", |_, _| Ok(()))` lets an old configuration name its own `network.node`. Without a program of your own, add `network.node=GeneralNode` to the command line.
+
+Three things to know when nodes come and go:
 
 - To create a node from inside a protocol, call `sim.clone_node_with(from, pid, self)`. Controls use `sim.clone_node(from)`.
+- `sim.remove_node(i)` moves the last node to index `i`. Keep data per node by `node.slot()`, not by index.
 - Under churn, the stock components reuse the memory of dead nodes that nothing refers to. With your own components, memory grows with every node created until you implement `clone_into` and `node_refs` and set `registry.reuse_slots` after registering them ([conditions](crates/peersim-core/src/sim.rs)).
 
 ## Compatibility

@@ -18,7 +18,7 @@ use crate::local::{take_message, Local, LocalCtx, LocalProtocol};
 use crate::network::{FailState, Network, NodeId};
 use crate::protocol::{Cadence, Control, Delivery, Event, Linkable, Pid};
 use crate::sim::{Queued, Sim, SimRng, WhileDown};
-use crate::stream::{NodeRng, Position};
+use crate::stream::{Stream, Position};
 use crate::traffic::{Loss, Traffic};
 use peersim_javarand::RandomSource;
 use peersim_kernel::prefetch::prefetch;
@@ -727,7 +727,7 @@ impl<P: LocalProtocol> Shard<'_, P> {
                 node,
                 time: 0,
                 end,
-                rng: NodeRng::new(self.shared.seed, self.shared.pid, self.positions[slot]),
+                rng: Stream::new(self.shared.seed, self.shared.pid, self.positions[slot]),
                 senders: &mut self.senders,
                 part: self.part,
                 soon: &mut soon,
@@ -798,7 +798,7 @@ struct WindowCtx<'a, 's, M> {
     time: i64,
     /// Of the window.
     end: i64,
-    rng: NodeRng,
+    rng: Stream,
     senders: &'a mut [&'s mut [Sender]],
     part: &'a mut Part<M>,
     /// Events that the node has scheduled for itself in this window.
@@ -907,7 +907,7 @@ impl<M: Event> WindowCtx<'_, '_, M> {
 }
 
 impl<M: Event> LocalCtx<M> for WindowCtx<'_, '_, M> {
-    type Rng = NodeRng;
+    type Rng = Stream;
 
     fn time(&self) -> i64 {
         self.time
@@ -922,7 +922,7 @@ impl<M: Event> LocalCtx<M> for WindowCtx<'_, '_, M> {
         self.shared.network
     }
 
-    fn rng(&mut self) -> &mut NodeRng {
+    fn rng(&mut self) -> &mut Stream {
         &mut self.rng
     }
 

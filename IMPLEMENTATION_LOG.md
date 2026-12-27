@@ -471,6 +471,7 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - In a star without peer exchange 58% of the deliveries succeed, which is the 1 - 0.75^3 that the specification computes.
 - An hour with churn, 100,000 nodes and one message per second takes 2,333 s and 248 MiB, or 1,188 s and 383 MiB in time windows (single runs, ARM64). 100 simulated hours with 1,000 nodes stay within 10 MiB.
 - The review found that a node that left between the deadline and the next observer run hid its miss, and that nodes after a run of unusable ones were drawn more often as publishers. Both are fixed. `random_up` of Kademlia draws in the same uneven way.
+
 ## 2026-12-23 — Chord
 
 - `protocols.chord.*` in `peersim-protocols` (#92): iterative lookups, successor lists, stabilization, joins, failures and leaves with a word (`ChordChurn`). It is a `LocalProtocol`. It shares the node IDs and parameter helpers of the Kademlia module.
@@ -521,6 +522,7 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - 100 simulated hours of churn with 1,000 nodes keep to 8 MiB, the same as 10 hours.
 - With the connection checks the views heal before the first cycle ends. By cycles alone, broadcasts reach 99% of the nodes after 1 cycle with 30% and 50% failures, 2 to 3 with 80% and 3 to 4 with 90% (12 seeds). Reaching every node can take longer or never happen.
 - Review found that a node that had been down could wait for a broadcast without a timer, that nodes back from being down could push the reliability over 1, and that copies at new nodes counted as redundant. All fixed, with tests for the first two.
+
 ## 2026-12-23 — Python package
 
 - `python` holds the package `peersim` (#94), built with PyO3 and maturin. One abi3 wheel per platform covers Python 3.10 and later. The functions run `results::run` and `sweep::points` without the GIL.
@@ -558,6 +560,7 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - A Raft cluster of one server waits for its own write before it wins an election or commits (#118). In larger clusters the followers write later than the leader, which hides it, so no other result changed. Parameters that have no effect are no longer read, so that the commands warn about them: `fix` of Chord without `stabilize`, `contacts` with `single` in HyParView, `fanout_ttl` with `flood_publish`, and those of GossipSub in `FloodSub`.
 - The column `control` of `HyParViewObserver`, which the table called `control_`, is now `control_messages` (#119).
 - Stdout and tables of all examples are the same as before in both engines, except for that name.
+
 ## 2026-12-24 — Playtest of the Python package
 
 - Swept properties that no run reads get the warning that overrides had (#107), also if a configuration file sets them, because such a sweep looks like a parameter without effect. Before, `rangesim` compared the warnings of its runs only with the overrides of the command line, and `sweep::points` did not set the parameters as overrides. The names reach the workers in an environment variable.
@@ -589,6 +592,13 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - `!key` removes a property. In `java.util.Properties` such a line is a comment, so no key or value of PeerSim can look like this, and compatibility mode still treats it as one. `-key` and `key=` both set something in PeerSim. A removal that finds nothing is named while loading, so also if the run then fails. `rangesim` drops that line of its workers, because it has printed it itself.
 - `--quiet` is a scope in `peersim_config::log`: `progress!` lines are dropped, `eprintln!` lines are warnings and errors and stay. The workers of `rangesim` get it in an environment variable. The header of a point is held back until the point writes to stderr. `Outcome::stderr` and the package still have the whole log.
 - `--results-format` instead of a temporary file inside the tool, because rows can then still be read while a long sweep runs. Reading goes by the content, not the name.
+## 2026-12-27 — Setup of experiments (#131)
+
+- Constructors in the `Registry` are boxed closures (`Ctor`), so they can hold data. Sweeps need nothing for it: each worker process or thread calls `register` itself.
+- `Registry::node` adds a class for `network.node`. Its nodes are those of `GeneralNode`, and its closure runs after the prototype is built.
+- `Sim::stream` and `Sim::node_streams` use the Philox streams of time windows (`stream.rs`) with a key made from `random.seed`, the experiment and the name. They do not use the seed of `sim.rng`, which in later experiments depends on what was drawn before. `pid` 255 keeps them apart from the streams of time windows. Nodes count from the prototype, because IDs go on from one experiment to the next.
+- `WireRegularRandom` pairs stubs at random, repairs loops and parallel edges by switches, and goes on with `10 * repaired + 1000` switches, at most 20 per edge. Without the extra ones, chi-square tests over all graphs of 6 to 8 nodes fail by 46 deviations. With them, those tests pass, and the mean number of triangles in graphs of 20 to 200 nodes equals that after 20 switches per edge. From half of all links on it draws the missing ones.
+
 ## 2026-12-26 — Message loss, traffic and sizes
 
 - `FaultyTransport` (#128) stands over any transport and adds loss per link, bursts (Gilbert and Elliott's two states, one step per message on a link) and duplicates. `UnreliableTransport` keeps its draws and only counts now.
