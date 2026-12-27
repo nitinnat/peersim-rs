@@ -86,6 +86,7 @@ impl<R: SimRng> Transport<R> for UniformRandomTransport {
 /// Drops messages with a fixed probability and hands the rest to another transport.
 #[derive(Clone, Copy)]
 pub struct UnreliableTransport {
+    pid: Pid,
     transport: Pid,
     loss: f32,
 }
@@ -93,6 +94,7 @@ pub struct UnreliableTransport {
 impl UnreliableTransport {
     pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
         Ok(UnreliableTransport {
+            pid: sim.state.pid,
             transport: sim.config.get_pid(&format!("{prefix}.transport"))? as Pid,
             loss: sim.config.get_double(&format!("{prefix}.drop"))? as f32,
         })
@@ -126,6 +128,10 @@ impl<R: SimRng> Protocol<R> for UnreliableTransport {
             over: self.transport,
         })
     }
+
+    fn counts_traffic(&self) -> bool {
+        true
+    }
 }
 
 impl<R: SimRng> Transport<R> for UnreliableTransport {
@@ -137,6 +143,7 @@ impl<R: SimRng> Transport<R> for UnreliableTransport {
         pid: Pid,
         sim: &mut Sim<R>,
     ) -> SimResult<()> {
+        sim.count_sent(self.pid, msg.as_ref());
         if sim.rng.next_float() >= self.loss {
             sim.send(self.transport, src, dest, msg, pid)
                 .map_err(|e| match e {
@@ -151,6 +158,8 @@ impl<R: SimRng> Transport<R> for UnreliableTransport {
                     )),
                     e => e,
                 })?;
+        } else {
+            sim.count_lost(self.pid, src, dest, msg.as_ref(), pid);
         }
         Ok(())
     }

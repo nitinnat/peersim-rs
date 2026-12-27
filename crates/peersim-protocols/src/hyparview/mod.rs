@@ -234,6 +234,7 @@ impl Node {
     }
 }
 
+#[derive(Clone)]
 pub enum Message {
     /// From [`Join`], and later a timer: join through one of `contacts`.
     Start { contacts: Box<[NodeId]>, tries: u32 },
@@ -311,6 +312,10 @@ impl Event for Message {
             | Message::Unanswered { peer: node } => visit(*node),
             Message::Broadcast { .. } | Message::Missing { .. } => {}
         }
+    }
+
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        Some(Box::new(self.clone()))
     }
 }
 

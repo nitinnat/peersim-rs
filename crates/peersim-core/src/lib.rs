@@ -119,6 +119,14 @@
 //! protocol as a [`LocalProtocol`]. It takes less code, and event-driven runs can then use time
 //! windows (`simulation.threads`), which are faster.
 //!
+//! # Lost messages and traffic
+//!
+//! `UnreliableTransport` and [`FaultyTransport`](components::faults::FaultyTransport), which also
+//! has loss per link, bursts and duplicates, count what they send and lose.
+//! [`sim.traffic(transport_pid)`](Sim::traffic) gives the numbers, and
+//! [`sim.on_loss(...)`](Sim::on_loss) calls a function with every lost message. Messages have a
+//! size if their type implements [`Event::size`].
+//!
 //! # Coming from Java
 //!
 //! The main difference: a Java protocol is one object per node, and a [`Protocol`] here is
@@ -184,6 +192,7 @@ mod registry;
 pub mod results;
 mod sim;
 mod stream;
+mod traffic;
 
 pub use error::{catch, throw, SimError, SimResult};
 pub use local::{Local, LocalCtx, LocalProtocol};
@@ -199,6 +208,7 @@ pub use sim::{
     KernelRng, Protocols, Sim, SimRng, State, TraceObserver, UntracedRng, PHASE_UNKNOWN,
     POST_SIMULATION,
 };
+pub use traffic::{Count, Loss, Traffic};
 
 pub use peersim_javarand::{JavaRandom, RandomSource};
 pub use peersim_config::{Config, ConfigError, LoadError, Properties};

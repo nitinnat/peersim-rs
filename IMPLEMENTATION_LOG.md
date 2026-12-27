@@ -589,3 +589,12 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - `!key` removes a property. In `java.util.Properties` such a line is a comment, so no key or value of PeerSim can look like this, and compatibility mode still treats it as one. `-key` and `key=` both set something in PeerSim. A removal that finds nothing is named while loading, so also if the run then fails. `rangesim` drops that line of its workers, because it has printed it itself.
 - `--quiet` is a scope in `peersim_config::log`: `progress!` lines are dropped, `eprintln!` lines are warnings and errors and stay. The workers of `rangesim` get it in an environment variable. The header of a point is held back until the point writes to stderr. `Outcome::stderr` and the package still have the whole log.
 - `--results-format` instead of a temporary file inside the tool, because rows can then still be read while a long sweep runs. Reading goes by the content, not the name.
+## 2026-12-26 — Message loss, traffic and sizes
+
+- `FaultyTransport` (#128) stands over any transport and adds loss per link, bursts (Gilbert and Elliott's two states, one step per message on a link) and duplicates. `UnreliableTransport` keeps its draws and only counts now.
+- Each sender has its own stream for each protocol, from the generator of time windows with the ID of the transport. So faults do not disturb other random numbers, do not depend on the number of threads, and are the same in both engines if a node sends the same messages. Rates per link are a hash of the seed and both IDs and need no memory. Bursts need an entry for each link used.
+- In time windows the state of the senders moves from the transport to the lane while it runs, and is split between the threads like the nodes. Stacked `UnreliableTransport`s still share one draw, which now also tells which of them lost the message.
+- The hook of `Sim::on_loss` runs on the main thread. In time windows lost messages are kept until the next control and sorted by time and sender. Nothing is kept without a hook.
+- `UniformRandomTransport` and `E2ETransport` do not count, because that would cost every run. A `FaultyTransport` without options does it for them.
+- A message is lost only if a transport drops it. Messages to down nodes or past the end time do not count.
+- Tests compare the loss rate and the lengths of bursts with the closed forms, and the random configurations of the thread tests now have faulty transports.

@@ -81,6 +81,8 @@ never released.
 
 - A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes. No stock component uses it.
 
+- `FaultyTransport` has loss rates per link, bursts of loss and duplicates, and counts messages and their sizes, as `UnreliableTransport` now does too. `TrafficObserver` prints the counts. They work in both modes, and results of other components do not change.
+
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 
 ## 3. Performance (done)

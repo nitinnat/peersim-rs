@@ -240,6 +240,7 @@ struct Peer {
     waiting: bool,
 }
 
+#[derive(Clone)]
 pub enum Message {
     /// Starts a server, for the first time or after a crash.
     Start,
@@ -253,12 +254,14 @@ pub enum Message {
     Rpc(Rpc),
 }
 
+#[derive(Clone)]
 pub struct Rpc {
     from: u8,
     term: u32,
     body: Body,
 }
 
+#[derive(Clone)]
 enum Body {
     RequestVote { last: u64, last_term: u32 },
     Vote { granted: bool },
@@ -296,6 +299,10 @@ impl Event for Message {
                 Body::Command(_) => "protocols.raft.Forward",
             },
         }
+    }
+
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        Some(Box::new(self.clone()))
     }
 }
 
