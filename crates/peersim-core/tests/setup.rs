@@ -39,7 +39,11 @@ impl Components for Mine {
     fn register<R: SimRng>(registry: &mut Registry<R>) {
         registry.node("user.ZoneNode", |prefix, sim| {
             assert_eq!(sim.protocols.prototype_size(), Ok(0));
-            sim.statics::<Zone>().0 = sim.config.get_int(&format!("{prefix}.zone"))?;
+            sim.statics::<Zone>().0 *= sim.config.get_int(&format!("{prefix}.zone"))?;
+            Ok(())
+        });
+        registry.static_init("user.ZoneNode", |sim| {
+            sim.statics::<Zone>().0 = 2;
             Ok(())
         });
         registry.control("user.Zone", |_, _| {
@@ -79,7 +83,7 @@ const BASE: &str = "random.seed 1\nsimulation.cycles 3\nnetwork.size 4\n";
 fn a_registered_node_class_can_be_named() {
     for compat in [false, true] {
         let config = format!("{BASE}control.z user.Zone\nnetwork.node");
-        assert_eq!(lines::<Mine>(&format!("{config} ZoneNode\nnetwork.node.zone 7\n"), compat), ["7"; 3]);
+        assert_eq!(lines::<Mine>(&format!("{config} ZoneNode\nnetwork.node.zone 7\n"), compat), ["14"; 3]);
         assert_eq!(lines::<Mine>(&format!("{config} GeneralNode\n"), compat), ["0"; 3]);
         let missing = run::<Mine>(&format!("{config} ZoneNode\n"), compat).result.unwrap_err().to_string();
         assert!(missing.contains("network.node.zone"), "{missing}");

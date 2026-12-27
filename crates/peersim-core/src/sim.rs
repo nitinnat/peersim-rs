@@ -621,6 +621,9 @@ impl<R: SimRng> Sim<R> {
     /// A stream starts from its beginning whenever this is called, so call it once, in the
     /// constructor of the component, and keep the result. Components that use the same name get
     /// the same numbers. The configuration prefix is a name that no other component has.
+    ///
+    /// A sweep gives every point another `random.seed`. To compare its points on the same
+    /// numbers, sweep over the seed as well: `range.seed random.seed;1:5`.
     pub fn stream(&self, name: &str) -> Stream {
         self.node_streams(name).shared()
     }
@@ -789,18 +792,22 @@ impl<R: SimRng> Sim<R> {
         pick: fn(&ClassEntry<R>) -> Option<&Ctor<R, T>>,
     ) -> SimResult<SimResult<Box<T>>> {
         let class = self.class_name(name)?;
+        self.init_class(&class)?;
         let registry = Rc::clone(&self.registry);
-        let entry = registry.get(&class);
-        // `Class.forName` initializes the class, outside the reflective constructor call
-        if let Some(init) = entry.and_then(|e| e.static_init) {
-            init(self)?;
-        }
-        if let Some(ctor) = entry.and_then(pick) {
+        if let Some(ctor) = registry.get(&class).and_then(pick) {
             return ctor(name, self).map(Ok).map_err(thrown_by_constructor);
         }
         self.construct(name, &class)
             .map_err(thrown_by_constructor)?;
         Ok(Err(SimError::class_cast(&class, java_type)))
+    }
+
+    /// `Class.forName` initializes the class, outside the reflective constructor call.
+    fn init_class(&mut self, class: &str) -> SimResult<()> {
+        match self.registry.get(class).and_then(|entry| entry.static_init) {
+            Some(init) => init(self),
+            None => Ok(()),
+        }
     }
 
     /// The elements of `Configuration.getInstanceArray`, each cast to `Control` only when used.
@@ -1080,6 +1087,7 @@ impl<R: SimRng> Sim<R> {
             self.new_prototype()?;
         } else {
             let class = self.class_name("network.node")?;
+            self.init_class(&class)?;
             if !self.is_node_class(&class) {
                 self.construct("network.node", &class)
                     .map_err(thrown_by_constructor)?;

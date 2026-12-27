@@ -368,7 +368,7 @@ For parameter sweeps with your own components:
 For setting up experiments:
 
 - Links: `WireRegularRandom` with `protocol` and `k` gives every node exactly `k` random neighbors, in both directions. `WireKOut` gives `k` links out and an uneven number in.
-- Random numbers: `sim.stream("name")` and `sim.node_streams("name")` are streams that follow from the seed and the name only. With one for the choice of peers, two variants of a protocol make the same choices whatever else they draw from `sim.rng`.
+- Random numbers: `sim.stream("name")` and `sim.node_streams("name")` are streams that follow from the seed, the experiment and the name only. With one for the choice of peers, two variants of a protocol make the same choices whatever else they draw from `sim.rng`. In a sweep every point gets another seed, so to compare variants there, sweep over the seed too: `range.seed random.seed;1:5`.
 - Data: the closures passed to the [`Registry`](crates/peersim-core/src/registry.rs) can hold a dataset that the program has loaded, also in sweeps.
 - Much state per node: leave it empty in the prototype and fill it in an `init` control ([example](crates/peersim-core/src/lib.rs), "Nodes with much state").
 - Node classes: `registry.node("user.MyNode", |_, _| Ok(()))` lets an old configuration name its own `network.node`. Without a program of your own, add `network.node=GeneralNode` to the command line.
