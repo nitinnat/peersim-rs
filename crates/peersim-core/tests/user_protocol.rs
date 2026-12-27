@@ -266,7 +266,7 @@ fn run_scheduled(times: &str, options: &str) -> (SimResult<()>, Vec<i64>) {
             Ok(sim.time() == 7)
         }
 
-        fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+        fn schedule(&mut self, _: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
             Some(Box::new(std::mem::take(&mut self.times).into_iter()))
         }
     }

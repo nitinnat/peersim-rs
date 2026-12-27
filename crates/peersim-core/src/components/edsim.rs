@@ -4,6 +4,7 @@ use super::split_whitespace_java;
 use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{Cadence, Control, NextCycleEvent, NodeInitializer, Pid};
+use crate::results::Value;
 use crate::sim::{Queued, Sim, SimRng, WhileDown};
 
 /// Schedules the first cycle of cycle-driven protocols under the event-driven engine.
@@ -125,6 +126,41 @@ impl<R: SimRng> NodeInitializer<R> for CDScheduler<R> {
             }
         }
         Ok(())
+    }
+}
+
+/// Prints how many events the protocols have processed so far: the total, then the number of each
+/// protocol that has messages or cycles, in the order of the configuration. PeerSim has no such
+/// observer. The result columns are `events` and `events_NAME` for `protocol.NAME`. See
+/// [`Sim::events_processed`] for what counts.
+pub struct EventCounter {
+    prefix: String,
+}
+
+impl EventCounter {
+    pub fn new<R: SimRng>(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
+        if sim.state.is_cd() {
+            return Err(SimError::illegal_parameter(prefix, "Only event-driven runs have events"));
+        }
+        Ok(EventCounter { prefix: prefix.to_string() })
+    }
+}
+
+impl<R: SimRng> Control<R> for EventCounter {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        let mut columns = vec![("events".to_string(), sim.events_processed())];
+        for pid in 0..sim.protocols.len() {
+            let column = sim.protocols.get_mut(pid)?;
+            if column.cd().is_some() || column.ed().is_some() {
+                let name = sim.protocols.name(pid);
+                let name = name.strip_prefix("protocol.").unwrap_or(name);
+                columns.push((format!("events_{name}"), sim.events_processed_by(pid)));
+            }
+        }
+        let counts: Vec<_> = columns.iter().map(|(_, count)| count.to_string()).collect();
+        sim.println(format_args!("{}: {}", self.prefix, counts.join(" ")));
+        sim.report(&self.prefix, columns.iter().map(|(name, count)| (name.as_str(), Value::from(*count))));
+        Ok(false)
     }
 }
 

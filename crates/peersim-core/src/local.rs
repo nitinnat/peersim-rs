@@ -5,6 +5,7 @@ use crate::error::{SimError, SimResult};
 use crate::network::{Network, NodeId};
 use crate::protocol::{CdProtocol, EdProtocol, Event, Linkable, Pid, Protocol, SingleValue};
 use crate::sim::{Sim, SimRng, State};
+use crate::timer::{Timer, TimersOfNode};
 use peersim_javarand::RandomSource;
 use peersim_kernel::prefetch::prefetch;
 use std::any::Any;
@@ -126,6 +127,21 @@ pub trait LocalCtx<M> {
 
     /// Delivers `message` to this node after `delay`, which can be 0. For timers.
     fn send_self(&mut self, delay: i64, message: M) -> SimResult<()>;
+
+    /// Like [`send_self`](Self::send_self), for a timer that may have to be cancelled. Keep the
+    /// result in the state of the node.
+    ///
+    /// Both engines have timers. The default is for contexts written for tests, and fails.
+    fn set_timer(&mut self, _delay: i64, _message: M) -> SimResult<Timer> {
+        Err(SimError::Unsupported("timers in this LocalCtx".to_string()))
+    }
+
+    /// Cancels a timer of this node, as [`Sim::cancel`] does. False if its message has been
+    /// delivered, discarded or cancelled before, or if the timer belongs to another node, for
+    /// example because this node started as a copy of that one.
+    fn cancel(&mut self, _timer: Timer) -> bool {
+        false
+    }
 }
 
 /// A message in a box that is used again for later ones.
@@ -183,6 +199,8 @@ pub struct Local<P: LocalProtocol> {
     pub(crate) nodes: Vec<P::Node>,
     /// At most as many as were once under way together.
     spare: Vec<Box<Envelope<P::Message>>>,
+    /// By [`NodeId::slot`] in time windows, or else empty, because the event queue has the timers.
+    pub(crate) timers: Vec<TimersOfNode<P::Message>>,
 }
 
 impl<P: LocalProtocol> Local<P> {
@@ -192,6 +210,7 @@ impl<P: LocalProtocol> Local<P> {
             protocol,
             nodes: vec![prototype],
             spare: Vec::new(),
+            timers: Vec::new(),
         }
     }
 
@@ -235,6 +254,9 @@ impl<R: SimRng, P: LocalProtocol> Protocol<R> for Local<P> {
 
     fn node_refs(&self, node: NodeId, visit: &mut dyn FnMut(NodeId)) {
         P::node_refs(&self.nodes[node.slot()], visit);
+        if let Some(Some(timers)) = self.timers.get(node.slot()) {
+            timers.messages().for_each(|message| message.node_refs(visit));
+        }
     }
 
     fn prefetch(&self, node: NodeId) {
@@ -269,8 +291,19 @@ impl<R: SimRng, P: LocalProtocol> Protocol<R> for Local<P> {
         Some(self)
     }
 
+    fn cancel_timer(&mut self, node: NodeId, id: u64) -> bool {
+        cancel_timer(&mut self.timers, node, id)
+    }
+
     fn lane(&self, pid: Pid, sim: &Sim<R>, limits: Limits) -> SimResult<Option<Box<dyn Lane<R>>>> {
         Ok(Some(Box::new(NodeLane::<P>::new(pid, sim, limits)?)))
+    }
+}
+
+fn cancel_timer<M>(timers: &mut [TimersOfNode<M>], node: NodeId, id: u64) -> bool {
+    match timers.get_mut(node.slot()) {
+        Some(Some(timers)) => timers.take(id).is_some(),
+        _ => false,
     }
 }
 
@@ -310,9 +343,9 @@ impl<P: LocalProtocol> Linkable for Local<P> {
 
 impl<R: SimRng, P: LocalProtocol> CdProtocol<R> for Local<P> {
     fn next_cycle(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
-        let spare = &mut self.spare;
+        let (spare, timers) = (&mut self.spare, &mut self.timers);
         self.protocol
-            .cycle(&mut self.nodes[node.slot()], &mut SimCtx { sim, node, pid, spare })
+            .cycle(&mut self.nodes[node.slot()], &mut SimCtx { sim, node, pid, spare, timers })
     }
 }
 
@@ -327,9 +360,9 @@ impl<R: SimRng, P: LocalProtocol> EdProtocol<R> for Local<P> {
         let Some(message) = take_message(event, &mut self.spare)? else {
             return Ok(());
         };
-        let spare = &mut self.spare;
+        let (spare, timers) = (&mut self.spare, &mut self.timers);
         self.protocol
-            .message(&mut self.nodes[node.slot()], message, &mut SimCtx { sim, node, pid, spare })
+            .message(&mut self.nodes[node.slot()], message, &mut SimCtx { sim, node, pid, spare, timers })
     }
 }
 
@@ -340,6 +373,8 @@ struct SimCtx<'a, R: SimRng, M> {
     node: NodeId,
     pid: Pid,
     spare: &'a mut Vec<Box<Envelope<M>>>,
+    /// Those of the time windows, if a control runs a cycle there.
+    timers: &'a mut Vec<TimersOfNode<M>>,
 }
 
 impl<R: SimRng, M: Event> SimCtx<'_, R, M> {
@@ -407,5 +442,15 @@ impl<R: SimRng, M: Event> LocalCtx<M> for SimCtx<'_, R, M> {
     fn send_self(&mut self, delay: i64, message: M) -> SimResult<()> {
         let message = self.envelope(message);
         self.sim.add_event(delay, message, self.node, self.pid)
+    }
+
+    fn set_timer(&mut self, delay: i64, message: M) -> SimResult<Timer> {
+        let message = self.envelope(message);
+        self.sim.add_timer(delay, message, self.node, self.pid)
+    }
+
+    fn cancel(&mut self, timer: Timer) -> bool {
+        (timer.node, Pid::from(timer.pid)) == (self.node, self.pid)
+            && (self.sim.cancel(timer) || cancel_timer(self.timers, timer.node, timer.id))
     }
 }

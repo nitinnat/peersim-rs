@@ -583,6 +583,16 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - The Homebrew formula now installs the released binaries on all four platforms.
 - Not published yet: the crates on crates.io and the package on PyPI. Both need a token of the owner.
 
+## 2026-12-26 — Cancelling events, order of controls, counters
+
+- `Sim::add_timer` and `LocalCtx::set_timer` return a `Timer` that can be cancelled (#130). The queue holds only the number of such an event, and `timer.rs` the event itself. Cancelling takes the event away and leaves its entry in the heap, which `next_event` skips when its time comes. Removing the entry would move others and so change the order of events with equal keys. A run with cancelled timers is the same as one where the protocol ignores them. The price is that a timer restarted often keeps an entry of 36 bytes for each restart until its time.
+- In time windows the messages of timers are in the column (`Local::timers`), because controls can reach it and each thread can have the part of its nodes.
+- `simulation.control-order=first|last` gives the heap one more priority bit, set for the events or for the controls. PeerSim's order stays the default (documented at `ControlOrder`). In windows `last` runs up to and including the time of the control. If a control then schedules an event without delay, the calendar goes back to the window of that time (`Calendar::reopen`).
+- `Sim::events_processed` counts where a protocol gets an event, so discarded and cancelled ones are left out. Windows count per part and add up between controls.
+- `Control::schedule` now gets the simulation, a break for controls that implement it.
+- The thread test in `windows.rs` now also sets and cancels timers, from nodes and controls, and uses both orders.
+- Together with #128: timers do not go through a transport, so they are neither lost nor duplicated. `events_processed` counts what arrives, so each copy of a message and no lost one. `EventCounter` is a stock class name like `FaultyTransport`: exact mode knows it too, and a class of the same short name needs its full name.
+
 ## 2026-12-26 — Commands and results tables
 
 - All from #132, asked for by a project that builds on the simulator.

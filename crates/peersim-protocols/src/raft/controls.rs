@@ -322,7 +322,7 @@ impl<R: SimRng> Control<R> for Faults {
         Ok(false)
     }
 
-    fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    fn schedule(&mut self, _: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
         let next = Rc::clone(&self.next);
         Some(Box::new(std::iter::from_fn(move || Some(next.get()).filter(|&time| time >= 0))))
     }

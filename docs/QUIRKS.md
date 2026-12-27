@@ -37,6 +37,7 @@ Each item is behaviour of the original that looks wrong or surprising and that t
 - Cycle engine: an explicit `FullNextCycle` control without `simulation.nodefaultcycle` runs the protocols twice per cycle.
 - `at -1` plus `FINAL` gives a control that runs only after the end.
 - Event engine: controls have no default `step`. Events at or past the end time are never enqueued, so the "reached end time" branch does not run in practice.
+- Event engine: a control is queued with its position in the configuration as the priority, while events draw theirs from 0 to 255 (with 8 `pbits`). So the first control runs before nearly all events of its time, and control number 128 in the middle of them. Events with the same time and priority come in an order that depends on the whole heap. `simulation.control-order` replaces this outside exact mode.
 - Event engine: the default heap reads `.pbits` and `.size` under the empty prefix; a configured queue reads them under `simulation.eventqueue`. The legacy `simulation.timebits` conflicts with `pbits`.
 - Event engine: the priority draw happens before the heap's overflow check, so the draw is consumed even when the add fails. (done in `peersim_kernel::Heap::add`)
 - Event engine: at most 127 protocols; a control count above `max_priority + 1` is an error.

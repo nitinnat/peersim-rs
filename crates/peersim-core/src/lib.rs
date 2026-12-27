@@ -257,6 +257,7 @@
 //! | The same, but not shared with other components | [`sim.stream(name)`](Sim::stream), [`sim.node_streams(name)`](Sim::node_streams) |
 //! | `CommonState.getTime()`, `CDState.getCycle()` | `sim.time()`, `sim.cycle()?` |
 //! | `EDSimulator.add(delay, event, node, pid)` | `sim.add_event(delay, Box::new(event), node, pid)?` |
+//! | The same for an event that may be cancelled | [`sim.add_timer(...)?`](Sim::add_timer), then [`sim.cancel(timer)`](Sim::cancel) |
 //! | A control that implements `SchedulerI` (PeerSim trunk, after 1.0.5) | [`Control::schedule`] |
 //! | `transport.send(src, dest, msg, pid)` | `sim.send(transport_pid, src, dest, Box::new(msg), pid)?` |
 //! | Any object as an event | A type that implements [`Event`] |
@@ -296,6 +297,7 @@ mod registry;
 pub mod results;
 mod sim;
 mod stream;
+mod timer;
 mod traffic;
 
 pub use error::{catch, throw, SimError, SimResult};
@@ -314,6 +316,8 @@ pub use sim::{
 };
 pub use stream::{NodeStreams, Stream};
 pub use traffic::{Count, Loss, Traffic};
+
+pub use timer::Timer;
 
 pub use peersim_javarand::{JavaRandom, RandomSource};
 pub use peersim_config::{Config, ConfigError, LoadError, Properties};

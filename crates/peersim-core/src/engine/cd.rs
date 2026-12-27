@@ -1,6 +1,6 @@
 //! `peersim.cdsim.CDSimulator`.
 
-use super::{ed, run_initializers, windows, Engine, Schedule};
+use super::{ed, run_initializers, windows, ControlOrder, Engine, Schedule};
 use crate::cli::Components;
 use crate::components::cdsim::FullNextCycle;
 use crate::error::{SimError, SimResult};
@@ -13,6 +13,7 @@ use peersim_trace::NullTracer;
 
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     windows::requested(sim, Engine::CycleDriven)?;
+    ControlOrder::of(sim, Engine::CycleDriven)?;
     let cycles = sim.config.get_int("simulation.cycles")?;
     sim.init_common_state()?;
     if sim.state.clock.end_time() < 0 {
