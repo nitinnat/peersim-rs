@@ -2,7 +2,7 @@
 //! syntax) and `ParsedProperties` (the PeerSim config file syntax).
 
 use std::cell::Cell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 /// The key/value store behind a configuration.
@@ -11,6 +11,8 @@ pub struct Properties {
     /// Keeps the defects of PeerSim 1.0.5 that docs/ROADMAP.md lists as fixed.
     pub compat_1_0_5: bool,
     map: HashMap<String, Property>,
+    /// The arguments `!name` that found nothing to remove.
+    missing: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -53,6 +55,8 @@ pub struct Loaded {
     pub properties: Properties,
     /// What was written to stderr, one entry per `println`.
     pub stderr: Vec<String>,
+    /// Those of these lines that are about an error.
+    pub problems: Vec<String>,
 }
 
 /// `ParsedProperties(String[])` ended in `System.exit(1)`.
@@ -60,6 +64,8 @@ pub struct Loaded {
 pub struct LoadExit {
     /// What was written to stderr up to the exit, one entry per `println`.
     pub stderr: Vec<String>,
+    /// Those of these lines that are about an error.
+    pub problems: Vec<String>,
 }
 
 impl fmt::Display for LoadExit {
@@ -233,7 +239,7 @@ impl Properties {
     }
 
     /// The properties that only the command line sets, or that [`Self::mark_swept`] named, and that
-    /// nothing has read, sorted.
+    /// nothing has read, sorted. Before them come the arguments `!name` that had nothing to remove.
     pub fn unread_overrides(&self) -> Vec<&str> {
         let mut names: Vec<_> = self
             .map
@@ -241,6 +247,7 @@ impl Properties {
             .filter(|(_, property)| property.added && !property.read.get())
             .map(|(name, _)| name.as_str())
             .collect();
+        names.extend(self.missing.iter().map(String::as_str));
         names.sort_unstable();
         names
     }
@@ -269,7 +276,8 @@ impl Properties {
     /// configuration from. Each argument is loaded as a config file if it can be read
     /// as one, and otherwise as a line of a `java.util.Properties` file.
     ///
-    /// Unless `compat_1_0_5` is set, an argument that must have been meant as a file is an
+    /// Unless `compat_1_0_5` is set, `!name` removes a property that an earlier argument set. In
+    /// Java this is a comment, which sets nothing. Also, an argument that must have been meant as a file is an
     /// error instead: a path without a value, or a first argument that is neither `key=value`
     /// nor a global setting when the other arguments define no protocol.
     pub fn from_args<S: AsRef<str>>(
@@ -281,6 +289,7 @@ impl Properties {
             ..Properties::default()
         };
         let mut stderr = Vec::new();
+        let mut problems = Vec::new();
         let mut unreadable = None;
         let mut is_path = false;
         for (index, arg) in args.iter().enumerate() {
@@ -290,7 +299,10 @@ impl Properties {
                 .map(|()| format!("File {arg} loaded."));
             if let Err(LoadError::Io(error)) = &result {
                 let key = arg.split(['=', ':', ' ', '\t']).next().unwrap_or("");
-                let bare_path = key == arg && arg.contains('/');
+                let removed = arg
+                    .strip_prefix('!')
+                    .filter(|name| !compat_1_0_5 && !name.contains(['\n', '\r']));
+                let bare_path = key == arg && arg.contains('/') && removed.is_none();
                 let is_setting = key == "simulation.nodefaultcycle"
                     || key != arg
                         && ["simulation.", "network.", "random."]
@@ -306,26 +318,37 @@ impl Properties {
                         format!("cannot read configuration file: {arg}: {error}")
                     });
                 }
-                result = properties
-                    .load_override(arg)
-                    .map(|()| format!("Property '{arg}' set."));
+                result = match removed {
+                    Some(name) => properties
+                        .remove_override(name)
+                        .map(|()| format!("Property '{name}' removed.")),
+                    None => properties
+                        .load_override(arg)
+                        .map(|()| format!("Property '{arg}' set.")),
+                };
             }
             match result {
                 Ok(message) => stderr.push(format!("ConfigProperties: {message}")),
                 Err(LoadError::Exit(message)) => {
-                    stderr.push(message);
-                    return Err(LoadExit { stderr });
+                    stderr.push(message.clone());
+                    problems.push(message);
+                    return Err(LoadExit { stderr, problems });
                 }
-                Err(e) => stderr.push(format!("ConfigProperties: {e}")),
+                Err(e) => {
+                    let message = format!("ConfigProperties: {e}");
+                    stderr.push(message.clone());
+                    problems.push(message);
+                }
             }
         }
         match unreadable {
             Some(message) if !compat_1_0_5 && (is_path || !properties.define_protocol()) => {
                 Err(LoadExit {
-                    stderr: vec![message],
+                    stderr: vec![message.clone()],
+                    problems: vec![message],
                 })
             }
-            _ => Ok(Loaded { properties, stderr }),
+            _ => Ok(Loaded { properties, stderr, problems }),
         }
     }
 
@@ -342,6 +365,18 @@ impl Properties {
             self.set_override(name, property.value);
         }
         result
+    }
+
+    fn remove_override(&mut self, name: &str) -> Result<(), LoadError> {
+        if name.is_empty() || name.contains(['=', ':', ' ', '\t', '\x0c']) {
+            return Err(LoadError::Exit(format!(
+                "Error: !{name} should be ! and the name of the property to remove"
+            )));
+        }
+        if self.map.remove(name).is_none() {
+            self.missing.insert(format!("!{name}"));
+        }
+        Ok(())
     }
 
     /// Sets a property like an argument `name=value` of [`Self::from_args`], but takes the value

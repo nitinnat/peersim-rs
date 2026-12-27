@@ -460,7 +460,7 @@ impl<R: SimRng> Control<R> for KingParser {
         if lines.peek().is_none() {
             return Err(exit(lc, "No latency matrix contained in the specified file"));
         }
-        eprintln!("KingParser: read {size} entries");
+        progress!("KingParser: read {size} entries");
         for line in lines {
             let tokens: Vec<&str> = line.split([',', ' ']).filter(|t| !t.is_empty()).collect();
             let &[n1, n2, latency] = tokens.as_slice() else {
@@ -562,13 +562,13 @@ impl TriangularMatrixParser {
             message,
         };
         let mut input = ObjectInput::new(bytes).map_err(io)?;
-        eprintln!(
+        progress!(
             "TriangularMatrixParser: Reading {} from local file system",
             self.filename
         );
         let size = input.read_int().map_err(io)?;
         network.reset(size, true)?;
-        eprintln!("TriangularMatrixParser: reading {size} rows");
+        progress!("TriangularMatrixParser: reading {size} rows");
         let mut count = 0;
         for r in 0..size {
             for c in r + 1..size {
@@ -577,7 +577,7 @@ impl TriangularMatrixParser {
                 network.set_latency(r, c, x)?;
             }
         }
-        eprintln!("TriangularMatrixParser: Read {count} entries");
+        progress!("TriangularMatrixParser: Read {count} entries");
         Ok(())
     }
 }

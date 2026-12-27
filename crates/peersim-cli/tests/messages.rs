@@ -192,3 +192,55 @@ fn runs_the_protocol_library_in_both_modes() {
     assert!(fixed.stdout.trim_ascii_start().starts_with(b"control.lookups: 10000 "), "{fixed:?}");
     assert_eq!(fixed.stdout, compat.stdout);
 }
+
+#[test]
+fn an_exclamation_mark_removes_a_property() {
+    let stdout = |args: &[&str], compat| {
+        let output = peersim(&[&[CONFIG], args].concat(), compat);
+        assert!(output.status.success(), "{output:?}");
+        (String::from_utf8(output.stdout).unwrap(), String::from_utf8(output.stderr).unwrap())
+    };
+    let plain = stdout(&[], "").0;
+    let without = stdout(&["!control.avgo", "!control.none"], "");
+    assert_eq!(without.0, "\n\n\n");
+    assert!(without.1.contains("ConfigProperties: Property 'control.avgo' removed.\n"), "{}", without.1);
+    let warning = "peersim: warning: nothing sets the property control.none, so !control.none had no effect\n";
+    assert!(without.1.ends_with(warning), "{}", without.1);
+    // the order counts
+    assert_eq!(stdout(&["x=1", "!x", "control.avgo", "!control.avgo", "control.avgo=AverageObserver"], "").0, plain);
+    // comments of java.util.Properties
+    assert_eq!(stdout(&["!control.avgo\nx=1"], "").0, plain);
+    let java = stdout(&["!control.avgo", "!control.none", "!a=1"], "1.0.5");
+    assert_eq!(java.0, plain);
+    assert!(java.1.contains("Property '!control.avgo' set.\n") && !java.1.contains("warning"), "{}", java.1);
+    for wrong in ["!", "!network.size=3", "!network.size 3"] {
+        let output = peersim(&[CONFIG, wrong], "");
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("name of the property to remove"), "{output:?}");
+    }
+}
+
+#[test]
+fn quiet_keeps_warnings_and_errors() {
+    let delayed = concat!(env!("CARGO_MANIFEST_DIR"), "/../../oracle/corpus/configs/ed_basic.txt");
+    for compat in ["", "1.0.5"] {
+        for config in [CONFIG, delayed] {
+            let output = peersim(&["--quiet", config], compat);
+            assert!(output.status.success());
+            assert_eq!(output.stdout, peersim(&[config], compat).stdout);
+            assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+        }
+    }
+    let stderr = |args: &[&str]| {
+        let output = peersim(&[&["--quiet", CONFIG], args].concat(), "");
+        String::from_utf8(output.stderr).unwrap()
+    };
+    assert_eq!(
+        stderr(&["network.sise=3"]),
+        "peersim: warning: nothing read the property network.sise, so it had no effect\n"
+    );
+    assert!(stderr(&["control.avgo.protocol=none"]).contains("protocol.none"));
+    assert_eq!(stderr(&["a=\\u12"]), "ConfigProperties: java.lang.IllegalArgumentException: Malformed \\uxxxx encoding.\n");
+    assert!(stderr(&["a/b"]).starts_with("cannot read configuration file: a/b: "));
+    assert!(peersim(&["--quiet=1", CONFIG], "").status.code() == Some(2));
+}

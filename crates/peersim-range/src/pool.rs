@@ -14,7 +14,8 @@
 //! That has to remain the failure of one point.
 
 use crate::restart;
-use peersim_core::cli::{self, Components, UNREAD_WARNING};
+use peersim_config::log::{is_quiet, Quiet};
+use peersim_core::cli::{self, Components, MISSING_WARNING, UNREAD_WARNING};
 use peersim_core::Row;
 use std::cell::OnceCell;
 use std::collections::{HashSet, VecDeque};
@@ -29,6 +30,9 @@ use std::{fs::File, os::fd::OwnedFd, os::unix::net::UnixStream, time::Duration};
 
 /// The environment variable that asks a worker for the rows that controls report.
 const REPORT: &str = "PEERSIM_WORKER_REPORT";
+
+/// The environment variable that asks a worker for warnings and errors only.
+const QUIET: &str = "PEERSIM_WORKER_QUIET";
 
 /// The environment variable with the names of the swept properties, one per line.
 const SWEPT: &str = "PEERSIM_WORKER_SWEPT";
@@ -142,6 +146,7 @@ struct Pool<'a, F> {
     swept: &'a [String],
     runs: usize,
     compat_1_0_5: bool,
+    quiet: bool,
     report: bool,
     token: String,
     markers: Markers,
@@ -284,6 +289,9 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         if self.report {
             command.env(REPORT, "1");
         }
+        if self.quiet {
+            command.env(QUIET, "1");
+        }
         let (process, stdin) = spawn(command.stdout(writer.try_clone()?).stderr(writer))?;
         *self.stdins[slot].lock().unwrap() = stdin;
         if self.state.lock().unwrap().error.is_some() {
@@ -333,7 +341,8 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
     }
 
     /// Passes on what a point prints until it ends, and returns whether the worker lives on.
-    fn relay(&self, index: usize, slot: usize, worker: &mut Worker) -> io::Result<bool> {
+    /// `header` goes before its first line on stderr.
+    fn relay(&self, index: usize, slot: usize, worker: &mut Worker, mut header: Option<String>) -> io::Result<bool> {
         let mut output = Output::default();
         let mut warnings = HashSet::new();
         let mut line = Vec::new();
@@ -364,7 +373,7 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
                 }
             }
             if !line.is_empty() {
-                self.split(&line, &mut output, &mut warnings);
+                self.split(&line, &mut output, &mut warnings, &mut header);
                 line.clear();
             }
             if ended || status.is_some() {
@@ -403,12 +412,21 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
     }
 
     /// Sorts a line into stdout and stderr, or into the warnings about unread properties.
-    fn split(&self, line: &[u8], output: &mut Output, warnings: &mut HashSet<String>) {
+    fn split(
+        &self,
+        line: &[u8],
+        output: &mut Output,
+        warnings: &mut HashSet<String>,
+        header: &mut Option<String>,
+    ) {
         let line = line.strip_suffix(b"\n").unwrap_or(line);
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         if let Some(warning) = line
             .strip_prefix(b"peersim: ")
-            .filter(|text| !self.compat_1_0_5 && text.starts_with(UNREAD_WARNING.as_bytes()))
+            .filter(|text| {
+                let known = [UNREAD_WARNING, MISSING_WARNING];
+                !self.compat_1_0_5 && known.iter().any(|start| text.starts_with(start.as_bytes()))
+            })
         {
             warnings.insert(String::from_utf8_lossy(warning).into_owned());
             return;
@@ -417,7 +435,12 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
             match text.strip_suffix(b"\x01") {
                 Some(text) => output.line(Stream::Out, text),
                 None if text.is_empty() => output.line(Stream::Out, text),
-                None => output.line(Stream::Err, text),
+                None => {
+                    if let Some(header) = header.take() {
+                        output.line(Stream::Err, header.as_bytes());
+                    }
+                    output.line(Stream::Err, text);
+                }
             }
         }
     }
@@ -425,8 +448,8 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
     fn work(&self, slot: usize) -> io::Result<()> {
         let mut idle = None;
         loop {
-            let mut header = Output::default();
-            let (index, args) = {
+            let mut output = Output::default();
+            let (index, args, header) = {
                 let mut state = self.state.lock().unwrap();
                 let index = state.started;
                 if index == self.runs || state.error.is_some() {
@@ -435,15 +458,20 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
                 state.started += 1;
                 state.outputs.push_back(Output::default());
                 let point = (state.next_point)(index);
-                header.line(Stream::Err, point.header.as_bytes());
-                (index, point.args)
+                let header = if self.quiet {
+                    Some(point.header)
+                } else {
+                    output.line(Stream::Err, point.header.as_bytes());
+                    None
+                };
+                (index, point.args, header)
             };
-            self.publish(index, &mut header)?;
+            self.publish(index, &mut output)?;
             let mut worker = match idle.take() {
                 Some(worker) => self.reuse_worker(worker, slot, &args)?,
                 None => self.start_worker(slot, &args)?,
             };
-            if self.relay(index, slot, &mut worker)? {
+            if self.relay(index, slot, &mut worker, header)? {
                 idle = Some(worker);
             }
         }
@@ -475,6 +503,7 @@ pub fn run(
         swept,
         runs,
         compat_1_0_5,
+        quiet: is_quiet(),
         report: on_rows.is_some(),
         state: Mutex::new(State {
             next_point,
@@ -558,6 +587,8 @@ pub fn work<C: Components>(mut args: Vec<String>) -> i32 {
     std::env::remove_var(TOKEN);
     let report = std::env::var_os(REPORT).is_some();
     std::env::remove_var(REPORT);
+    let _quiet = std::env::var_os(QUIET).map(|_| Quiet::new());
+    std::env::remove_var(QUIET);
     let swept = std::env::var(SWEPT).unwrap_or_default();
     let swept: Vec<_> = swept.lines().map(String::from).collect();
     std::env::remove_var(SWEPT);

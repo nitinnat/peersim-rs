@@ -1,5 +1,5 @@
 use peersim_core::cli::{Components, Stock};
-use peersim_core::results::{self, Outcome, Table};
+use peersim_core::results::{self, Format, Outcome, Table};
 use peersim_core::{Control, Properties, Registry, Row, Sim, SimError, SimResult, SimRng, Value};
 use std::path::PathBuf;
 
@@ -33,6 +33,7 @@ fn row(control: &str, values: &[(&str, Value)]) -> Row {
         experiment: 1,
         time: 3,
         control: control.into(),
+        is_final: false,
         values: values.iter().map(|(name, value)| (name.to_string(), value.clone())).collect(),
     }
 }
@@ -48,6 +49,7 @@ fn stock_observers_report_what_they_print() {
         ("SingleValueObserver", value, STATS, 1),
         ("VectorObserver", value, STATS, 1),
         ("ValueDumper", value, "node value", 6),
+        ("ValueDumper", "protocol val;list", "values", 1),
         ("DegreeStats", graph, STATS, 1),
         ("DegreeStats", "protocol lnk;method freq", "degree count", 1),
         ("DegreeStats", "protocol lnk;method list", "node degree", 6),
@@ -78,7 +80,8 @@ fn stock_observers_report_what_they_print() {
             let names: Vec<_> = row.values.iter().map(|(name, _)| name.as_str()).collect();
             assert_eq!(names.join(" "), columns, "{class} {settings}");
             // norms and such are printed too, but a node's index is not
-            for (name, value) in row.values.iter().filter(|(name, _)| !["node", "nodes", "distance"].contains(&name.as_str())) {
+assert!(!row.is_final);
+            for (name, value) in row.values.iter().filter(|(name, _)| !["node", "nodes", "distance", "values"].contains(&name.as_str())) {
                 assert!(outcome.stdout.contains(&value.to_string()), "{class}: {name} {value}\n{}", outcome.stdout);
             }
         }
@@ -191,11 +194,11 @@ fn files_hold_controls_with_different_columns() {
         if extension == "csv" {
             assert_eq!(
                 std::fs::read_to_string(&path).unwrap(),
-                "experiment,n,time_,time,control,n_,note,time__,x\n\
-                 1,7,p,3,control.a,1,\"two\nlines, \"\"quoted\"\"\",,\n\
-                 1,7,p,3,control.a,2,plain,,\n\
-                 1,7,p,3,control.b,,,0.1,Infinity\n\
-                 1,7,p,3,control.a,3,,,\n"
+                "experiment,n,time_,time,control,final,n_,note,time__,x\n\
+                 1,7,p,3,control.a,0,1,\"two\nlines, \"\"quoted\"\"\",,\n\
+                 1,7,p,3,control.a,0,2,plain,,\n\
+                 1,7,p,3,control.b,0,,,0.1,Infinity\n\
+                 1,7,p,3,control.a,0,3,,,\n"
             );
         }
         let read = results::read(&path).unwrap();
@@ -207,6 +210,7 @@ fn files_hold_controls_with_different_columns() {
                 ("time_", "p".into()),
                 ("time", 3.into()),
                 ("control", control.into()),
+                ("final", 0.into()),
             ])
         };
         assert_eq!(read.len(), 4);
@@ -230,6 +234,9 @@ fn rows_survive_the_way_through_json() {
             ("inf", f64::NEG_INFINITY.into()),
             ("text", "\u{0}\t\\ \"é\" 12".into()),
             ("digits", "12".into()),
+            ("list", vec![1.5, 2.0, f64::INFINITY].into()),
+            ("nested", vec![vec![1, 2], vec![]].into()),
+            ("texts", vec!["a,]\"", "3"].into()),
         ],
     );
     assert_eq!(Row::from_json(&row.to_json()), Some(row));
@@ -243,5 +250,85 @@ fn renamed_columns_stay_distinct() {
     table.finish().unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert_eq!(text, "experiment,time,control,time_,time__\n1,3,control.a,1,2\n");
+    assert_eq!(text, "experiment,time,control,final,time_,time__\n1,3,control.a,0,1,2\n");
+}
+
+#[test]
+fn the_run_after_the_simulation_is_marked() {
+    let observer = "control.o SingleValueObserver\ncontrol.o.protocol val\ncontrol.o.FINAL\nsimulation.experiments 2";
+    let marks = |config: &str| {
+        let outcome = run::<Stock>(&format!("{observer}\n{config}"));
+        assert_eq!(outcome.result, Ok(()));
+        outcome.rows.iter().map(|row| (row.experiment, row.time, row.is_final)).collect::<Vec<_>>()
+    };
+    let cycles = [(1, 0, false), (1, 1, false), (1, 1, true), (2, 0, false), (2, 1, false), (2, 1, true)];
+    assert_eq!(marks(""), cycles);
+    for threads in ["", "simulation.threads 1", "simulation.threads 3"] {
+        let mut properties = Properties::new();
+        let config = format!(
+            "random.seed 1
+             simulation.endtime 25
+             simulation.experiments 2
+             network.size 40
+             protocol.lnk IdleProtocol
+             protocol.net UniformRandomTransport
+             protocol.net.mindelay 1
+             protocol.net.maxdelay 3
+             protocol.val example.edaggregation.AverageED
+             protocol.val.linkable lnk
+             protocol.val.transport net
+             protocol.val.step 5
+             init.rnd WireKOut
+             init.rnd.protocol lnk
+             init.rnd.k 3
+             init.lin LinearDistribution
+             init.lin.protocol val
+             init.lin.max 40
+             init.lin.min 1
+             init.sch CDScheduler
+             init.sch.protocol val
+             control.o ValueDumper
+             control.o.protocol val
+             control.o.list
+             control.o.step 10
+             control.o.FINAL
+             {threads}"
+        );
+        properties.load_parsed(&config).unwrap();
+        let outcome = results::run::<Stock>(properties);
+        assert_eq!(outcome.result, Ok(()));
+        let marks: Vec<_> = outcome.rows.iter().map(|row| (row.experiment, row.is_final)).collect();
+        let experiment = |k| [(k, false), (k, false), (k, false), (k, true)];
+        assert_eq!(marks, [experiment(1), experiment(2)].concat(), "{threads}");
+        let first = outcome.rows[0].get("values").unwrap().to_string();
+        assert!(first.starts_with("[1.0,2.0,3.0,"), "{first}");
+    }
+}
+
+#[test]
+fn lists_are_json_in_one_cell() {
+    let rows = [
+        row("control.a", &[("curve", vec![1.0, f64::NAN].into()), ("text", "[1,2".into())]),
+        row("control.a", &[("curve", Vec::<f64>::new().into())]),
+    ];
+    let path = file("lists.tmp");
+    for (format, first) in [
+        (Format::Csv, "1,3,control.a,0,\"[1.0,\"\"NaN\"\"]\",\"[1,2\""),
+        (
+            Format::JsonLines,
+            r#"{"experiment":1,"time":3,"control":"control.a","final":0,"curve":[1.0,"NaN"],"text":"[1,2"}"#,
+        ),
+    ] {
+        let mut table = Table::create_as(&path, Some(format), &[]).unwrap();
+        rows.iter().for_each(|row| table.write(&[], row));
+        table.finish().unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.lines().any(|line| line == first), "{text}");
+        let read = results::read(&path).unwrap();
+        assert_eq!(read[0][4].1.to_string(), r#"[1.0,"NaN"]"#);
+        assert!(matches!(&read[0][4].1, Value::List(values) if values[0] == Value::Float(1.0)));
+        assert_eq!(read[0][5].1, "[1,2".into());
+        assert_eq!(read[1][4].1, Value::List(vec![]));
+    }
+    std::fs::remove_file(&path).unwrap();
 }

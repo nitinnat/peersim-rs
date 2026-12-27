@@ -42,7 +42,7 @@ impl Log {
         if time < self.next {
             return;
         }
-        eprintln!("Current time: {time}");
+        progress!("Current time: {time}");
         if self.logtime > 0 {
             let elapsed = time - self.next;
             let last_boundary = time - elapsed % self.logtime;
@@ -92,7 +92,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let max_priority = heap.max_priority();
     sim.open_queue(heap, endtime);
     let mut log = Log::new(endtime, sim.config.get_long_or("simulation.logtime", i64::MAX)?);
-    eprintln!("EDSimulator: resetting");
+    progress!("EDSimulator: resetting");
     sim.state.phase = PHASE_UNKNOWN;
     sim.state.clock.set_time(0);
     reset_network(sim)?;
@@ -100,7 +100,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
         Some(threads) => Some(Windows::new(sim, endtime, threads)?),
         None => None,
     };
-    eprintln!("EDSimulator: running initializers");
+    progress!("EDSimulator: running initializers");
     run_initializers(sim)?;
 
     let names = sim.config.get_names("control")?;
@@ -108,7 +108,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     for name in &names {
         controls.push(sim.scheduled_control(name, false)?);
     }
-    eprintln!("EDSimulator: loaded controls [{}]", names.join(", "));
+    progress!("EDSimulator: loaded controls [{}]", names.join(", "));
     if controls.len() as i64 > max_priority + 1 {
         return Err(SimError::illegal_argument("Too many control objects"));
     }
@@ -143,7 +143,7 @@ fn execute_next<R: SimRng>(
 ) -> SimResult<bool> {
     sim.free_slots(|_| {});
     let Some((time, event)) = sim.next_event() else {
-        eprintln!(
+        progress!(
             "EDSimulator: queue is empty, quitting at time {}",
             sim.time()
         );
@@ -151,7 +151,7 @@ fn execute_next<R: SimRng>(
     };
     log.report(time);
     if time >= log.endtime {
-        eprintln!(
+        progress!(
             "EDSimulator: reached end time, quitting, leaving {} unprocessed events in the queue",
             sim.queue_len()
         );

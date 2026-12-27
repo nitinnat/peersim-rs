@@ -227,8 +227,8 @@ fn both_commands_print_their_usage() {
                 .output()
                 .unwrap()
         };
-        let jobs = if name == "rangesim" { " [--jobs N] [--results FILE.csv|FILE.jsonl]" } else { "" };
-        let usage = format!("usage: {name}{jobs} <config> [key=value ...]\n");
+        let jobs = if name == "rangesim" { " [--quiet] [--jobs N] [--results FILE.csv|FILE.jsonl] [--results-format csv|jsonl]" } else { "" };
+        let usage = format!("usage: {name}{jobs} <config> [key=value ...] [!key ...]\n");
         for flag in ["--help", "-h"] {
             let output = run("", &[flag]);
             assert_eq!(output.status.code(), Some(0));

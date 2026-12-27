@@ -1048,7 +1048,7 @@ impl<R: SimRng> Sim<R> {
         self.network.declare_size(Some(size));
         self.protocols.no_prototype = true;
         if !self.config.contains("network.node") {
-            eprintln!("Network: no node defined, using GeneralNode");
+            progress!("Network: no node defined, using GeneralNode");
             self.new_prototype()?;
         } else {
             let class = self.class_name("network.node")?;

@@ -99,6 +99,12 @@ cargo install --locked --path crates/peersim-range   # rangesim, checkconfig
 cargo install --locked --path crates/peersim-trace   # tracediff
 ```
 
+To stay on one version, install a tag or a commit without a clone. `--rev COMMIT` in place of `--tag` takes any commit:
+
+```sh
+cargo install --locked --git https://github.com/nitinnat/peersim-rs --tag v0.3.0 peersim-cli peersim-range peersim-trace
+```
+
 Without Rust, use the Docker command above. It leaves Linux binaries in `target/release`.
 
 ## Usage
@@ -114,6 +120,9 @@ Without Rust, use the Docker command above. It leaves Linux binaries in `target/
 The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. If the configuration sets [`simulation.threads`](#faster-event-driven-runs), the default number of jobs is the number of cores divided by that, so that both together use each core once. For a sweep, one thread per point gives the most throughput. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.
 
 `peersim` and `rangesim` warn when nothing reads a property that you set only on the command line or sweep over, which usually means a typo in its name. `--version` prints the version of any command.
+
+- `!key` after the configuration removes a property that it sets, such as a flag or a control: `peersim config.txt '!control.avgo'`. Keep the quotes, because `!` has a meaning in some shells. The order counts, so a later `key=value` sets it again. It removes only this one property. With `PEERSIM_COMPAT=1.0.5` it does nothing, because it is a comment in PeerSim.
+- `--quiet` before the configuration leaves only warnings and errors on stderr, without the lines about progress. `rangesim` then names only the points that have some. Stdout and results stay the same.
 
 A configuration names the protocols on each node, how the network is built, and what to measure:
 
@@ -152,21 +161,22 @@ peersim-plot --y variance --log sweep.csv   # writes sweep.svg
 ```
 
 ```text
-experiment,init.rnd.k,random.seed,time,control,min,max,n,average,variance,min_count,max_count
-1,2,1,0,control.avgo,1.0,100.0,100,50.5,841.6666666666667,1,1
-1,2,1,1,control.avgo,17.75,77.0,100,50.5,180.8212496054294,2,1
+experiment,init.rnd.k,random.seed,time,control,final,min,max,n,average,variance,min_count,max_count
+1,2,1,0,control.avgo,0,1.0,100.0,100,50.5,841.6666666666667,1,1
+1,2,1,1,control.avgo,0,17.75,77.0,100,50.5,180.8212496054294,2,1
 ```
 
 <img alt="Line chart of the variance over time on a logarithmic axis, with one line for each number of neighbors. With 20 neighbors it falls fastest." src="docs/assets/results-example.svg" width="640">
 
-- The name has to end in `.csv` or `.jsonl`, which gives one JSON object per line. The rows are the same for any number of jobs.
+- The name has to end in `.csv` or `.jsonl`, which gives one JSON object per line. For any other name, such as a temporary one, add `--results-format csv` or `jsonl`. The rows are the same for any number of jobs.
 - All controls share the table. In CSV, the cells of columns that a control does not have are empty. An observer that prints a list, such as `ValueDumper`, adds a row per item. `GraphPrinter` and `InetObserver` add none, because they write whole graphs in formats of their own.
 - `experiment` counts from 1. If a run fails, the rows from before the failure are kept.
-- `FINAL` rows of event-driven runs have the time of the last event, which differs between seeds. To average them in a dataframe, group by the control and the parameters and take the last row of each run instead of grouping by `time`.
+- `final` is 1 in the rows of the extra run after the simulation that a control with `FINAL` gets, and 0 in all others. In a cycle-driven run they have the time of the last cycle, so `frame[frame["final"] == 0]` has each time once. In event-driven runs it is the time of the last event, which differs between seeds. To average the ends of runs, use `frame[frame["final"] == 1]` and group by the control and the parameters instead of by `time`.
+- A cell can hold a list, such as a value for each node. In CSV it is one quoted cell with JSON, like `"[1.0,2.5]"`, which `json.loads` reads. `ValueDumper` writes such a row in place of one per node if you set its parameter `list`.
 - A range over expressions such as `200*MS` puts their values into the table.
-- `peersim-plot` averages runs that differ only in the seed or the experiment, also where such rows have different times. `--x init.rnd.k` draws the values at the end of each run against a parameter. `peersim-plot --help` lists the options.
+- `peersim-plot` averages runs that differ only in the seed or the experiment, also where such rows have different times. `--x init.rnd.k` draws the values at the end of each run against a parameter. A list is drawn against the position in it, at the end of the run or at a time that you choose: `--y values --where time=5`. `peersim-plot --help` lists the options.
 
-Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.rs). A Rust program can run a simulation with `peersim_core::results::run` or a sweep with `peersim_range::sweep::points` and get the rows back without files. So can [Python](#from-python).
+Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.rs). A vector becomes a list: `("values", values.into())`. A Rust program can run a simulation with `peersim_core::results::run` or a sweep with `peersim_range::sweep::points` and get the rows back without files. So can [Python](#from-python).
 
 ### From Python
 
@@ -184,7 +194,11 @@ For other platforms, replace the part after `abi3-`:
 | macOS on Apple silicon | `macosx_11_0_arm64.whl` |
 | macOS on Intel | `macosx_10_12_x86_64.whl` |
 
-With a [Rust toolchain](https://rustup.rs), you can also install it from a clone: `pip install ./python pandas`.
+With a [Rust toolchain](https://rustup.rs), you can also install it from a clone, `pip install ./python pandas`, or pin a tag or commit without one. The part in quotes also works as a line of `requirements.txt`:
+
+```sh
+pip install "peersim @ git+https://github.com/nitinnat/peersim-rs@v0.3.0#subdirectory=python"
+```
 
 ```python
 import peersim
@@ -204,6 +218,8 @@ init.rnd.k
 5           841.666667   3.670135  0.018140
 20          841.666667   2.069749  0.004829
 ```
+
+Defining a protocol in Python is out of scope for now. Write protocols in Rust and [build a Python package with them](python/README.md#your-own-protocols), which has the same functions.
 
 The rows are those that `--results` writes. The [package's README](python/README.md) covers single runs, errors, both modes, and how to use your own Rust protocols from Python.
 
@@ -295,7 +311,7 @@ cargo new mysim && cd mysim
 cargo add --git https://github.com/nitinnat/peersim-rs peersim-core
 ```
 
-This uses the `main` branch. For a fixed version, add `--tag v0.3.0` to `cargo add`. Release v0.1.0 has the old crate names, `pscore` and `psrange`.
+This uses the `main` branch, at the commit that `Cargo.lock` records until you run `cargo update`. To pin a version, add `--tag v0.3.0` or `--rev COMMIT` to `cargo add`, for all `peersim-*` crates the same one. Release v0.1.0 has the old crate names, `pscore` and `psrange`.
 
 You can also write the dependency into `Cargo.toml` yourself:
 
@@ -304,6 +320,8 @@ You can also write the dependency into `Cargo.toml` yourself:
 peersim-core = { git = "https://github.com/nitinnat/peersim-rs" }
 peersim-range = { git = "https://github.com/nitinnat/peersim-rs" } # only for sweeps and checks
 ```
+
+There, a pin is `tag = "v0.3.0"` or `rev = "COMMIT"` next to `git`.
 
 Replace `src/main.rs` with:
 

@@ -27,7 +27,7 @@ fn examples_run_in_time_windows_and_have_columns_with_names_of_their_own() {
             let outcome = run(file, &format!("network.size=100 {engine}"));
             outcome.result.unwrap_or_else(|error| panic!("{file} {engine}: {}", error.message()));
             for (column, _) in outcome.rows.iter().flat_map(|row| &row.values) {
-                assert!(!["experiment", "time", "control"].contains(&column.as_str()), "{file}: {column}");
+                assert!(!["experiment", "time", "control", "final"].contains(&column.as_str()), "{file}: {column}");
             }
         }
         protocols.push(file.split(['.', '_']).next().unwrap().to_string());

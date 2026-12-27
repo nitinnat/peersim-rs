@@ -31,7 +31,7 @@ use crate::cli::{self, Components};
 use crate::error::{SimError, SimResult};
 use crate::protocol::Num;
 use crate::registry::Registry;
-use crate::sim::{Sim, TraceObserver, UntracedRng};
+use crate::sim::{Sim, TraceObserver, UntracedRng, POST_SIMULATION};
 use peersim_config::{log, Config, Properties};
 use peersim_javafmt::JavaDouble;
 use peersim_javarand::JavaRandom;
@@ -51,6 +51,8 @@ pub enum Value {
     Int(i64),
     Float(f64),
     Text(String),
+    /// Several values in one cell, such as one for each node. See [`Table`] for how files show it.
+    List(Vec<Value>),
 }
 
 impl Value {
@@ -74,7 +76,7 @@ impl Value {
         match *self {
             Value::Int(value) => Some(value as f64),
             Value::Float(value) => Some(value),
-            Value::Text(_) => None,
+            Value::Text(_) | Value::List(_) => None,
         }
     }
 
@@ -83,6 +85,16 @@ impl Value {
             Value::Text(text) => write_json_string(text, out),
             // JSON has no such numbers
             Value::Float(value) if !value.is_finite() => write_json_string(&self.to_string(), out),
+            Value::List(values) => {
+                out.push('[');
+                for (i, value) in values.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    value.write_json(out);
+                }
+                out.push(']');
+            }
             _ => {
                 let _ = write!(out, "{self}");
             }
@@ -90,13 +102,18 @@ impl Value {
     }
 }
 
-/// Numbers look as they do on stdout.
+/// Numbers look as they do on stdout, and lists as in JSON.
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::Int(value) => write!(f, "{value}"),
             Value::Float(value) => write!(f, "{}", JavaDouble(*value)),
             Value::Text(text) => f.write_str(text),
+            Value::List(_) => {
+                let mut text = String::new();
+                self.write_json(&mut text);
+                f.write_str(&text)
+            }
         }
     }
 }
@@ -131,6 +148,12 @@ impl From<String> for Value {
     }
 }
 
+impl<T: Into<Value>> From<Vec<T>> for Value {
+    fn from(values: Vec<T>) -> Self {
+        Value::List(values.into_iter().map(Into::into).collect())
+    }
+}
+
 impl From<Num> for Value {
     fn from(value: Num) -> Self {
         match value {
@@ -151,6 +174,9 @@ pub struct Row {
     pub time: i64,
     /// The configuration name, like `control.avgo`.
     pub control: String,
+    /// Whether it is from the run of the control after the end of the simulation, which `FINAL`
+    /// asks for.
+    pub is_final: bool,
     pub values: Vec<(String, Value)>,
 }
 
@@ -165,6 +191,7 @@ impl Row {
             ("experiment", Value::from(self.experiment)),
             ("time", self.time.into()),
             ("control", self.control.as_str().into()),
+            ("final", i64::from(self.is_final).into()),
         ];
         let values = self.values.iter().map(|(name, value)| (name.as_str(), value));
         json_object(leading.iter().map(|(name, value)| (*name, value)).chain(values))
@@ -172,13 +199,20 @@ impl Row {
 
     pub fn from_json(line: &str) -> Option<Self> {
         let mut cells = parse_json_object(line)?;
-        let values = cells.split_off(cells.len().min(3));
-        let Ok([(_, Value::Int(experiment)), (_, Value::Int(time)), (_, control)]) =
-            <[_; 3]>::try_from(cells)
+        let values = cells.split_off(cells.len().min(4));
+        let Ok(
+            [(_, Value::Int(experiment)), (_, Value::Int(time)), (_, control), (_, Value::Int(is_final))],
+        ) = <[_; 4]>::try_from(cells)
         else {
             return None;
         };
-        Some(Row { experiment: experiment as i32, time, control: control.to_string(), values })
+        Some(Row {
+            experiment: experiment as i32,
+            time,
+            control: control.to_string(),
+            is_final: is_final != 0,
+            values,
+        })
     }
 }
 
@@ -275,7 +309,7 @@ pub fn run_point<C: Components>(
 }
 
 /// The column names of a table of [`Row`]s: the experiment, the parameters of a sweep, the time,
-/// the control, and then every column that any control has reported so far.
+/// the control, whether the row is final (1 or 0), and then every column that any control has reported so far.
 ///
 /// A name that another column has already gets a `_` appended.
 pub struct Header {
@@ -291,7 +325,7 @@ impl Header {
         for param in params {
             leading.push(unique(param, leading.iter()));
         }
-        leading[1..].rotate_left(2);
+        leading[1..].rotate_left(FIXED.len() - 1);
         Header { leading, reported: Vec::new() }
     }
 
@@ -318,7 +352,8 @@ impl Header {
         params: &'a [Value],
         row: &'a Row,
     ) -> impl Iterator<Item = Option<Cow<'a, Value>>> {
-        let end = [row.time.into(), row.control.as_str().into()];
+        let end =
+            [row.time.into(), row.control.as_str().into(), i64::from(row.is_final).into()];
         iter::once(row.experiment.into())
             .map(Cow::Owned)
             .chain(params.iter().map(Cow::Borrowed))
@@ -328,13 +363,39 @@ impl Header {
     }
 }
 
-/// A results file with one line per [`Row`] and the columns of [`Header`]. The extension selects
-/// CSV, where the cells of columns that a control lacks are empty, or JSON lines, which leave them
-/// out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    /// The cells of columns that a control lacks are empty. A [`Value::List`] is one quoted cell
+    /// with its JSON, such as `"[1.0,2.5]"`.
+    Csv,
+    /// One JSON object per line, which leaves out the columns that a control lacks.
+    JsonLines,
+}
+
+impl Format {
+    /// The format of the option `--results-format`.
+    pub fn named(name: &str) -> Result<Self, String> {
+        match name {
+            "csv" => Ok(Format::Csv),
+            "jsonl" => Ok(Format::JsonLines),
+            _ => Err("--results-format must be csv or jsonl".into()),
+        }
+    }
+
+    fn of(path: &Path) -> io::Result<Self> {
+        let extension = path.extension().and_then(|extension| extension.to_str());
+        extension.and_then(|extension| Self::named(extension).ok()).ok_or_else(|| {
+            let path = path.display();
+            io::Error::other(format!("{path}: the name has to end in .csv or .jsonl without --results-format"))
+        })
+    }
+}
+
+/// A results file with one line per [`Row`] and the columns of [`Header`].
 pub struct Table {
     path: PathBuf,
     file: BufWriter<File>,
-    json: bool,
+    format: Format,
     header: Header,
     header_len: usize,
     error: Option<io::Error>,
@@ -348,31 +409,33 @@ fn unique<'a>(name: &str, taken: impl Iterator<Item = &'a String> + Clone) -> St
     name
 }
 
-const FIXED: [&str; 3] = ["experiment", "time", "control"];
-
-fn is_json(path: &Path) -> io::Result<bool> {
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some("csv") => Ok(false),
-        Some("jsonl") => Ok(true),
-        _ => Err(io::Error::other(format!("{}: the name has to end in .csv or .jsonl", path.display()))),
-    }
-}
+const FIXED: [&str; 4] = ["experiment", "time", "control", "final"];
 
 impl Table {
-    /// Creates or replaces the file. `params` are the names of the sweep's parameters.
+    /// Creates or replaces the file, in the format that its extension names. `params` are the names
+    /// of the sweep's parameters.
     pub fn create(path: impl AsRef<Path>, params: &[String]) -> io::Result<Self> {
+        Self::create_as(path, None, params)
+    }
+
+    /// [`Table::create`] for a file with any name, if `format` is given.
+    pub fn create_as(
+        path: impl AsRef<Path>,
+        format: Option<Format>,
+        params: &[String],
+    ) -> io::Result<Self> {
         let path = path.as_ref();
-        let json = is_json(path)?;
+        let format = format.map_or_else(|| Format::of(path), Ok)?;
         let file = File::options().read(true).write(true).create(true).truncate(true).open(path);
         let mut table = Table {
             path: path.to_path_buf(),
             file: BufWriter::new(file.map_err(|error| cannot("write", path, error))?),
-            json,
+            format,
             header: Header::new(params),
             header_len: 0,
             error: None,
         };
-        if !json {
+        if format == Format::Csv {
             table.write_header().map_err(|error| cannot("write", path, error))?;
         }
         Ok(table)
@@ -399,11 +462,11 @@ impl Table {
 
     fn try_write(&mut self, params: &[Value], row: &Row) -> io::Result<()> {
         let added = self.header.add(row);
-        if !self.json && added > 0 {
+        if self.format == Format::Csv && added > 0 {
             self.widen(added)?;
         }
         let cells = self.header.cells(params, row);
-        let mut line = if self.json {
+        let mut line = if self.format == Format::JsonLines {
             let cells: Vec<_> =
                 self.header.names().zip(cells).filter_map(|(name, cell)| Some((name, cell?))).collect();
             json_object(cells.iter().map(|(name, value)| (name.as_str(), &**value)))
@@ -497,12 +560,11 @@ fn write_json_string(text: &str, out: &mut String) {
 
 type Cells = Vec<(String, Value)>;
 
-/// The rows of a file that [`Table`] wrote, without empty cells.
+/// The rows of a file that [`Table`] wrote, without empty cells. The content tells the format.
 pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<Cells>> {
     let path = path.as_ref();
-    let json = is_json(path)?;
     let text = std::fs::read_to_string(path).map_err(|error| cannot("read", path, error))?;
-    if json {
+    if text.starts_with('{') {
         return text
             .lines()
             .enumerate()
@@ -521,7 +583,10 @@ pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<Cells>> {
                 .iter()
                 .zip(record)
                 .filter(|(_, cell)| !cell.is_empty())
-                .map(|(name, cell)| (name.clone(), Value::parse(&cell)))
+                .map(|(name, cell)| {
+                    let value = parse_list_cell(&cell).unwrap_or_else(|| Value::parse(&cell));
+                    (name.clone(), value)
+                })
                 .collect()
         })
         .collect())
@@ -549,33 +614,52 @@ fn parse_csv(text: &str) -> Vec<Vec<String>> {
     records
 }
 
-/// An object of strings and numbers without white space, as [`json_object`] writes it.
+/// An object without white space, as [`json_object`] writes it.
 fn parse_json_object(line: &str) -> Option<Cells> {
     let mut rest = line.strip_prefix('{')?;
     let mut cells = Vec::new();
     loop {
         let name = parse_json_string(&mut rest)?;
         rest = rest.strip_prefix(':')?;
-        let value = if rest.starts_with('"') {
-            let text = parse_json_string(&mut rest)?;
-            match text.as_str() {
-                "NaN" | "Infinity" | "-Infinity" => Value::parse(&text),
-                _ => Value::Text(text),
-            }
-        } else {
-            let (number, tail) = rest.split_at(rest.find([',', '}'])?);
-            rest = tail;
-            match Value::parse(number) {
-                Value::Text(_) => return None,
-                value => value,
-            }
-        };
-        cells.push((name, value));
+        cells.push((name, parse_json_value(&mut rest)?));
         match rest.strip_prefix(',') {
             Some(tail) => rest = tail,
             None => return (rest == "}").then_some(cells),
         }
     }
+}
+
+fn parse_json_value(rest: &mut &str) -> Option<Value> {
+    if rest.starts_with('"') {
+        let text = parse_json_string(rest)?;
+        return Some(match text.as_str() {
+            "NaN" | "Infinity" | "-Infinity" => Value::parse(&text),
+            _ => Value::Text(text),
+        });
+    }
+    if let Some(mut tail) = rest.strip_prefix('[') {
+        let mut values = Vec::new();
+        while !tail.starts_with(']') {
+            if !values.is_empty() {
+                tail = tail.strip_prefix(',')?;
+            }
+            values.push(parse_json_value(&mut tail)?);
+        }
+        *rest = &tail[1..];
+        return Some(Value::List(values));
+    }
+    let (number, tail) = rest.split_at(rest.find([',', ']', '}'])?);
+    *rest = tail;
+    match Value::parse(number) {
+        Value::Text(_) => None,
+        value => Some(value),
+    }
+}
+
+/// A list that takes up a whole CSV cell.
+fn parse_list_cell(mut cell: &str) -> Option<Value> {
+    let list = cell.starts_with('[').then(|| parse_json_value(&mut cell))??;
+    cell.is_empty().then_some(list)
 }
 
 fn parse_json_string(rest: &mut &str) -> Option<String> {
@@ -613,18 +697,21 @@ impl<R: crate::SimRng> Sim<R> {
     /// Adds a row to the results, if anything takes them. `control` is the configuration name of
     /// the control:
     /// `sim.report(&self.prefix, [("holders", holders.into()), ("max", max.into())])`.
-    /// [`stats_columns`] gives the columns of statistics.
+    /// [`stats_columns`] gives the columns of statistics. A vector becomes a list in one cell, for
+    /// example with a value per node: `("values", values.into())`.
     pub fn report<'a>(
         &mut self,
         control: &str,
         values: impl IntoIterator<Item = (&'a str, Value)>,
     ) {
         let time = self.time();
+        let is_final = self.state.phase == POST_SIMULATION;
         if let Some(sink) = &mut self.report_sink {
             sink(Row {
                 experiment: self.experiment,
                 time,
                 control: control.to_string(),
+                is_final,
                 values: values.into_iter().map(|(name, value)| (name.to_string(), value)).collect(),
             });
         }

@@ -166,6 +166,12 @@ macro_rules! eprintln {
     };
 }
 
+macro_rules! progress {
+    ($($line:tt)*) => {
+        peersim_config::log::progress(format_args!($($line)*))
+    };
+}
+
 pub mod cli;
 pub mod components;
 pub mod engine;

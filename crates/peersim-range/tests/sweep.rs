@@ -292,3 +292,48 @@ fn the_note_on_jvm_options_comes_before_an_error_of_the_seed() {
         }
     }
 }
+
+#[test]
+fn quiet_sweeps_name_the_points_with_errors() {
+    let quiet = |compat, args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_rangesim"))
+            .env("PEERSIM_COMPAT", compat)
+            .args(["--quiet", "--jobs=3", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sweep.conf")])
+            .args(args)
+            .output()
+            .unwrap();
+        (output.stdout, String::from_utf8(output.stderr).unwrap())
+    };
+    for compat in ["", "1.0.5"] {
+        assert_eq!(quiet(compat, &[]), (sweep_in_mode(compat, &[]).stdout, String::new()));
+    }
+    let one = ["simulation.experiments=1", "include.range=a", "order.range=a"];
+    let failing = [&one[..], &["range.a=control.o;VectorObserver,Nothing,VectorObserver"]].concat();
+    let (stdout, stderr) = quiet("", &failing);
+    assert_eq!(stdout, sweep(&failing).stdout);
+    let lines: Vec<_> = stderr.lines().collect();
+    assert_eq!(lines[0], "Experiment: EXP 1 control.o Nothing ");
+    assert!(lines[1].contains("Nothing"), "{stderr}");
+    assert!(lines.last().unwrap().starts_with("rangesim: 1 of 3 runs failed"), "{stderr}");
+    assert_eq!(stderr.matches("Experiment:").count(), 1);
+
+    let (_, stderr) = quiet("", &["network.sise=3", "!none", "!range.b", "!order.range"]);
+    assert_eq!(
+        stderr,
+        "rangesim: warning: nothing sets the property none, so !none had no effect\n\
+         rangesim: warning: nothing read the property network.sise, so it had no effect\n"
+    );
+}
+
+#[test]
+fn removed_ranges_are_not_swept() {
+    let all = String::from_utf8(sweep(&[]).stdout).unwrap();
+    assert!(all.contains(" UNUSED 0.5 "));
+    let output = sweep(&["!range.b", "!order.range"]);
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains("UNUSED") && stdout.contains(" N 4 "), "{stdout}");
+    // a comment in Java
+    let compat = sweep_in_mode("1.0.5", &["!range.b", "!order.range"]);
+    assert_eq!(compat.stdout, sweep_in_mode("1.0.5", &[]).stdout);
+}

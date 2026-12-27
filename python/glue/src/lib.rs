@@ -105,7 +105,8 @@ macro_rules! module {
 /// `stdout` is what the simulator printed and `stderr` its log.
 #[pyclass(frozen)]
 pub struct Results {
-    /// The columns by name. All have the same length, with `None` for missing values.
+    /// The columns by name. All have the same length, with `None` for missing values. A control can
+    /// also report a list in one cell.
     #[pyo3(get)]
     columns: Py<PyDict>,
     #[pyo3(get)]
@@ -203,10 +204,31 @@ impl Collector {
     }
 }
 
-/// Gives all cells the same type, which dataframes need: text if there is any, or else floats.
+/// Gives all cells the same type, which dataframes need: text if there is any, or else floats. If all
+/// cells are lists, this holds for the elements of all of them together.
 fn column(py: Python<'_>, cells: Vec<Option<Value>>) -> PyResult<Bound<'_, PyList>> {
     let has = |matches: fn(&Value) -> bool| cells.iter().flatten().any(matches);
-    if has(|value| matches!(value, Value::Text(_))) {
+    let lists = has(|value| matches!(value, Value::List(_)));
+    if lists && !has(|value| !matches!(value, Value::List(_))) {
+        let mut elements = Vec::new();
+        let ends: Vec<_> = cells
+            .into_iter()
+            .map(|cell| match cell {
+                Some(Value::List(values)) => {
+                    elements.extend(values.into_iter().map(Some));
+                    Some(elements.len())
+                }
+                _ => None,
+            })
+            .collect();
+        let elements = column(py, elements)?;
+        let mut start = 0;
+        let lists = ends.into_iter().map(|end| {
+            end.map(|end| elements.get_slice(std::mem::replace(&mut start, end), end))
+        });
+        return PyList::new(py, lists.collect::<Vec<_>>());
+    }
+    if lists || has(|value| matches!(value, Value::Text(_))) {
         return PyList::new(py, cells.into_iter().map(|cell| cell.map(|value| value.to_string())));
     }
     if has(|value| matches!(value, Value::Float(_))) {

@@ -224,7 +224,7 @@ impl<R: SimRng> DaemonProtocol<R> {
             controls.push(sim.new_control(name)?);
         }
         sim.statics::<DaemonControls<R>>().controls = controls;
-        eprintln!("{prefix}: loaded controls [{}]", names.join(", "));
+        progress!("{prefix}: loaded controls [{}]", names.join(", "));
         Ok(DaemonProtocol(std::marker::PhantomData))
     }
 }

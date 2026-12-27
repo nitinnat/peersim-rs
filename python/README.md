@@ -46,6 +46,7 @@ The nodes average a value by gossip. With more neighbors, the variance between t
 
 - `peersim.run(config, overrides)` runs one simulation: `peersim.run("config.txt", {"network.size": 1000})`. The configuration is a path, or the text itself if it has more than one line.
 - `peersim.sweep(config, ranges, jobs)` runs every combination of parameter values, one per core at a time or `jobs`. A range is a list, or a string in PeerSim's syntax such as `"1:5"`.
+- The column `final` is 1 in the rows of the extra run after the simulation that a control with `FINAL` gets. A control can also report a list in one cell, for example with a value per node. `ValueDumper` does with its parameter `list`: `frame.explode("values")` gives a row per node.
 - Both return `Results`, with `to_pandas()`, `to_polars()`, `rows()` for a list of dictionaries, and `columns` for a dictionary of lists. Pandas and Polars are optional.
 - `results.stdout` has what the simulation printed and `results.stderr` its log. Nothing is printed by itself.
 - `compat_1_0_5=True` reproduces PeerSim 1.0.5 exactly, with its bugs. By default they are fixed, unless the environment variable `PEERSIM_COMPAT` is `1.0.5`.
@@ -74,12 +75,14 @@ print(results.to_pandas()[["time", "success", "hops", "latency"]])
 
 ## Your own protocols
 
-Protocols are written in Rust. [Writing a protocol](https://github.com/nitinnat/peersim-rs#writing-a-protocol) explains how. To use them from Python, build a package of your own that has the same functions as this one. You need a [Rust toolchain](https://rustup.rs):
+Protocols are written in Rust. Defining one in Python is out of scope for now. [Writing a protocol](https://github.com/nitinnat/peersim-rs#writing-a-protocol) explains how. To use them from Python, build a package of your own that has the same functions as this one. You need a [Rust toolchain](https://rustup.rs):
 
 ```sh
 cargo new --lib mysim && cd mysim
 cargo add --git https://github.com/nitinnat/peersim-rs peersim-core peersim-python
 ```
+
+To pin a version, add `--tag v0.3.0` or `--rev COMMIT` to `cargo add`.
 
 Add this to `Cargo.toml`:
 
