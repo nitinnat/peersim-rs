@@ -990,7 +990,10 @@ impl<P: LocalProtocol> NodeLane<P> {
         let events = || self.parts.iter().flat_map(|part| part.calendar.events());
         let pending = events().count();
         self.owners = Owners::new(parts, slots, events().map(|due| due.node));
-        let new = |_| Part::new(self.parts[0].calendar.empty_copy(), parts);
+        let mut calendar = self.parts[0].calendar.empty_copy();
+        // only some parts may have gone back to an earlier window
+        calendar.now = self.parts.iter().map(|part| part.calendar.now).min().unwrap_or(0);
+        let new = |_| Part::new(calendar.empty_copy(), parts);
         let mut split: Vec<Part<_>> = (0..parts).map(new).collect();
         for part in &mut self.parts {
             for due in part.calendar.drain() {

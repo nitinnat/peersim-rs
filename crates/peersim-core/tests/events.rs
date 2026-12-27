@@ -428,3 +428,41 @@ fn the_event_counter_reports_columns() {
     let cycles = outcome::<false>("random.seed 1\nnetwork.size 1\nsimulation.cycles 1\ncontrol.n EventCounter\n", false);
     assert!(cycles.result.unwrap_err().to_string().contains("event-driven"));
 }
+
+#[test]
+fn the_event_counter_takes_no_name_from_other_classes() {
+    struct Own;
+
+    impl cli::Components for Own {
+        fn register<R: SimRng>(registry: &mut Registry<R>) {
+            registry.control("user.EventCounter", |_, _| Ok(Box::new(Hi)));
+        }
+    }
+
+    struct Hi;
+
+    impl<R: SimRng> Control<R> for Hi {
+        fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+            sim.println("hi");
+            Ok(false)
+        }
+    }
+
+    let properties = |class: &str, compat| {
+        let mut properties = Properties::new();
+        properties.compat_1_0_5 = compat;
+        properties
+            .load_parsed(&format!("random.seed 1\nnetwork.size 1\nsimulation.endtime 5\ncontrol.n {class}\ncontrol.n.at 1\n"))
+            .unwrap();
+        properties
+    };
+    let own = results::run::<Own>(properties("EventCounter", false));
+    assert_eq!((own.result, own.stdout.trim()), (Ok(()), "hi"));
+    let stock = results::run::<Own>(properties("peersim.edsim.EventCounter", false));
+    assert_eq!((stock.result, stock.stdout.trim()), (Ok(()), "control.n: 0"));
+    // Java has no such class
+    for class in ["EventCounter", "peersim.edsim.EventCounter", "my.EventCounter"] {
+        let error = results::run::<Mine<false>>(properties(class, true)).result.unwrap_err().to_string();
+        assert!(error.contains(&format!("Class {class} not found")), "{error}");
+    }
+}

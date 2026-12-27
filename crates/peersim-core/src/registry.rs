@@ -3,7 +3,7 @@
 use crate::error::SimResult;
 use crate::protocol::{Control, NextCycleEvent, NodeInitializer, Protocol};
 use crate::sim::{Sim, SimRng};
-use peersim_config::ClassRegistry;
+use peersim_config::{short_class_name, ClassRegistry};
 use std::cell::OnceCell;
 use std::collections::HashMap;
 
@@ -39,6 +39,9 @@ pub struct Registry<R: SimRng> {
     names: Vec<String>,
     classes: OnceCell<ClassRegistry>,
     entries: HashMap<String, ClassEntry<R>>,
+    /// Classes of this crate that PeerSim does not have. They are not in `names`, so that they
+    /// clash with no other class.
+    added: Vec<&'static str>,
     /// The initial value of `Sim::reuse_slots`. Registering a component turns it off, because
     /// its class may not meet the conditions given there.
     pub reuse_slots: bool,
@@ -53,6 +56,7 @@ impl<R: SimRng> Default for Registry<R> {
                 .collect(),
             classes: OnceCell::new(),
             entries: HashMap::new(),
+            added: Vec::new(),
             reuse_slots: false,
         }
     }
@@ -82,6 +86,19 @@ impl<R: SimRng> Registry<R> {
 
     pub fn control(&mut self, class: &str, ctor: Ctor<R, dyn Control<R>>) {
         self.entry(class).control = Some(ctor);
+    }
+
+    pub(crate) fn added_control(&mut self, class: &'static str, ctor: Ctor<R, dyn Control<R>>) {
+        self.added.push(class);
+        self.entries.entry(class.to_string()).or_default().control = Some(ctor);
+    }
+
+    /// The full name of an added class, unless other classes have its short name.
+    pub(crate) fn added(&self, class: &str) -> Option<&'static str> {
+        let mut added = self.added.iter().copied();
+        added.find(|&name| {
+            name == class || short_class_name(name) == class && self.classes().qualified_name(class).is_none()
+        })
     }
 
     pub fn node_initializer(&mut self, class: &str, ctor: Ctor<R, dyn NodeInitializer<R>>) {

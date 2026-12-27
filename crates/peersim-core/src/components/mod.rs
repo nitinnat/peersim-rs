@@ -92,7 +92,7 @@ pub fn register<R: SimRng>(r: &mut Registry<R>) {
     r.node_initializer("peersim.edsim.CDScheduler", |p, s| {
         Ok(Box::new(edsim::CDScheduler::new(p, s)?))
     });
-    r.control("peersim.edsim.EventCounter", |p, s| {
+    r.added_control("peersim.edsim.EventCounter", |p, s| {
         Ok(Box::new(edsim::EventCounter::new(p, s)?))
     });
     r.static_init("peersim.edsim.CDScheduler", edsim::CDScheduler::init_schedules);

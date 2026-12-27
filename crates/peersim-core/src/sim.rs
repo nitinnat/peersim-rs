@@ -806,7 +806,14 @@ impl<R: SimRng> Sim<R> {
         if self.config.properties().get(name) == Some("java.io.PrintStream") {
             return Ok(self.config.get_class_string(name)?.to_owned());
         }
-        Ok(self.config.get_class_name(name, self.registry.classes())?)
+        self.config.get_class_name(name, self.registry.classes()).or_else(|error| {
+            if !self.compat_1_0_5 {
+                if let Some(added) = self.registry.added(self.config.get_class_string(name)?) {
+                    return Ok(added.to_string());
+                }
+            }
+            Err(error.into())
+        })
     }
 
     fn instantiate<T: ?Sized>(
