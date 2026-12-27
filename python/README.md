@@ -82,7 +82,7 @@ cargo new --lib mysim && cd mysim
 cargo add --git https://github.com/nitinnat/peersim-rs peersim-core peersim-python
 ```
 
-To pin a version, add `--tag v0.3.0` or `--rev COMMIT` to `cargo add`.
+To pin a version, add `--tag v0.4.0` or `--rev COMMIT` to `cargo add`.
 
 Add this to `Cargo.toml`:
 
