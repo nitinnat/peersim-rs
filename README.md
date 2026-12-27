@@ -280,7 +280,7 @@ control.net.protocol net
 control.net.step 1000
 ```
 
-All of these are optional. Without them the transport only counts, so it can also show the traffic of a transport that loses nothing. The [parameters](crates/peersim-core/src/components/faults.rs) include a file with the rates of single links. Its random numbers are separate from those of the simulation.
+All of these are optional. Without them the transport only counts, so it can also show the traffic of a transport that loses nothing. The [parameters](crates/peersim-core/src/components/faults.rs) include a file with the rates of single links. Its random numbers are separate from those of the simulation. In time windows, the other protocols keep the random numbers they have without it only if its name sorts after theirs, or `order.protocol` says so.
 
 In your own components, `sim.traffic(transport_pid)` gives the counts of either transport, and `sim.on_loss(...)` calls a function with every lost message. Messages have a size if their type implements `Event::size`, and can be duplicated if it implements `Event::clone_event`.
 

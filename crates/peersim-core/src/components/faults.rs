@@ -25,7 +25,7 @@ use std::fs;
 /// | `transport` | The transport below |
 /// | `drop` | The probability that a message is lost, 0 by default |
 /// | `maxdrop` | Gives each link a fixed probability of its own, uniform between `drop` and this |
-/// | `links` | A file with the probability of single links, one `from to probability` per line with the IDs of the nodes. `#` starts a comment |
+/// | `links` | A file with the probability of single links, one `from to probability` per line. Nodes count from 0 in the order they are created, which are their IDs in the first experiment. `#` starts a comment |
 /// | `burst.start` | The probability that a burst starts on a link after a message. No bursts without it |
 /// | `burst.stop` | The probability that the burst ends after a message |
 /// | `burst.drop` | The probability that a message is lost in a burst, 1 by default |
@@ -38,8 +38,11 @@ use std::fs;
 /// the transport, each has bursts of its own.
 ///
 /// The random numbers are separate from those of the simulation: with all probabilities at 0 a run
-/// is the same as without this transport. They depend only on the seed, the sender and
-/// what it has sent before.
+/// is the same as without this transport. In time windows that needs a name that sorts after those
+/// of the other protocols (or `order.protocol`), because the random numbers of a protocol there
+/// depend on its position. The faults depend on the seed, the
+/// positions of the transport and of the protocol that sends, the sender and what it has sent
+/// before.
 ///
 /// With bursts, memory grows with the number of links used.
 pub struct FaultyTransport {
@@ -142,7 +145,8 @@ fn is_probability(value: f64) -> bool {
     (0.0..=1.0).contains(&value)
 }
 
-fn read_links(name: &str, path: &str) -> SimResult<HashMap<(i64, i64), f64>> {
+/// `first` is the ID of the first node.
+fn read_links(name: &str, path: &str, first: i64) -> SimResult<HashMap<(i64, i64), f64>> {
     let text = fs::read_to_string(path)
         .map_err(|error| SimError::illegal_parameter(name, format!("{path}: {error}")))?;
     let mut links = HashMap::new();
@@ -151,16 +155,16 @@ fn read_links(name: &str, path: &str) -> SimResult<HashMap<(i64, i64), f64>> {
         let fields: Vec<_> = line.split_whitespace().collect();
         let link = match fields[..] {
             [] => continue,
-            [from, to, drop] => from.parse().ok().zip(to.parse().ok()).zip(drop.parse().ok()),
+            [from, to, drop] => from.parse::<i64>().ok().zip(to.parse::<i64>().ok()).zip(drop.parse().ok()),
             _ => None,
         };
-        let Some((link, drop)) = link.filter(|&(_, drop)| is_probability(drop)) else {
+        let Some(((from, to), drop)) = link.filter(|&(_, drop)| is_probability(drop)) else {
             return Err(SimError::illegal_parameter(
                 name,
-                format!("{path}, line {}: must be two node IDs and a probability", i + 1),
+                format!("{path}, line {}: must be two nodes and a probability", i + 1),
             ));
         };
-        links.insert(link, drop);
+        links.insert((first + from, first + to), drop);
     }
     Ok(links)
 }
@@ -192,7 +196,8 @@ impl FaultyTransport {
         }
         let links = format!("{prefix}.links");
         let links = match sim.config.get_optional_string(&links) {
-            Some(path) => read_links(&links, &path)?,
+            // IDs go on counting in the next experiment, from the prototype
+            Some(path) => read_links(&links, &path, sim.network.id(NodeId::PROTOTYPE) + 1)?,
             None => HashMap::new(),
         };
         let burst = if sim.config.contains(&format!("{prefix}.burst.start")) {

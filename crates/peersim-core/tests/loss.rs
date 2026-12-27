@@ -291,10 +291,17 @@ fn links_have_their_own_rates() {
         let lost = ended.lost.len() as f64;
         assert!((lost - expected).abs() < 4.0 * f64::sqrt(variance), "{lost}, expected {expected}");
     }
+    // the IDs of the second experiment go on after those of the first and the prototype
+    let ended = run(&format!("{BASE}{FAULTY}{options}simulation.experiments 2\n"));
+    let transport: &FaultyTransport = ended.sim.protocols.column(ended.pid("f")).unwrap();
+    let id = |i| ended.sim.network.id(ended.sim.network.get(i));
+    assert_eq!(id(0), 201);
+    assert_eq!((transport.drop_of(id(0), id(1)), transport.drop_of(id(1), id(0))), (1.0, 0.25));
+
     std::fs::write(&path, "0 1 1.5\n").unwrap();
     let error = run_with(&format!("{BASE}{FAULTY}{options}"), false).err().unwrap().to_string();
     std::fs::remove_file(&path).unwrap();
-    assert!(error.contains("line 1: must be two node IDs and a probability"), "{error}");
+    assert!(error.contains("line 1: must be two nodes and a probability"), "{error}");
 }
 
 #[test]
