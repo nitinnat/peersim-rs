@@ -8,7 +8,7 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 
 /// The Java constructor taking the component's configuration prefix.
-pub type Ctor<R, T> = fn(&str, &mut Sim<R>) -> SimResult<Box<T>>;
+pub type Ctor<R, T> = Box<dyn Fn(&str, &mut Sim<R>) -> SimResult<Box<T>>>;
 
 /// One constructor per Java type the class can be used as.
 pub struct ClassEntry<R: SimRng> {
@@ -16,6 +16,9 @@ pub struct ClassEntry<R: SimRng> {
     pub control: Option<Ctor<R, dyn Control<R>>>,
     pub node_initializer: Option<Ctor<R, dyn NodeInitializer<R>>>,
     pub next_cycle: Option<Ctor<R, dyn NextCycleEvent<R>>>,
+    /// What the constructor of a node class does after that of `GeneralNode`.
+    #[allow(clippy::type_complexity)]
+    pub node: Option<Box<dyn Fn(&str, &mut Sim<R>) -> SimResult<()>>>,
     /// The static initializer of the class, run when a configuration first names it.
     pub static_init: Option<fn(&mut Sim<R>) -> SimResult<()>>,
 }
@@ -27,6 +30,7 @@ impl<R: SimRng> Default for ClassEntry<R> {
             control: None,
             node_initializer: None,
             next_cycle: None,
+            node: None,
             static_init: None,
         }
     }
@@ -35,6 +39,38 @@ impl<R: SimRng> Default for ClassEntry<R> {
 /// Every class a configuration may name. It starts with the names found on the oracle's
 /// classpath, so short names resolve, clash and fail as they do there; a class with a name
 /// but no constructor is reported as unsupported when a configuration uses it.
+///
+/// A constructor is a closure, so it can hold data that the program has loaded. Every component
+/// it builds gets the same copy:
+///
+/// ```
+/// use peersim_core::*;
+/// use std::sync::{Arc, OnceLock};
+///
+/// struct Report {
+///     data: Arc<Vec<f64>>,
+/// }
+///
+/// impl<R: SimRng> Control<R> for Report {
+///     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+///         sim.println(self.data.len());
+///         Ok(false)
+///     }
+/// }
+///
+/// fn register<R: SimRng>(registry: &mut Registry<R>) {
+///     static DATA: OnceLock<Arc<Vec<f64>>> = OnceLock::new();
+///     let data = Arc::clone(DATA.get_or_init(|| Arc::new(vec![0.5; 1000]))); // or from a file
+///     registry.control("user.Report", move |_, _| {
+///         Ok(Box::new(Report { data: Arc::clone(&data) }))
+///     });
+/// }
+/// ```
+///
+/// A parallel sweep registers the components again in each of its worker processes, or in each
+/// of its threads if it runs inside the program, as from Python. The `static` lets the threads
+/// share one copy. Each process loads its own. Data that depends on the configuration belongs in
+/// [`Sim::statics`], where the first component that needs it can load it.
 pub struct Registry<R: SimRng> {
     names: Vec<String>,
     classes: OnceCell<ClassRegistry>,
@@ -76,20 +112,48 @@ impl<R: SimRng> Registry<R> {
         self.entries.entry(class.to_string()).or_default()
     }
 
-    pub fn protocol(&mut self, class: &str, ctor: Ctor<R, dyn Protocol<R>>) {
-        self.entry(class).protocol = Some(ctor);
+    pub fn protocol(
+        &mut self,
+        class: &str,
+        ctor: impl Fn(&str, &mut Sim<R>) -> SimResult<Box<dyn Protocol<R>>> + 'static,
+    ) {
+        self.entry(class).protocol = Some(Box::new(ctor));
     }
 
-    pub fn control(&mut self, class: &str, ctor: Ctor<R, dyn Control<R>>) {
-        self.entry(class).control = Some(ctor);
+    pub fn control(
+        &mut self,
+        class: &str,
+        ctor: impl Fn(&str, &mut Sim<R>) -> SimResult<Box<dyn Control<R>>> + 'static,
+    ) {
+        self.entry(class).control = Some(Box::new(ctor));
     }
 
-    pub fn node_initializer(&mut self, class: &str, ctor: Ctor<R, dyn NodeInitializer<R>>) {
-        self.entry(class).node_initializer = Some(ctor);
+    pub fn node_initializer(
+        &mut self,
+        class: &str,
+        ctor: impl Fn(&str, &mut Sim<R>) -> SimResult<Box<dyn NodeInitializer<R>>> + 'static,
+    ) {
+        self.entry(class).node_initializer = Some(Box::new(ctor));
     }
 
-    pub fn next_cycle(&mut self, class: &str, ctor: Ctor<R, dyn NextCycleEvent<R>>) {
-        self.entry(class).next_cycle = Some(ctor);
+    pub fn next_cycle(
+        &mut self,
+        class: &str,
+        ctor: impl Fn(&str, &mut Sim<R>) -> SimResult<Box<dyn NextCycleEvent<R>>> + 'static,
+    ) {
+        self.entry(class).next_cycle = Some(Box::new(ctor));
+    }
+
+    /// A class that `network.node` can name. Its nodes are those of `GeneralNode`: what a Java
+    /// node class keeps per node goes into a protocol. `ctor` gets the prefix `network.node` and
+    /// runs once per experiment, after the protocols are built and before the nodes are, for
+    /// example to read parameters into [`Sim::statics`]. `|_, _| Ok(())` ignores the class.
+    pub fn node(
+        &mut self,
+        class: &str,
+        ctor: impl Fn(&str, &mut Sim<R>) -> SimResult<()> + 'static,
+    ) {
+        self.entry(class).node = Some(Box::new(ctor));
     }
 
     pub fn static_init(&mut self, class: &str, init: fn(&mut Sim<R>) -> SimResult<()>) {

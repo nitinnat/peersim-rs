@@ -8,6 +8,7 @@ mod factory;
 mod graphs;
 mod io;
 mod jcoll;
+mod regular;
 
 pub use algorithms::{clustering, multicast, GraphAlgorithms, BLACK, GREY, WHITE};
 pub use factory::{
@@ -23,6 +24,7 @@ pub use io::{
     write_gml, write_neighbor_list, write_netmeter, write_ucinet_dl, write_ucinet_dl_matrix,
 };
 pub use jcoll::{JavaHashSet, JavaHashtable};
+pub use regular::wire_regular_random;
 
 /// `peersim.graph.Graph`. An undirected graph is a directed one in which every edge has its
 /// reverse. `getNode` and `getEdge` are not part of the trait.

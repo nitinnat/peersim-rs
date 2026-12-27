@@ -17,7 +17,7 @@ use crate::local::{take_message, Local, LocalCtx, LocalProtocol};
 use crate::network::{FailState, Network, NodeId};
 use crate::protocol::{Cadence, Control, Delivery, Event, Linkable, Pid};
 use crate::sim::{Queued, Sim, SimRng, WhileDown};
-use crate::stream::{NodeRng, Position};
+use crate::stream::{Stream, Position};
 use peersim_javarand::RandomSource;
 use peersim_kernel::prefetch::prefetch;
 use peersim_trace::Tracer;
@@ -672,7 +672,7 @@ impl<P: LocalProtocol> Shard<'_, P> {
                 node,
                 time: 0,
                 end,
-                rng: NodeRng::new(self.shared.seed, self.shared.pid, self.positions[slot]),
+                rng: Stream::new(self.shared.seed, self.shared.pid, self.positions[slot]),
                 part: self.part,
                 soon: &mut soon,
             };
@@ -742,7 +742,7 @@ struct WindowCtx<'a, M> {
     time: i64,
     /// Of the window.
     end: i64,
-    rng: NodeRng,
+    rng: Stream,
     part: &'a mut Part<M>,
     /// Events that the node has scheduled for itself in this window.
     soon: &'a mut BTreeMap<Key, What<M>>,
@@ -776,7 +776,7 @@ impl<M: Event> WindowCtx<'_, M> {
 }
 
 impl<M: Event> LocalCtx<M> for WindowCtx<'_, M> {
-    type Rng = NodeRng;
+    type Rng = Stream;
 
     fn time(&self) -> i64 {
         self.time
@@ -791,7 +791,7 @@ impl<M: Event> LocalCtx<M> for WindowCtx<'_, M> {
         self.shared.network
     }
 
-    fn rng(&mut self) -> &mut NodeRng {
+    fn rng(&mut self) -> &mut Stream {
         &mut self.rng
     }
 

@@ -579,3 +579,10 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - First release built by the release workflow: binaries for Linux and macOS on ARM64 and x86-64, and Python wheels. The first run needed its macOS ARM64 wheel job run again, because no runner was free.
 - The Homebrew formula now installs the released binaries on all four platforms.
 - Not published yet: the crates on crates.io and the package on PyPI. Both need a token of the owner.
+
+## 2026-12-27 — Setup of experiments (#131)
+
+- Constructors in the `Registry` are boxed closures (`Ctor`), so they can hold data. Sweeps need nothing for it: each worker process or thread calls `register` itself.
+- `Registry::node` adds a class for `network.node`. Its nodes are those of `GeneralNode`, and its closure runs after the prototype is built.
+- `Sim::stream` and `Sim::node_streams` use the Philox streams of time windows (`stream.rs`) with a key made from `random.seed`, the experiment and the name. They do not use the seed of `sim.rng`, which in later experiments depends on what was drawn before. `pid` 255 keeps them apart from the streams of time windows. Nodes count from the prototype, because IDs go on from one experiment to the next.
+- `WireRegularRandom` pairs stubs at random, repairs loops and parallel edges by switches, and goes on with `10 * repaired + 1000` switches, at most 20 per edge. Without the extra ones, chi-square tests over all graphs of 6 to 8 nodes fail by 46 deviations. With them, those tests pass, and the mean number of triangles in graphs of 20 to 200 nodes equals that after 20 switches per edge. From half of all links on it draws the missing ones.

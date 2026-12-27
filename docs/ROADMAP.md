@@ -79,6 +79,8 @@ never released.
 ### Added
 
 - A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes. No stock component uses it.
+- `WireRegularRandom` wires a random graph in which every node has the same degree.
+- Named random streams next to `sim.rng`, and node classes of a program's own for `network.node`.
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 

@@ -10,6 +10,7 @@ use crate::protocol::{
 };
 use crate::registry::{ClassEntry, Ctor, Registry};
 use crate::results::Row;
+use crate::stream::{NodeStreams, Stream};
 use peersim_javarand::{JavaRandom, Observer, RandomSource};
 use peersim_config::{Config, ConfigError, FastConfig, LoadError, Properties};
 use peersim_kernel::prefetch::prefetch_ref;
@@ -501,6 +502,8 @@ pub struct Sim<R: SimRng> {
     registry: Rc<Registry<R>>,
     fast: OnceCell<Result<FastConfig, ConfigError>>,
     queue: Option<EventQueue<R>>,
+    /// `random.seed`, or the time that replaces it.
+    seed: i64,
     /// Whether the static initializer of `CommonState` has run.
     common_state: bool,
     node_depth: u32,
@@ -581,6 +584,7 @@ impl<R: SimRng> Sim<R> {
             registry,
             fast: OnceCell::new(),
             queue: None,
+            seed: 0,
             common_state: false,
             node_depth: 0,
             transport_depth: 0,
@@ -602,6 +606,29 @@ impl<R: SimRng> Sim<R> {
     #[inline]
     pub fn time(&self) -> i64 {
         self.state.clock.time()
+    }
+
+    /// `CDState.getCycle`. Fails outside of the cycle-driven engine.
+    pub fn cycle(&self) -> SimResult<i32> {
+        self.state.cycle()
+    }
+
+    /// Random numbers of their own for the component or the purpose `name`. They depend only on
+    /// `random.seed`, the number of the experiment and `name`, and drawing them leaves
+    /// [`rng`](Self::rng) as it is. Two variants of a protocol that choose their peers with such
+    /// a stream therefore make the same choices, whatever else they draw.
+    ///
+    /// A stream starts from its beginning whenever this is called, so call it once, in the
+    /// constructor of the component, and keep the result. Components that use the same name get
+    /// the same numbers. The configuration prefix is a name that no other component has.
+    pub fn stream(&self, name: &str) -> Stream {
+        self.node_streams(name).shared()
+    }
+
+    /// Like [`stream`](Self::stream), with a stream for every node, so that the numbers of a node
+    /// do not depend on the order in which nodes run.
+    pub fn node_streams(&self, name: &str) -> NodeStreams {
+        NodeStreams::new(self.seed, self.experiment, name)
     }
 
     // ---- stdout ----
@@ -748,7 +775,7 @@ impl<R: SimRng> Sim<R> {
         &mut self,
         name: &str,
         java_type: &str,
-        pick: fn(&ClassEntry<R>) -> Option<Ctor<R, T>>,
+        pick: fn(&ClassEntry<R>) -> Option<&Ctor<R, T>>,
     ) -> SimResult<Box<T>> {
         self.instantiate_uncast(name, java_type, pick)?
     }
@@ -759,7 +786,7 @@ impl<R: SimRng> Sim<R> {
         &mut self,
         name: &str,
         java_type: &str,
-        pick: fn(&ClassEntry<R>) -> Option<Ctor<R, T>>,
+        pick: fn(&ClassEntry<R>) -> Option<&Ctor<R, T>>,
     ) -> SimResult<SimResult<Box<T>>> {
         let class = self.class_name(name)?;
         let registry = Rc::clone(&self.registry);
@@ -778,7 +805,7 @@ impl<R: SimRng> Sim<R> {
 
     /// The elements of `Configuration.getInstanceArray`, each cast to `Control` only when used.
     pub fn new_control_uncast(&mut self, name: &str) -> SimResult<SimResult<Box<dyn Control<R>>>> {
-        match self.instantiate_uncast(name, "peersim.core.Control", |e| e.control) {
+        match self.instantiate_uncast(name, "peersim.core.Control", |e| e.control.as_ref()) {
             Err(SimError::Config(error)) if self.config.is_checking() => {
                 self.config.check_result(Err(error), ())?;
                 Ok(Ok(Box::new(NullControl)))
@@ -803,7 +830,7 @@ impl<R: SimRng> Sim<R> {
         for name in self.config.get_names(name)? {
             inits.push(
                 self.instantiate_uncast(&name, "peersim.dynamics.NodeInitializer", |e| {
-                    e.node_initializer
+                    e.node_initializer.as_ref()
                 })?,
             );
         }
@@ -815,16 +842,16 @@ impl<R: SimRng> Sim<R> {
     pub(crate) fn construct(&mut self, name: &str, class: &str) -> SimResult<()> {
         let registry = Rc::clone(&self.registry);
         if let Some(entry) = registry.get(class) {
-            if let Some(ctor) = entry.protocol {
+            if let Some(ctor) = &entry.protocol {
                 return ctor(name, self).map(drop);
             }
-            if let Some(ctor) = entry.control {
+            if let Some(ctor) = &entry.control {
                 return ctor(name, self).map(drop);
             }
-            if let Some(ctor) = entry.node_initializer {
+            if let Some(ctor) = &entry.node_initializer {
                 return ctor(name, self).map(drop);
             }
-            if let Some(ctor) = entry.next_cycle {
+            if let Some(ctor) = &entry.next_cycle {
                 return ctor(name, self).map(drop);
             }
         }
@@ -843,7 +870,7 @@ impl<R: SimRng> Sim<R> {
                 self.config.get_string_or(&format!("{name}.ranges"), "");
                 Ok(())
             }
-            "peersim.core.GeneralNode" | "peersim.core.ModifiableNode" => {
+            _ if self.is_node_class(class) => {
                 // a node that is its own protocol recurses until the JVM gives up
                 if self.node_depth > 500 {
                     return Err(SimError::Java {
@@ -856,7 +883,7 @@ impl<R: SimRng> Sim<R> {
                     self.new_protocol(&protocol)?;
                 }
                 self.node_depth -= 1;
-                Ok(())
+                self.init_node_class(name, class)
             }
             "peersim.config.ConfigProperties" | "peersim.config.ParsedProperties" => {
                 let mut properties = Properties::new();
@@ -940,6 +967,7 @@ impl<R: SimRng> Sim<R> {
             }
         }
         self.rng.set_seed(seed);
+        self.seed = seed;
         self.common_state = true;
         Ok(())
     }
@@ -999,17 +1027,17 @@ impl<R: SimRng> Sim<R> {
     /// `(NodeInitializer) Configuration.getInstance(name)`.
     pub fn new_node_initializer(&mut self, name: &str) -> SimResult<Box<dyn NodeInitializer<R>>> {
         self.instantiate(name, "peersim.dynamics.NodeInitializer", |e| {
-            e.node_initializer
+            e.node_initializer.as_ref()
         })
     }
 
     /// `(NextCycleEvent) Configuration.getInstance(name)`.
     pub fn new_next_cycle(&mut self, name: &str) -> SimResult<Box<dyn NextCycleEvent<R>>> {
-        self.instantiate(name, "peersim.edsim.NextCycleEvent", |e| e.next_cycle)
+        self.instantiate(name, "peersim.edsim.NextCycleEvent", |e| e.next_cycle.as_ref())
     }
 
     fn new_protocol(&mut self, name: &str) -> SimResult<Box<dyn Protocol<R>>> {
-        self.instantiate(name, "peersim.core.Protocol", |e| e.protocol)
+        self.instantiate(name, "peersim.core.Protocol", |e| e.protocol.as_ref())
     }
 
     /// State that a Java component keeps in static fields: one value per type for the whole
@@ -1052,17 +1080,15 @@ impl<R: SimRng> Sim<R> {
             self.new_prototype()?;
         } else {
             let class = self.class_name("network.node")?;
-            match class.as_str() {
-                // a named class goes through `Configuration.getInstance`
-                "peersim.core.GeneralNode" | "peersim.core.ModifiableNode" => {
-                    self.new_prototype().map_err(thrown_by_constructor)?
-                }
-                _ => {
-                    self.construct("network.node", &class)
-                        .map_err(thrown_by_constructor)?;
-                    return Err(SimError::class_cast(&class, "peersim.core.Node"));
-                }
+            if !self.is_node_class(&class) {
+                self.construct("network.node", &class)
+                    .map_err(thrown_by_constructor)?;
+                return Err(SimError::class_cast(&class, "peersim.core.Node"));
             }
+            // a named class goes through `Configuration.getInstance`
+            self.new_prototype().map_err(thrown_by_constructor)?;
+            self.protocols.no_prototype = false;
+            self.init_node_class("network.node", &class).map_err(thrown_by_constructor)?;
         }
         self.protocols.no_prototype = false;
         if size >= 0 {
@@ -1073,6 +1099,19 @@ impl<R: SimRng> Sim<R> {
             self.network.add(node)?;
         }
         Ok(())
+    }
+
+    fn is_node_class(&self, class: &str) -> bool {
+        matches!(class, "peersim.core.GeneralNode" | "peersim.core.ModifiableNode")
+            || self.registry.get(class).is_some_and(|entry| entry.node.is_some())
+    }
+
+    fn init_node_class(&mut self, name: &str, class: &str) -> SimResult<()> {
+        let registry = Rc::clone(&self.registry);
+        match registry.get(class).and_then(|entry| entry.node.as_ref()) {
+            Some(init) => init(name, self),
+            None => Ok(()),
+        }
     }
 
     /// `new GeneralNode(prefix)` as the prototype.
@@ -1205,6 +1244,10 @@ impl<R: SimRng> Sim<R> {
     }
 
     /// `Network.remove(i)`: swaps node `i` with the last one, then removes it.
+    ///
+    /// **The last node of the network gets the index `i`**, so data that a component keeps by
+    /// index belongs to the wrong nodes from then on. Keep it by [`NodeId::slot`], which never
+    /// changes while a node exists.
     pub fn remove_node(&mut self, i: usize) -> SimResult<NodeId> {
         let len = self.network.size();
         if i >= len {
