@@ -53,8 +53,11 @@
 //! leaves a link that only one end knows, the other end adds it, or refuses it if its view is
 //! full, when the next message comes over it.
 //!
-//! A node that is down (not removed) loses its timers, as in PeerSim, and its cycles unless the
-//! scheduler has `nextcycle.persistschedule`.
+//! A node that goes down (not removed) loses its connections. When it is back up, it moves its old
+//! neighbors to the passive view and looks for new ones there. This needs a control that uses
+//! [`Sim::set_up`], such as `RandomOutages` or `MassCrash`. [`Network::set_up`] does not tell the
+//! node. The node also loses its cycles, as in PeerSim, unless the scheduler has
+//! `nextcycle.persistschedule`.
 //!
 //! # Running it
 //!
@@ -312,6 +315,10 @@ impl Event for Message {
             Message::Broadcast { .. } | Message::Missing { .. } => {}
         }
     }
+
+    fn held_while_down(&self) -> bool {
+        matches!(self, Message::Start { .. })
+    }
 }
 
 impl HyParView {
@@ -421,5 +428,9 @@ impl LocalProtocol for HyParView {
 
     fn on_kill(&self, node: &mut Node) {
         *node = Node::default();
+    }
+
+    fn on_up(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        self.reconnect(node, ctx)
     }
 }

@@ -55,10 +55,12 @@
 //! node that is up, it starts a new ring. Its first round of stabilization follows at once, and
 //! gives it the successor list. The fingers come with the rounds.
 //!
-//! `DynamicNetwork` and other controls that remove nodes make them fail. A node that is down (not
-//! removed) loses its timers, as in PeerSim. It answers again when it is back up, but does not
-//! go on with its own lookups and stabilization. Observers do not count the lookups that this
-//! leaves unfinished.
+//! `DynamicNetwork` and other controls that remove nodes make them fail. A node that goes down (not
+//! removed) gives up its lookups. When it is back up it still has its links, and a round of
+//! stabilization brings it back into the ring. If it had not joined yet, it starts over. This needs
+//! a control that uses [`Sim::set_up`], such as `RandomOutages` or `MassCrash`.
+//! [`Network::set_up`] does not tell the node. A lookup of a node that goes down at the very time it
+//! should start does not count.
 //!
 //! # Measuring
 //!
@@ -77,7 +79,7 @@
 //! | Column | Value |
 //! | --- | --- |
 //! | `lookups` | Lookups that ended |
-//! | `given_up` | Lookups that do not count, because the node that ran it or the successor of the key left |
+//! | `given_up` | Lookups that do not count, because the node that ran it or the successor of the key left or went down |
 //! | `success` | The share of successful lookups among those that ended |
 //! | `hops` | Mean path length: the nodes that answered on the way from the one that ran the lookup to the predecessor of the key. The request to the successor of the key is one more |
 //! | `hops_p01`, `hops_p99`, `max_hops` | Its 1st and 99th percentile and the most hops |
@@ -310,6 +312,10 @@ impl Event for Message {
             | Message::Timeout { .. }
             | Message::Round => {}
         }
+    }
+
+    fn held_while_down(&self) -> bool {
+        matches!(self, Message::Join { .. })
     }
 }
 
@@ -685,6 +691,16 @@ impl Chord {
         }
     }
 
+    fn join(&self, node: &mut Node, contacts: Box<[NodeId]>, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        self.give_up(node);
+        *node = Node { next_request: node.next_request, ..Node::default() };
+        if contacts.is_empty() {
+            return self.enter(node, ctx);
+        }
+        let own = self.key(ctx.node(), ctx.network());
+        self.look_up(node, own, Goal::Join { contacts }, ctx)
+    }
+
     /// Forgets the lookups of a node that leaves or starts over.
     fn give_up(&self, node: &mut Node) {
         let measured =
@@ -705,15 +721,7 @@ impl LocalProtocol for Chord {
     fn message(&self, node: &mut Node, message: Message, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
         match message {
             Message::Lookup { key, successor } => self.look_up(node, key, Goal::Measure { successor }, ctx),
-            Message::Join { contacts } => {
-                self.give_up(node);
-                *node = Node { next_request: node.next_request, ..Node::default() };
-                if contacts.is_empty() {
-                    return self.enter(node, ctx);
-                }
-                let own = self.key(ctx.node(), ctx.network());
-                self.look_up(node, own, Goal::Join { contacts }, ctx)
-            }
+            Message::Join { contacts } => self.join(node, contacts, ctx),
             Message::Ask { id, from, question } => {
                 let answer = self.question(node, question, ctx)?;
                 ctx.send(from, Message::Answer { id, answer })
@@ -753,5 +761,26 @@ impl LocalProtocol for Chord {
     fn on_kill(&self, node: &mut Node) {
         self.give_up(node);
         *node = Node::default();
+    }
+
+    fn on_down(&self, node: &mut Node, _: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        let is_join =
+            |r: &Request| matches!(&r.purpose, Purpose::Lookup(l) if matches!(l.goal, Goal::Join { .. }));
+        let join = node.requests.iter().position(is_join).map(|i| node.requests.swap_remove(i));
+        self.give_up(node);
+        node.requests.extend(join);
+        Ok(())
+    }
+
+    fn on_up(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        if let Some(Request { purpose: Purpose::Lookup(lookup), .. }) = node.requests.pop() {
+            if let Goal::Join { contacts } = lookup.goal {
+                return self.join(node, contacts, ctx);
+            }
+        }
+        if node.joined && self.stabilize.is_some() {
+            return self.round(node, ctx);
+        }
+        Ok(())
     }
 }

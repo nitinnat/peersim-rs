@@ -49,8 +49,33 @@ pub trait Protocol<R: SimRng>: Any {
     /// never gets an event of this protocol.
     fn prefetch(&self, _node: NodeId) {}
 
-    /// `Cleanable.onKill`.
+    /// `Cleanable.onKill`, to free what the state of a dead node holds. [`on_death`](Self::on_death)
+    /// comes before it and gets the simulation.
     fn on_kill(&mut self, _node: NodeId) {}
+
+    /// `node` has just gone down, by [`Sim::set_up`]. Until it is up again, the engines drop its
+    /// events, except those that are [held](Event::held_while_down).
+    ///
+    /// For this method and the next two, the column is checked out as in
+    /// [`CdProtocol::next_cycle`]. If the handler that changes the node belongs to this protocol,
+    /// they run after it returns.
+    fn on_down(&mut self, _node: NodeId, _pid: Pid, _sim: &mut Sim<R>) -> SimResult<()> {
+        Ok(())
+    }
+
+    /// `node` is up again, by [`Sim::set_up`]. The place to start its timers again: those that
+    /// were due while it was down are gone. The later ones are still in the queue, so a
+    /// protocol has to tell old timers from new ones, for example by the time it expects.
+    fn on_up(&mut self, _node: NodeId, _pid: Pid, _sim: &mut Sim<R>) -> SimResult<()> {
+        Ok(())
+    }
+
+    /// `node` has just left for good, whether it was up or down. Runs before the
+    /// [`on_kill`](Self::on_kill) of any protocol, so the node's state and its neighbors are
+    /// still there. Not called for the nodes that are left when an experiment ends.
+    fn on_death(&mut self, _node: NodeId, _pid: Pid, _sim: &mut Sim<R>) -> SimResult<()> {
+        Ok(())
+    }
 
     fn linkable(&self) -> Option<&dyn Linkable> {
         None
@@ -248,6 +273,14 @@ pub trait Event: Any {
     /// Visits every node the event refers to, as [`Protocol::node_refs`] does. The node it
     /// is sent to is known without it.
     fn node_refs(&self, _visit: &mut dyn FnMut(NodeId)) {}
+
+    /// Whether the event waits if it is due while its node is down, for timers that should
+    /// outlive an outage. It is then delivered when [`Sim::set_up`] brings the node back.
+    /// Otherwise it is dropped, as in PeerSim. Cycles have `nextcycle.persistschedule` of the
+    /// `CDScheduler` for that.
+    fn held_while_down(&self) -> bool {
+        false
+    }
 }
 
 impl dyn Event {

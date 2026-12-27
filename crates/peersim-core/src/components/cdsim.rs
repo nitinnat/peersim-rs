@@ -94,7 +94,7 @@ impl FullNextCycle {
             if let Some(cd) = column.cd() {
                 cd.next_cycle(node, pid, sim)?;
             }
-            sim.protocols.run_pending_kills(pid, generation, column);
+            sim.run_pending(pid, generation, column)?;
             set_last_pid(last, node, generation, sim);
             match self.next_node(j, sim)? {
                 Some(next) if sim.protocols.generation == generation => node = next,

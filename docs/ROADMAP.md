@@ -78,7 +78,8 @@ never released.
 
 ### Added
 
-- A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes. No stock component uses it.
+- A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes.
+- Controls for crashes and downtime with random numbers of their own, hooks that tell a protocol when a node goes down, comes back or leaves, timers that wait for a node that is down, and a failure detector with a delay ([failures.rs](../crates/peersim-core/src/components/failures.rs)).
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 

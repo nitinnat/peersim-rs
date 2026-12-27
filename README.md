@@ -259,6 +259,25 @@ The run is refused, with the reason, in these cases:
 
 Controls and initializers need no change. A control runs before all messages of its time.
 
+### Crashes and downtime
+
+Besides PeerSim's `DynamicNetwork`, there are [controls for failures](crates/peersim-core/src/components/failures.rs) with random numbers of their own, so they do not change those of the protocols:
+
+```properties
+# 30% of the nodes leave for good at time 50000
+control.crash MassCrash
+control.crash.at 50000
+control.crash.fraction 0.3
+
+# every node is up for 600000 and down for 30000 on average, checked every 100
+control.outages RandomOutages
+control.outages.step 100
+control.outages.uptime 600000
+control.outages.downtime 30000
+```
+
+With `downtime`, the nodes of a `MassCrash` come back. `RandomDepartures` makes nodes leave for good after a mean `lifetime`. A `DelayedFailureDetector` tells protocols of failures after a delay. All of them work in both engines and in time windows.
+
 ### Protocol library
 
 The commands also have protocols that PeerSim does not ship. This runs lookups in a [Kademlia](crates/peersim-protocols/src/kademlia/mod.rs) network of 10,000 nodes:
@@ -365,8 +384,9 @@ For parameter sweeps with your own components:
 - Each point gets a new process. If your components keep nothing in a `static`, set `const REUSE_PROCESS: bool = true` in `impl Components` so that short runs do not spend their time starting processes.
 - Components must not read standard input. It is empty on Linux and macOS, but on Windows a read waits forever.
 
-Two things to know when nodes come and go:
+Three things to know when nodes come and go:
 
+- The events of a node that is down are dropped. Start its timers again in `on_up`, or let their event type return true from `held_while_down`. The hooks `on_down`, `on_up` and `on_death` get the simulation. Your own controls trigger them with `sim.set_up(node, up)` and `sim.remove_node(i)`, but not with `sim.network.set_up`.
 - To create a node from inside a protocol, call `sim.clone_node_with(from, pid, self)`. Controls use `sim.clone_node(from)`.
 - Under churn, the stock components reuse the memory of dead nodes that nothing refers to. With your own components, memory grows with every node created until you implement `clone_into` and `node_refs` and set `registry.reuse_slots` after registering them ([conditions](crates/peersim-core/src/sim.rs)).
 

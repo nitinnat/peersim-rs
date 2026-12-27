@@ -119,6 +119,13 @@
 //! protocol as a [`LocalProtocol`]. It takes less code, and event-driven runs can then use time
 //! windows (`simulation.threads`), which are faster.
 //!
+//! # Nodes that go down
+//!
+//! The events of a node that is down are dropped when they are due, so its timers end. A
+//! protocol can start them again in [`Protocol::on_up`], or its timers can wait with
+//! [`Event::held_while_down`]. [`components::failures`] has controls that take nodes down and
+//! a failure detector.
+//!
 //! # Coming from Java
 //!
 //! The main difference: a Java protocol is one object per node, and a [`Protocol`] here is
@@ -135,6 +142,7 @@
 //! | `(Node) node.clone()` | [`sim.clone_node(node)?`](Sim::clone_node), or [`sim.clone_node_with(node, pid, self)?`](Sim::clone_node_with) inside a protocol |
 //! | `Node` | [`NodeId`], a number you can copy |
 //! | `node.getID()`, `getIndex()`, `isUp()` | `sim.network.id(node)`, `index(node)`, `is_up(node)` |
+//! | `node.setFailState(state)` | [`sim.set_up(node, up)?`](Sim::set_up) or [`sim.kill(node)?`](Sim::kill) |
 //! | `Network.size()`, `Network.get(i)` | `sim.network.size()`, `sim.network.get(i)` |
 //! | `peer.getProtocol(pid)` for the protocol that is running | `self`, with `peer.slot()` as the index |
 //! | `(Other) node.getProtocol(otherPid)` | [`sim.protocols.column::<Other>(other_pid)?`](Protocols::column), or `column_mut` to change it |

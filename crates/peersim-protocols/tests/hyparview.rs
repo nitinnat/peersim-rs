@@ -370,6 +370,19 @@ fn nodes_that_come_back_find_neighbors() {
     assert!(full > 270, "{full}");
 }
 
+/// The same with a control that tells them. They do not need cycles for it.
+#[test]
+fn nodes_that_are_told_find_neighbors_at_once() {
+    let changes = "network.size=300 control.churn.add=0 control.crash=MassCrash control.crash.at=1200000 \
+                   control.crash.fraction=0.3 control.crash.downtime=600000 control.views.from=1810000";
+    for engine in ["", "simulation.threads=1"] {
+        let output = run("hyparview_churn.txt", &format!("{changes} {engine}"));
+        let first = output.of("control.views").next().unwrap();
+        assert_eq!((number(first, "nodes"), number(first, "isolated")), (300.0, 0.0));
+        assert!(number(first, "full") > 0.9 && number(first, "live") == 1.0, "{first:?}");
+    }
+}
+
 /// Takes a third of the nodes down in the first run, and brings them back in the second.
 struct Down {
     runs: usize,

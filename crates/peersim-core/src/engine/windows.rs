@@ -12,6 +12,7 @@
 use super::ed::Log;
 use super::team::{Mail, Plan, Report, Team, OVERHEAD, NEVER};
 use super::{Engine, Schedule};
+use crate::components::failures::DelayedFailureDetector;
 use crate::error::{SimError, SimResult};
 use crate::local::{take_message, Local, LocalCtx, LocalProtocol};
 use crate::network::{FailState, Network, NodeId};
@@ -429,6 +430,7 @@ struct Shared<'a, M> {
     /// The error is for a handler that needs what the configuration lacks.
     links: Result<&'a (dyn Linkable + Sync), &'a SimError>,
     route: Result<Route, &'a SimError>,
+    detector: Result<Option<&'a DelayedFailureDetector>, &'a SimError>,
     seed: i64,
     pid: u8,
     endtime: i64,
@@ -533,6 +535,8 @@ struct Part<M> {
     slots: Range<usize>,
     /// The nodes of the events in a window, each with the place of the event below it.
     order: Vec<u64>,
+    /// See [`NodeLane`].
+    held: Vec<Due<M>>,
 }
 
 impl<M> Part<M> {
@@ -543,6 +547,7 @@ impl<M> Part<M> {
             out_first: NEVER,
             slots: 0..0,
             order: Vec::new(),
+            held: Vec::new(),
         }
     }
 
@@ -688,7 +693,7 @@ impl<P: LocalProtocol> Shard<'_, P> {
                 progress.key = key;
                 progress.last = progress.last.max(key.0);
                 ctx.time = key.0;
-                if let Err(error) = run_event(self.protocol, state, what, &mut ctx) {
+                if let Err(error) = run_event(self.protocol, state, key, what, &mut ctx) {
                     progress.fail(Fault::Error(error));
                     ctx.soon.clear();
                     break;
@@ -703,6 +708,7 @@ impl<P: LocalProtocol> Shard<'_, P> {
 fn run_event<P: LocalProtocol>(
     protocol: &P,
     state: &mut P::Node,
+    key: Key,
     what: What<P::Message>,
     ctx: &mut WindowCtx<'_, P::Message>,
 ) -> SimResult<()> {
@@ -716,6 +722,8 @@ fn run_event<P: LocalProtocol>(
         What::Message(message) => {
             if up {
                 protocol.message(state, message, ctx)?;
+            } else if fail_state == FailState::Down && message.held_while_down() {
+                ctx.part.held.push(Due::new(key, ctx.node, What::Message(message)));
             }
         }
         What::Cycle(mut cadence, while_down) => {
@@ -831,6 +839,14 @@ impl<M: Event> LocalCtx<M> for WindowCtx<'_, M> {
     fn send_self(&mut self, delay: i64, message: M) -> SimResult<()> {
         self.schedule(self.node, delay, What::Message(message))
     }
+
+    fn suspects(&self, peer: NodeId) -> SimResult<bool> {
+        let network = self.shared.network;
+        Ok(match self.shared.detector.map_err(SimError::clone)? {
+            Some(detector) => detector.suspects(self.node, peer, self.time, network),
+            None => !network.is_up(peer),
+        })
+    }
 }
 
 pub(crate) struct NodeLane<P: LocalProtocol> {
@@ -851,6 +867,8 @@ pub(crate) struct NodeLane<P: LocalProtocol> {
     created: i64,
     /// Events accepted from controls.
     accepted: u32,
+    /// Events that wait for a node that is down, see [`Event::held_while_down`].
+    held: Vec<Due<P::Message>>,
 }
 
 impl<P: LocalProtocol> NodeLane<P> {
@@ -881,7 +899,16 @@ impl<P: LocalProtocol> NodeLane<P> {
             positions: Vec::new(),
             created: -1,
             accepted: 0,
+            held: Vec::new(),
         })
+    }
+
+    /// Lets the events go that were held for nodes that are up again.
+    fn release(&mut self, now: i64, network: &Network) {
+        let held = self.held.extract_if(.., |due| network.fail_state(due.node) != FailState::Down);
+        for due in held.filter(|due| network.is_up(due.node)) {
+            self.parts[self.owners.of(due.node.slot())].calendar.push(Due { time: now, ..due });
+        }
     }
 
     /// Runs all events before `end` and returns the time of the last one.
@@ -960,10 +987,12 @@ impl<P: LocalProtocol> NodeLane<P> {
             Err(error) => Err(error),
         };
         let schedules = sim.cd_schedules.as_ref();
+        let detector = sim.detector(self.pid);
         let shared = Shared {
             network: &sim.network,
             links,
             route: self.route.as_ref().copied(),
+            detector: detector.as_ref().copied(),
             seed: self.seed,
             pid: self.pid as u8,
             endtime: self.endtime,
@@ -1000,9 +1029,13 @@ impl<P: LocalProtocol> NodeLane<P> {
         } else {
             work(&mut shards, team);
         }
-        Ok(shards.into_iter().fold((0, None), |(last, failure), shard| {
+        let ended = shards.into_iter().fold((0, None), |(last, failure), shard| {
             (last.max(shard.last), first_failure(failure, shard.failure))
-        }))
+        });
+        for part in &mut self.parts {
+            self.held.append(&mut part.held);
+        }
+        Ok(ended)
     }
 
     fn update_positions(&mut self, network: &Network) {
@@ -1064,12 +1097,15 @@ impl<R: SimRng, P: LocalProtocol> Lane<R> for NodeLane<P> {
     }
 
     fn run(&mut self, sim: &mut Sim<R>, end: i64) -> Result<i64, (i64, SimError)> {
+        if !self.held.is_empty() {
+            self.release(sim.time(), &sim.network);
+        }
         sim.with_column(self.pid, |column: &mut Local<P>, sim| self.run_until(column, sim, end))
             .unwrap_or_else(|error| Err((0, error)))
     }
 
     fn node_refs(&self, visit: &mut dyn FnMut(NodeId)) {
-        for due in self.parts.iter().flat_map(|part| part.calendar.events()) {
+        for due in self.parts.iter().flat_map(|part| part.calendar.events()).chain(&self.held) {
             visit(due.node);
             if let What::Message(message) = &due.what {
                 message.node_refs(visit);
@@ -1099,6 +1135,11 @@ mod tests {
 
         fn node_refs(&self, visit: &mut dyn FnMut(NodeId)) {
             self.sender.into_iter().for_each(visit);
+        }
+
+        /// Of the timers, those from `on_up` are not.
+        fn held_while_down(&self) -> bool {
+            self.sender.is_none() && self.value == 0
         }
     }
 
@@ -1148,6 +1189,23 @@ mod tests {
                 ctx.send_self(delay, Hello { value: 0, sender: None })?;
             }
             Ok(())
+        }
+
+        fn on_down(&self, state: &mut u64, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+            mix(state, ctx.time() as u64);
+            match ctx.random_neighbor()? {
+                Some(peer) => ctx.send(peer, Hello { value: *state, sender: None }),
+                None => Ok(()),
+            }
+        }
+
+        fn on_up(&self, state: &mut u64, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+            mix(state, ctx.rng().next_long() as u64);
+            ctx.send_self(3, Hello { value: 1, sender: None })
+        }
+
+        fn on_death(&self, state: &mut u64, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+            self.on_down(state, ctx)
         }
     }
 
@@ -1249,6 +1307,14 @@ mod tests {
         }
         if below(3) == 0 {
             config += &format!("control.c user.Nothing\ncontrol.c.step {}\n", 1 + below(100));
+        }
+        if below(3) == 0 {
+            let step = 20 + below(100);
+            config += &format!(
+                "control.e RandomOutages\ncontrol.e.step {step}\ncontrol.e.uptime {}\ncontrol.e.downtime {}\n",
+                step + below(500),
+                step + below(200),
+            );
         }
         if below(4) == 0 {
             config += &format!("control.d user.Stop\ncontrol.d.at {}\n", below(endtime));

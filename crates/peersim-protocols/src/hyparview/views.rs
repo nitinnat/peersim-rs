@@ -206,6 +206,20 @@ impl HyParView {
         self.repair(node, ctx)
     }
 
+    /// Replaces the connections and timers that a node lost while it was down.
+    pub(super) fn reconnect(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        for lost in [&mut node.tried, &mut node.sent, &mut node.lazy] {
+            lost.clear();
+        }
+        node.asking = None;
+        node.announced.clear();
+        node.waiting.clear();
+        for peer in std::mem::take(&mut node.active) {
+            self.add_passive(node, peer, &mut Vec::new(), ctx);
+        }
+        self.repair(node, ctx)
+    }
+
     /// Asks the next node of the passive view to become a neighbor if there is room for one.
     pub(super) fn repair(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
         let asking = node.asking.is_some_and(|(_, until)| until >= ctx.time());

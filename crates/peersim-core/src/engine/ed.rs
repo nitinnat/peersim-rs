@@ -186,6 +186,10 @@ fn execute_next<R: SimRng>(
             if reschedule || execute
     );
     if !up && (!handled_while_down || sim.network.fail_state(node) == FailState::Dead) {
+        let held = matches!(&event, Queued::Message { event, .. } if event.held_while_down());
+        if held && sim.network.fail_state(node) == FailState::Down {
+            sim.hold(node, event);
+        }
         return Ok(false);
     }
     sim.state.pid = pid;

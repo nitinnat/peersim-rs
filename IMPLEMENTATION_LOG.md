@@ -579,3 +579,13 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - First release built by the release workflow: binaries for Linux and macOS on ARM64 and x86-64, and Python wheels. The first run needed its macOS ARM64 wheel job run again, because no runner was free.
 - The Homebrew formula now installs the released binaries on all four platforms.
 - Not published yet: the crates on crates.io and the package on PyPI. Both need a token of the owner.
+
+## 2026-12-26 — Crashes and downtime
+
+- `components/failures.rs` has the controls `MassCrash`, `RandomDepartures` and `RandomOutages` and the protocol `DelayedFailureDetector` (#129). They draw from generators seeded with a hash of the experiment's seed and the component's name. The random ones choose nodes in each run of the control with the probability step / mean, which keeps the means exact and needs no state per node.
+- `Protocol` and `LocalProtocol` have the hooks `on_down`, `on_up` and `on_death`, which get the simulation. `on_kill` stays as it was, because the hooks need the neighbors that `on_kill` of other protocols clears. `Sim::set_up` runs them, `Network::set_up` does not, so existing runs do not change. Hooks of a running protocol wait until its handler returns. The reset before the next experiment runs only `on_kill`.
+- `RandomOutages` goes on after `until` until its nodes are back. Otherwise a quiet phase after the outages would start with nodes that stay down for good.
+- Events are dropped at a node that is down unless their type returns true from `held_while_down`. An option for all events would also hold messages, which the queue cannot tell from timers.
+- In time windows the hooks run between windows and draw from the generator of the simulation, like controls.
+- The library uses the hooks: lookups end when their node goes down, nodes that come back stabilize, reconnect or join again, and any control can crash Raft servers. The outputs of the shipped examples are unchanged. HyParView nodes still lose their cycles without `persistschedule`.
+- `ed_basic` and `cd_basic` at 250,000 nodes take as long as before: median ratios of the CPU time 0.96 (25 pairs) and 1.00 (60 pairs), within the noise of a busy machine. All 168 corpus cases match Java.

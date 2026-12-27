@@ -45,9 +45,11 @@
 //! other. H. Salah, S. Roos and T. Strufe, "A Lightweight Approach for Improving the Lookup
 //! Performance in Kademlia-type Systems" (2014), study this effect of the diversity in a bucket.
 //!
-//! A node that is down (not removed) loses its timers, as in PeerSim. It answers again when it is
-//! back up, but does not go on with its own lookups and refreshes. Observers do not count the
-//! lookups that this leaves unfinished.
+//! A node that goes down (not removed) gives up its lookups. When it is back up it still has its
+//! table, refreshes all buckets if a refresh was due meanwhile, and starts its join over if it had
+//! not ended. This needs a control that uses [`Sim::set_up`], such as `RandomOutages` or
+//! `MassCrash`. [`Network::set_up`] does not tell the node. A lookup of a node that goes down at the
+//! very time it should start does not count.
 //!
 //! # Measuring
 //!
@@ -67,7 +69,7 @@
 //! | Column | Value |
 //! | --- | --- |
 //! | `lookups` | Lookups that ended |
-//! | `given_up` | Lookups that were given up, because the node that ran it or all replicas left |
+//! | `given_up` | Lookups that were given up, because the node that ran it or all replicas left or went down |
 //! | `success` | The share of successful lookups among those that ended |
 //! | `hops` | Mean hops to the first replica that answered. A contact from the node's own table is one hop away, and one that it learns from a node `h` hops away is `h + 1` |
 //! | `max_hops` | The most hops of a lookup |
@@ -259,6 +261,10 @@ impl Event for Message {
             Message::FindNode { from: node, .. } | Message::Timeout { node, .. } => visit(*node),
             Message::Refresh => {}
         }
+    }
+
+    fn held_while_down(&self) -> bool {
+        matches!(self, Message::Join { .. })
     }
 }
 
@@ -511,6 +517,15 @@ impl Kademlia {
         self.advance(node, i, ctx)
     }
 
+    fn join(&self, node: &mut Node, contacts: Box<[NodeId]>, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        self.give_up(node);
+        if let Some(period) = self.refresh {
+            self.schedule_refresh(node, period, ctx)?;
+        }
+        let own = self.key(ctx.node(), ctx.network());
+        self.start(node, own, Purpose::Join { contacts }, ctx)
+    }
+
     /// Forgets the lookups of a node that leaves or starts over.
     fn give_up(&self, node: &mut Node) {
         let measured = |l: &Lookup| matches!(l.purpose, Purpose::Measure { .. });
@@ -537,14 +552,7 @@ impl LocalProtocol for Kademlia {
     fn message(&self, node: &mut Node, message: Message, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
         match message {
             Message::Lookup { target, replicas } => self.start(node, target, Purpose::Measure { replicas }, ctx),
-            Message::Join { contacts } => {
-                self.give_up(node);
-                if let Some(period) = self.refresh {
-                    self.schedule_refresh(node, period, ctx)?;
-                }
-                let own = self.key(ctx.node(), ctx.network());
-                self.start(node, own, Purpose::Join { contacts }, ctx)
-            }
+            Message::Join { contacts } => self.join(node, contacts, ctx),
             Message::FindNode { lookup, from, target } => {
                 let nodes = self.closest(node, target, from, ctx).collect();
                 self.seen(node, from, ctx);
@@ -584,6 +592,24 @@ impl LocalProtocol for Kademlia {
     fn on_kill(&self, node: &mut Node) {
         self.give_up(node);
         *node = Node::default();
+    }
+
+    fn on_down(&self, node: &mut Node, _: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        let is_join = |l: &Lookup| matches!(l.purpose, Purpose::Join { .. });
+        let join = node.lookups.iter().position(is_join).map(|i| node.lookups.swap_remove(i));
+        self.give_up(node);
+        node.lookups.extend(join);
+        Ok(())
+    }
+
+    fn on_up(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        if let Some(Lookup { purpose: Purpose::Join { contacts }, .. }) = node.lookups.pop() {
+            return self.join(node, contacts, ctx);
+        }
+        if self.refresh.is_some() && !node.table.is_empty() && node.next_refresh <= ctx.time() {
+            return self.schedule_refresh(node, 0, ctx);
+        }
+        Ok(())
     }
 }
 

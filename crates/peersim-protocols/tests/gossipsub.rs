@@ -409,6 +409,18 @@ fn a_network_can_shrink_to_nothing() {
     assert!(output.contains("control.messages"));
 }
 
+/// Their neighbors have dropped them, so no message tells them to join again.
+#[test]
+fn nodes_that_were_down_for_long_join_again() {
+    let changes = "network.size=300 control.churn.add=0 control.crash=MassCrash control.crash.at=30000 \
+                   control.crash.fraction=0.5 control.crash.downtime=600000 control.messages.from=1800000";
+    for engine in ["", "simulation.threads=1"] {
+        let output = run("gossipsub_churn.txt", &format!("{changes} {engine}"));
+        let measured = measured(&output);
+        assert!(measured.min_degree >= 3.0 && measured.delivery > 0.9999, "{measured:?}");
+    }
+}
+
 #[test]
 fn wrong_parameters_are_named() {
     for (parameter, value) in [
