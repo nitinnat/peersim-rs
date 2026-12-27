@@ -126,7 +126,7 @@ enum Kind {
 }
 
 enum Action {
-    Crash { cluster: usize, servers: Vec<(u8, NodeId)> },
+    Crash { servers: Vec<NodeId> },
     Restart(NodeId),
     Heal { cluster: usize },
 }
@@ -228,7 +228,8 @@ impl Faults {
                     let heartbeat = protocol(sim, self.pid)?.heartbeat;
                     time += 1 + sim.rng.next_long_bound(heartbeat);
                 }
-                self.later(time, Action::Crash { cluster, servers });
+                let servers = servers.into_iter().map(|(_, node)| node).collect();
+                self.later(time, Action::Crash { servers });
                 Ok(())
             }
             Kind::Partition => self.cut(cluster, leader, sim),
@@ -266,27 +267,19 @@ impl Faults {
 
     fn act<R: SimRng>(&mut self, action: Action, sim: &mut Sim<R>) -> SimResult<()> {
         match action {
-            Action::Crash { cluster, servers } => {
-                for (server, node) in servers {
+            Action::Crash { servers } => {
+                for node in servers {
                     if !sim.network.is_up(node) {
                         continue;
                     }
-                    sim.network.set_up(node, false)?;
-                    let time = sim.time();
-                    let column = sim.protocols.column_mut::<Local<Raft>>(self.pid)?;
-                    column.node_mut(node).crash();
-                    if !column.protocol().follows("storage") {
-                        column.node_mut(node).voted = None;
-                    }
-                    column.protocol().clusters()[cluster].record().lost(server, time, true);
+                    sim.set_up(node, false)?;
                     let end = self.end(sim);
                     self.later(end, Action::Restart(node));
                 }
             }
             Action::Restart(node) => {
                 if sim.network.fail_state(node) == FailState::Down {
-                    sim.network.set_up(node, true)?;
-                    sim.add_event(0, Box::new(Message::Start), node, self.pid)?;
+                    sim.set_up(node, true)?;
                 }
             }
             Action::Heal { cluster } => {

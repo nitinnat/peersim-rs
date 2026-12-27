@@ -5,6 +5,7 @@ pub mod core;
 pub mod dynamics;
 pub mod edsim;
 pub mod example;
+pub mod failures;
 pub mod faults;
 mod neighbor_lists;
 pub mod newscast;
@@ -177,6 +178,7 @@ pub fn register<R: SimRng>(r: &mut Registry<R>) {
     r.protocol("example.edaggregation.AverageED", |_, _| {
         Ok(Box::new(Local::new(example::AverageED, 0.0)))
     });
+    failures::register(r);
     wave3_graph::register(r);
     wave3_vector::register(r);
     wave3_misc::register(r);

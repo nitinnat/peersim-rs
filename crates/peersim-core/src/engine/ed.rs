@@ -197,6 +197,15 @@ fn execute_next<R: SimRng>(
             if reschedule || execute
     );
     if !up && (!handled_while_down || sim.network.fail_state(node) == FailState::Dead) {
+        let held = match &event {
+            Queued::Message { event, .. } => event.held_while_down(),
+            // `next_event` leaves only those that are held
+            Queued::Timer { .. } => true,
+            _ => false,
+        };
+        if held && sim.network.fail_state(node) == FailState::Down {
+            sim.hold(node, event);
+        }
         return Ok(false);
     }
     sim.state.pid = pid;
@@ -255,7 +264,7 @@ fn execute_next<R: SimRng>(
                 }
             })?
         }
-        // `next_event` turns a timer into its message
+        // `next_event` turns a timer of a node that is up into its message
         Queued::Control(_) | Queued::Timer { .. } => {}
     }
     Ok(false)

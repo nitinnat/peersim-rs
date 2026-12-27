@@ -98,6 +98,22 @@ pub trait LocalProtocol: Send + Sync + 'static {
     /// See [`Protocol::on_kill`]. A protocol that refers to other nodes should clear the state
     /// here, or dead nodes keep each other in memory.
     fn on_kill(&self, _: &mut Self::Node) {}
+
+    /// See [`Protocol::on_down`]. In time windows this and the next two run between two windows,
+    /// and random numbers come from the generator of the simulation.
+    fn on_down(&self, _: &mut Self::Node, _: &mut impl LocalCtx<Self::Message>) -> SimResult<()> {
+        Ok(())
+    }
+
+    /// See [`Protocol::on_up`].
+    fn on_up(&self, _: &mut Self::Node, _: &mut impl LocalCtx<Self::Message>) -> SimResult<()> {
+        Ok(())
+    }
+
+    /// See [`Protocol::on_death`].
+    fn on_death(&self, _: &mut Self::Node, _: &mut impl LocalCtx<Self::Message>) -> SimResult<()> {
+        Ok(())
+    }
 }
 
 /// What a handler of a [`LocalProtocol`] can use besides its own node.
@@ -128,6 +144,11 @@ pub trait LocalCtx<M> {
     /// Delivers `message` to this node after `delay`, which can be 0. For timers.
     fn send_self(&mut self, delay: i64, message: M) -> SimResult<()>;
 
+    /// Whether this node takes `peer` for down, see [`Sim::suspects`].
+    fn suspects(&self, peer: NodeId) -> SimResult<bool> {
+        Ok(!self.network().is_up(peer))
+    }
+
     /// Like [`send_self`](Self::send_self), for a timer that may have to be cancelled. Keep the
     /// result in the state of the node.
     ///
@@ -156,6 +177,10 @@ impl<M: Event> Event for Envelope<M> {
         if let Some(message) = &self.0 {
             message.node_refs(visit);
         }
+    }
+
+    fn held_while_down(&self) -> bool {
+        self.0.as_ref().is_some_and(M::held_while_down)
     }
 
     fn size(&self) -> u64 {
@@ -226,6 +251,13 @@ impl<P: LocalProtocol> Local<P> {
         &mut self.nodes[node.slot()]
     }
 
+    /// Forgets the events that wait for a node, which will not come back.
+    fn discard_held(&mut self, node: NodeId) {
+        if let Some(Some(timers)) = self.timers.get_mut(node.slot()) {
+            timers.discard_held();
+        }
+    }
+
     fn has_value(&self) -> bool {
         P::value(&self.nodes[0]).is_some()
     }
@@ -265,6 +297,25 @@ impl<R: SimRng, P: LocalProtocol> Protocol<R> for Local<P> {
 
     fn on_kill(&mut self, node: NodeId) {
         self.protocol.on_kill(&mut self.nodes[node.slot()]);
+    }
+
+    fn on_down(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        let (spare, timers) = (&mut self.spare, &mut self.timers);
+        self.protocol
+            .on_down(&mut self.nodes[node.slot()], &mut SimCtx { sim, node, pid, spare, timers })
+    }
+
+    fn on_up(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        let (spare, timers) = (&mut self.spare, &mut self.timers);
+        self.protocol
+            .on_up(&mut self.nodes[node.slot()], &mut SimCtx { sim, node, pid, spare, timers })
+    }
+
+    fn on_death(&mut self, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+        self.discard_held(node);
+        let (spare, timers) = (&mut self.spare, &mut self.timers);
+        self.protocol
+            .on_death(&mut self.nodes[node.slot()], &mut SimCtx { sim, node, pid, spare, timers })
     }
 
     fn linkable(&self) -> Option<&dyn Linkable> {
@@ -442,6 +493,10 @@ impl<R: SimRng, M: Event> LocalCtx<M> for SimCtx<'_, R, M> {
     fn send_self(&mut self, delay: i64, message: M) -> SimResult<()> {
         let message = self.envelope(message);
         self.sim.add_event(delay, message, self.node, self.pid)
+    }
+
+    fn suspects(&self, peer: NodeId) -> SimResult<bool> {
+        self.sim.suspects(self.pid, self.node, peer)
     }
 
     fn set_timer(&mut self, delay: i64, message: M) -> SimResult<Timer> {

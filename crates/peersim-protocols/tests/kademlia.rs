@@ -262,6 +262,26 @@ fn small_networks_survive_loss() {
     }
 }
 
+/// Half of the nodes is down in the middle of the joins, and later nodes come and go all the time.
+#[test]
+fn nodes_that_were_down_go_on() {
+    let changes = "network.size=500 control.churn.add=0 control.crash=MassCrash control.crash.at=300000 \
+                   control.crash.fraction=0.5 control.crash.downtime=200000 control.outages=RandomOutages \
+                   control.outages.from=900500 control.outages.step=1000 control.outages.uptime=300000 \
+                   control.outages.downtime=30000 control.outages.until=3400000 control.load.until=3500000 \
+                   control.lookups.from=3599999 control.lookups.step=1";
+    for engine in ["", "simulation.threads=1"] {
+        let output = run("kademlia_churn.txt", &format!("{changes} {engine}"));
+        let lookups = lookups(&output);
+        // every second one from 600 to 3500
+        assert_eq!(lookups.ended + lookups.given_up, 2_900.0);
+        assert!(lookups.given_up > 0.0 && lookups.success > 0.97, "{lookups:?}");
+        let [_, nodes, _, live, filled] = last(&output, "control.tables")[..] else { panic!() };
+        assert_eq!(nodes, 500.0);
+        assert!(live > 0.99 && filled > 0.8, "{live} {filled}");
+    }
+}
+
 #[test]
 fn wrong_parameters_are_named() {
     for (parameter, value) in [

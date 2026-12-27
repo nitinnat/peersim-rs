@@ -34,6 +34,10 @@ impl Event for Message {
             Message::Timeout(_) => None,
         }
     }
+
+    fn held_while_down(&self) -> bool {
+        matches!(self, Message::Timeout(_))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -102,6 +106,10 @@ impl LocalProtocol for Watch {
                 self.note(node, value ^ ctx.network().id(from) as u64, ctx.time());
             }
         }
+        self.restart(node, ctx)
+    }
+
+    fn on_up(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
         self.restart(node, ctx)
     }
 }
@@ -261,6 +269,10 @@ const CHURN: &str = "control.d DynamicNetwork\ncontrol.d.add -30\ncontrol.d.from
 const FAULTS: &str = "protocol.f FaultyTransport\nprotocol.f.transport t\nprotocol.w.transport f\n\
     protocol.f.drop 0.1\nprotocol.f.duplicate 0.3\nprotocol.f.burst.start 0.05\nprotocol.f.burst.stop 0.2\n";
 
+/// Timeouts wait for their nodes, which start them again when they are back.
+const OUTAGES: &str = "control.o RandomOutages\ncontrol.o.step 7\ncontrol.o.uptime 300\ncontrol.o.downtime 60\n\
+    init.b.nextcycle NextCycleEvent\ninit.b.nextcycle.persistschedule\n";
+
 fn outcome<const REUSE: bool>(config: &str, compat: bool) -> Outcome {
     let mut properties = Properties::new();
     properties.compat_1_0_5 = compat;
@@ -280,11 +292,16 @@ const ENGINES: [&str; 4] = ["", "simulation.threads 1\n", "simulation.threads 3\
 #[test]
 fn a_cancelled_timer_is_like_one_that_does_nothing() {
     for engine in ENGINES {
-        for options in ["", CHURN, FAULTS, &format!("{CHURN}{FAULTS}simulation.control-order last\n")] {
+        for options in ["", CHURN, FAULTS, OUTAGES, &format!("{CHURN}{FAULTS}{OUTAGES}simulation.control-order last\n")] {
             let config = format!("{BASE}{options}{engine}");
             let cancelled = run(&config);
             let ignored = run(&format!("{config}protocol.w.ignores\n"));
-            assert_eq!(cancelled[0], ignored[0], "{config}");
+            // all but the time of the last event, which can be an ignored timer
+            let end = |lines: &[String]| {
+                let (state, rest) = lines[0].rsplit_once(' ').unwrap();
+                (state.rsplit_once(' ').unwrap().0.to_string(), rest.to_string())
+            };
+            assert_eq!(end(&cancelled), end(&ignored), "{config}");
             assert_ne!(cancelled[1], ignored[1], "no timer was cancelled");
         }
     }
@@ -293,7 +310,7 @@ fn a_cancelled_timer_is_like_one_that_does_nothing() {
 #[test]
 fn the_nodes_of_timers_keep_their_slots() {
     for engine in ENGINES {
-        let config = format!("{BASE}{CHURN}{FAULTS}{engine}");
+        let config = format!("{BASE}{CHURN}{FAULTS}{OUTAGES}{engine}");
         let (kept, reused) = (outcome::<false>(&config, false), outcome::<true>(&config, false));
         assert_eq!(kept.result, Ok(()));
         assert_eq!(kept.stdout, reused.stdout);
@@ -407,7 +424,7 @@ fn control_orders_that_cannot_work_are_refused() {
 
 #[test]
 fn counters_count_what_the_protocol_does() {
-    for engine in ENGINES.iter().flat_map(|engine| [engine.to_string(), format!("{FAULTS}{engine}")]) {
+    for engine in ENGINES.iter().flat_map(|engine| [engine.to_string(), format!("{FAULTS}{OUTAGES}{engine}")]) {
         let config = format!("{BASE}{engine}control.y user.Down\ncontrol.y.at 1000\nsimulation.experiments 2\n");
         let lines = run(&config);
         let counts: Vec<_> = lines.iter().filter_map(|line| line.strip_prefix("processed: ")).collect();
@@ -470,4 +487,18 @@ fn counters_count_each_copy_and_no_lost_message() {
         assert!(lost > 0.0 && duplicated > 0.0);
         assert_eq!(events, cycles + sent - lost + duplicated, "{engine}");
     }
+}
+
+/// Held timers have no class of their own, which a trace needs. The cancelled ones have none.
+#[test]
+fn a_run_with_held_timers_can_be_traced() {
+    let trace = std::env::temp_dir().join(format!("held-{}.trace", std::process::id()));
+    let path = trace.to_str().unwrap();
+    let options = ["--trace-out", path, "--trace-mode", "full", "--trace-step", "1000"];
+    let mut args = options.map(String::from).to_vec();
+    args.extend(format!("{BASE}{OUTAGES}").lines().map(|line| line.replacen(' ', "=", 1)));
+    assert_eq!(cli::run::<Mine<false>>(args), 0);
+    let text = std::fs::read(&trace).unwrap();
+    std::fs::remove_file(&trace).unwrap();
+    assert!(String::from_utf8_lossy(&text).contains("user.Timeout"));
 }

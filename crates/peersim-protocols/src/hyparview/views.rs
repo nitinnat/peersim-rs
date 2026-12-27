@@ -112,7 +112,9 @@ impl HyParView {
         if tries == 0 {
             *node = Node { since: ctx.time(), ..Node::default() };
         }
-        if node.joined || !contacts.iter().any(|&contact| ctx.network().is_up(contact)) {
+        // one that is down can come back
+        let gone = |&contact: &NodeId| ctx.network().fail_state(contact) == FailState::Dead;
+        if node.joined || contacts.iter().all(gone) {
             return Ok(());
         }
         ctx.send(contacts[tries as usize % contacts.len()], Message::Join { from: ctx.node() })?;
@@ -202,6 +204,20 @@ impl HyParView {
         node.asking = None;
         if !ctx.network().is_up(peer) {
             node.passive.retain(|&n| n != peer);
+        }
+        self.repair(node, ctx)
+    }
+
+    /// Replaces the connections and timers that a node lost while it was down.
+    pub(super) fn reconnect(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        for lost in [&mut node.tried, &mut node.sent, &mut node.lazy] {
+            lost.clear();
+        }
+        node.asking = None;
+        node.announced.clear();
+        node.waiting.clear();
+        for peer in std::mem::take(&mut node.active) {
+            self.add_passive(node, peer, &mut Vec::new(), ctx);
         }
         self.repair(node, ctx)
     }

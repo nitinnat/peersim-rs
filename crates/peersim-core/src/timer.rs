@@ -2,6 +2,7 @@
 //! delivers is kept here, so cancelling it leaves the queue and the order of all other events
 //! alone.
 
+use crate::engine::windows::{Due, What};
 use crate::network::NodeId;
 use crate::protocol::{Event, Pid};
 use std::collections::BTreeMap;
@@ -45,6 +46,12 @@ impl Pending {
     }
 
     /// `None` if the event was taken before.
+    pub fn get(&self, id: u64) -> Option<&dyn Event> {
+        let (used, event) = self.places.get(id as u32 as usize)?;
+        event.as_deref().filter(|_| u64::from(*used) == id >> 32)
+    }
+
+    /// `None` if the event was taken before.
     pub fn take(&mut self, id: u64) -> Option<Box<dyn Event>> {
         let (used, slot) = self.places.get_mut(id as u32 as usize)?;
         if u64::from(*used) != id >> 32 {
@@ -65,11 +72,14 @@ impl Pending {
 pub(crate) struct NodeTimers<M> {
     set: u64,
     messages: BTreeMap<u64, M>,
+    /// The events that wait until the node is up, see [`Event::held_while_down`]. The messages of
+    /// the timers among them are still in `messages`.
+    pub held: Vec<Due<M>>,
 }
 
 impl<M> Default for NodeTimers<M> {
     fn default() -> Self {
-        NodeTimers { set: 0, messages: BTreeMap::new() }
+        NodeTimers { set: 0, messages: BTreeMap::new(), held: Vec::new() }
     }
 }
 
@@ -86,17 +96,34 @@ impl<M> NodeTimers<M> {
         self.messages.insert(id, message);
     }
 
+    pub fn get(&self, id: u64) -> Option<&M> {
+        self.messages.get(&id)
+    }
+
     pub fn take(&mut self, id: u64) -> Option<M> {
         self.messages.remove(&id)
+    }
+
+    pub fn discard_held(&mut self) {
+        for due in std::mem::take(&mut self.held) {
+            if let What::Timer(id) = due.what {
+                self.messages.remove(&id);
+            }
+        }
     }
 
     /// Not a new value, because no later timer may get the ID of an earlier one.
     pub fn clear(&mut self) {
         self.messages.clear();
+        self.held.clear();
     }
 
     pub fn messages(&self) -> impl Iterator<Item = &M> {
-        self.messages.values()
+        let held = self.held.iter().filter_map(|due| match &due.what {
+            What::Message(message) => Some(message),
+            _ => None,
+        });
+        self.messages.values().chain(held)
     }
 }
 

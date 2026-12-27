@@ -61,9 +61,10 @@
 //! other one answers. Its first heartbeat is at a random time within one period, and this is when
 //! it builds its mesh.
 //!
-//! A node that is down (not removed) loses its timers, as in PeerSim. It joins again, with an
-//! empty state, at the first message that it gets after it has missed a heartbeat. If its
-//! neighbors have dropped it by then, nothing brings it back but another `GossipSubJoin`.
+//! A node that was down (not removed) joins again with an empty state as soon as it is back up, and
+//! is subscribed if it was before. This needs a control that uses [`Sim::set_up`], such as
+//! `RandomOutages` or `MassCrash`. [`Network::set_up`] does not tell the node, which then joins at
+//! the first message that it gets after it has missed a heartbeat, if there is one.
 //!
 //! # Measuring
 //!
@@ -340,6 +341,10 @@ impl Event for Message {
             | Message::IHave { from, .. }
             | Message::IWant { from, .. } => visit(*from),
         }
+    }
+
+    fn held_while_down(&self) -> bool {
+        matches!(self, Message::Join { .. })
     }
 
     fn clone_event(&self) -> Option<Box<dyn Event>> {
@@ -745,6 +750,13 @@ impl LocalProtocol for GossipSub {
             self.results().leave(node.slot, self.deadline);
         }
         *node = Node::default();
+    }
+
+    fn on_up(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        match node.joined {
+            true => self.join(node, node.subscribed, ctx),
+            false => Ok(()),
+        }
     }
 }
 

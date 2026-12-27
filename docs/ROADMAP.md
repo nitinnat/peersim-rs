@@ -79,12 +79,13 @@ never released.
 
 ### Added
 
-- A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`, which can read the configuration and the network. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes. No stock component uses it.
+- A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`, which can read the configuration and the network. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes.
 - `WireRegularRandom` wires a random graph in which every node has the same degree.
 - Named random streams next to `sim.rng`, and node classes of a program's own for `network.node`.
 
 - `FaultyTransport` has loss rates per link, bursts of loss and duplicates, and counts messages and their sizes, as `UnreliableTransport` now does too. `TrafficObserver` prints the counts. They work in both modes, and results of other components do not change.
 - Events that can be cancelled (`Sim::add_timer`), a fixed order of controls and events at the same time (`simulation.control-order`, not in exact mode), and counters of events (`EventCounter`, `Sim::events_processed`). None of them changes a run that does not use them.
+- Controls for crashes and downtime with random numbers of their own, hooks that tell a protocol when a node goes down, comes back or leaves, timers that wait for a node that is down, and a failure detector with a delay ([failures.rs](../crates/peersim-core/src/components/failures.rs)).
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 

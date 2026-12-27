@@ -16,7 +16,7 @@ pub struct Failover {
     pub elections: u32,
     /// How much later the term of the new leader is.
     pub terms: u32,
-    /// Whether [`Faults`](super::Faults) took the leader away. Otherwise it gave up its role.
+    /// Whether a crash, removal or partition took the leader away. Otherwise it gave up its role.
     pub fault: bool,
 }
 
@@ -89,11 +89,6 @@ impl Record {
             let new = Outage { start: time, elections: 0, fault, heard: None };
             self.outage.get_or_insert(new).heard = None;
         }
-    }
-
-    /// `server` is gone, at a time that is not known.
-    pub fn removed(&mut self, server: u8) {
-        self.lost(server, i64::MAX, false);
     }
 
     /// The servers can reach each other again.

@@ -314,6 +314,25 @@ All of these are optional. Without them the transport only counts, so it can als
 
 In your own components, `sim.traffic(transport_pid)` gives the counts of either transport, and `sim.on_loss(...)` calls a function with every lost message. Messages have a size if their type implements `Event::size`, and can be duplicated if it implements `Event::clone_event`.
 
+### Crashes and downtime
+
+Besides PeerSim's `DynamicNetwork`, there are [controls for failures](crates/peersim-core/src/components/failures.rs) with random numbers of their own, so they do not change those of the protocols:
+
+```properties
+# 30% of the nodes leave for good at time 50000
+control.crash MassCrash
+control.crash.at 50000
+control.crash.fraction 0.3
+
+# every node is up for 600000 and down for 30000 on average, checked every 100
+control.outages RandomOutages
+control.outages.step 100
+control.outages.uptime 600000
+control.outages.downtime 30000
+```
+
+With `downtime`, the nodes of a `MassCrash` come back. `RandomDepartures` makes nodes leave for good after a mean `lifetime`. A `DelayedFailureDetector` tells protocols of failures after a delay. All of them work in both engines and in time windows.
+
 ### Protocol library
 
 The commands also have protocols that PeerSim does not ship. This runs lookups in a [Kademlia](crates/peersim-protocols/src/kademlia/mod.rs) network of 10,000 nodes:
@@ -432,8 +451,9 @@ For setting up experiments:
 
 To restart a timer, cancel the old one: `sim.add_timer(delay, event, node, pid)` returns a `Timer` for `sim.cancel(timer)`. A `LocalProtocol` uses `ctx.set_timer` and `ctx.cancel`. A cancelled timer changes nothing for the other events. A timer never goes through a transport, so it cannot be lost or duplicated.
 
-Three things to know when nodes come and go:
+Four things to know when nodes come and go:
 
+- The events that are due while their node is down are dropped. Start its timers again in `on_up`, after cancelling the old one, which may not have been due yet. Or let the event type return true from `held_while_down`: such an event waits until the node is up, and a timer can be cancelled as long as it waits. The hooks `on_down`, `on_up` and `on_death` get the simulation. Your own controls trigger them with `sim.set_up(node, up)` and `sim.remove_node(i)`, but not with `sim.network.set_up`.
 - To create a node from inside a protocol, call `sim.clone_node_with(from, pid, self)`. Controls use `sim.clone_node(from)`.
 - `sim.remove_node(i)` moves the last node to index `i`. Keep data per node by `node.slot()`, not by index.
 - Under churn, the stock components reuse the memory of dead nodes that nothing refers to. With your own components, memory grows with every node created until you implement `clone_into` and `node_refs` and set `registry.reuse_slots` after registering them ([conditions](crates/peersim-core/src/sim.rs)).

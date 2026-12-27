@@ -328,6 +328,36 @@ fn small_networks_survive_churn() {
     }
 }
 
+/// Half of the nodes is down in the middle of the joins, and later nodes come and go all the time.
+#[test]
+fn nodes_that_were_down_come_back_into_the_ring() {
+    let changes = "network.size=500 control.churn.joins=0 control.churn.leaves=0 control.crash=MassCrash \
+                   control.crash.at=300000 control.crash.fraction=0.5 control.crash.downtime=200000 \
+                   control.outages=RandomOutages control.outages.from=900500 control.outages.step=1000 \
+                   control.outages.uptime=300000 control.outages.downtime=30000 control.outages.until=3000000";
+    for engine in ["", "simulation.threads=1"] {
+        let ended = run("chord_churn.txt", &format!("{changes} {engine}"));
+        let line = last(&ended.output, "control.ring");
+        assert_eq!(line[1..5], [500.0, 500.0, 1.0, 1.0], "{line:?}");
+        let results = ended.chord().results();
+        // one starts every second from 600 on, and few are under way at the end
+        assert!((2_998..=3_000).contains(&(results.ended.len() + results.given_up)));
+        assert!(results.given_up > 0);
+    }
+}
+
+/// The first node is down while the others join, so they start a ring without it.
+#[test]
+fn a_node_that_was_alone_joins_the_ring_of_the_others() {
+    let changes = "network.size=100 control.churn.joins=0 control.churn.leaves=0 control.crash=MassCrash \
+                   control.crash.at=3000 control.crash.fraction=1 control.crash.downtime=300000";
+    for engine in ["", "simulation.threads=1"] {
+        let ended = run("chord_churn.txt", &format!("{changes} {engine}"));
+        let line = last(&ended.output, "control.ring");
+        assert_eq!(line[1..5], [100.0, 100.0, 1.0, 1.0], "{line:?}");
+    }
+}
+
 #[test]
 fn wrong_parameters_are_named() {
     for (parameter, value) in [

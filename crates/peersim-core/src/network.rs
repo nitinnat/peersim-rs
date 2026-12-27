@@ -244,8 +244,8 @@ impl Network {
         self.fail[node.slot()] == FailState::Ok
     }
 
-    /// `setFailState` for `OK` and `DOWN`. Killing a node needs the protocols as well; see
-    /// `Sim::kill`.
+    /// `setFailState` for `OK` and `DOWN`, without telling the protocols. `Sim::set_up` does the
+    /// same and runs their hooks. Killing a node needs the protocols as well; see `Sim::kill`.
     pub fn set_up(&mut self, node: NodeId, up: bool) -> SimResult<()> {
         let state = &mut self.fail[node.slot()];
         if *state == FailState::Dead {

@@ -52,11 +52,9 @@
 //! cannot become leader, and all timeouts start together.
 //!
 //! A server that crashes keeps its term, its vote and its log. It loses the rest, which includes
-//! how much is committed. PeerSim's own way to set a node down does neither, and a node that comes
-//! back from it goes on where it was, but without its timers until the next message. A node that
-//! is removed from the network is a server that never comes back. If it was the leader, observers do
-//! not know when that was: the change counts under `other` and without a downtime. To measure it,
-//! use `RaftCrash` with a long `mintime`.
+//! how much is committed. The same happens with any other control that uses [`Sim::set_up`], such as
+//! `RandomOutages` and `MassCrash`. A node that is removed from the network is a server that never
+//! comes back. For the observers, both are crashes too.
 //!
 //! # Measuring
 //!
@@ -70,10 +68,10 @@
 //! All have the parameter `protocol`. The observers print their name, the time and these values,
 //! separated by spaces. The names are those of the columns in a table written with `--results`.
 //!
-//! `RaftObserver` counts a failover when a server wins the election after a crash of the leader, or
-//! after a partition that left it without a majority. The time without a leader goes from the
-//! fault to the victory. If the partition ends first and the leader hears from a majority again,
-//! nothing is counted.
+//! `RaftObserver` counts a failover when a server wins the election after a crash or the removal of
+//! the leader, or after a partition that left it without a majority. The time without a leader goes
+//! from the fault to the victory. If the partition ends first and the leader hears from a majority
+//! again, nothing is counted.
 //!
 //! | Column | Value |
 //! | --- | --- |
@@ -822,9 +820,25 @@ impl LocalProtocol for Raft {
     }
 
     fn on_kill(&self, node: &mut Node) {
-        if let Some(mut record) = self.record(node) {
-            record.removed(node.me);
-        }
         *node = Node::default();
+    }
+
+    fn on_down(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        node.crash();
+        if !self.follows("storage") {
+            node.voted = None;
+        }
+        self.on_death(node, ctx)
+    }
+
+    fn on_up(&self, _: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        ctx.send_self(0, Message::Start)
+    }
+
+    fn on_death(&self, node: &mut Node, ctx: &mut impl LocalCtx<Message>) -> SimResult<()> {
+        if let Some(mut record) = self.record(node) {
+            record.lost(node.me, ctx.time(), true);
+        }
+        Ok(())
     }
 }

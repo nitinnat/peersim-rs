@@ -583,6 +583,20 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - The Homebrew formula now installs the released binaries on all four platforms.
 - Not published yet: the crates on crates.io and the package on PyPI. Both need a token of the owner.
 
+## 2026-12-26 — Crashes and downtime
+
+- `components/failures.rs` has the controls `MassCrash`, `RandomDepartures` and `RandomOutages` and the protocol `DelayedFailureDetector` (#129). They draw from generators seeded with a hash of the experiment's seed and the component's name. The random ones choose nodes in each run of the control with the probability step / mean, which keeps the means exact and needs no state per node.
+- `Protocol` and `LocalProtocol` have the hooks `on_down`, `on_up` and `on_death`, which get the simulation. `on_kill` stays as it was, because the hooks need the neighbors that `on_kill` of other protocols clears. `Sim::set_up` runs them, `Network::set_up` does not, so existing runs do not change. Hooks of a running protocol wait until its handler returns. The reset before the next experiment runs only `on_kill`.
+- `RandomOutages` goes on after `until` until its nodes are back. Otherwise a quiet phase after the outages would start with nodes that stay down for good.
+- Events are dropped at a node that is down unless their type returns true from `held_while_down`. An option for all events would also hold messages, which the queue cannot tell from timers.
+- Review found that a change made by a hook reached later protocols before the change it answered, that `FINAL` ended runs with an error, and that Chord nodes that were alone and HyParView nodes whose contacts were down stayed apart after an outage. All fixed, with tests. A protocol whose own handler removes a node is still told after the `on_kill` of the others, because PeerSim runs that at once.
+- In time windows the hooks run between windows and draw from the generator of the simulation, like controls.
+- The library uses the hooks: lookups end when their node goes down, nodes that come back stabilize, reconnect or join again, and any control can crash Raft servers. The outputs of the shipped examples are unchanged. Raft runs in which another control removes leaders report them under `failovers` instead of `other`. HyParView nodes still lose their cycles without `persistschedule`.
+- Together with cancellable timers (#130): a held timer stays a timer until it is delivered, so `on_up` can cancel it and set a new one. In the normal engine `EventQueue::held` has its entry and `Pending` its event. In time windows both are in `NodeTimers`. A cancelled timer of a held type is still held, because its release draws a priority like any other, and a run must not depend on whether a protocol cancels or ignores its old timers. Killing a node discards its held timers. Held events count as processed when they are delivered.
+- `simulation.control-order=last` in time windows: events that a control releases run before the next control, as in the normal engine. The calendar goes back to the window of that time for them.
+- `failures.*` are stock class names like `FaultyTransport`: known in both modes, and a program's class with the same short name makes both need their full names.
+- `ed_basic` and `cd_basic` at 250,000 nodes take as long as before: median ratios of the CPU time 0.96 (25 pairs) and 1.00 (60 pairs), within the noise of a busy machine, before the merge with #133 to #136. All 168 corpus cases matched Java then.
+
 ## 2026-12-26 — Cancelling events, order of controls, counters
 
 - `Sim::add_timer` and `LocalCtx::set_timer` return a `Timer` that can be cancelled (#130). The queue holds only the number of such an event, and `timer.rs` the event itself. Cancelling takes the event away and leaves its entry in the heap, which `next_event` skips when its time comes. Removing the entry would move others and so change the order of events with equal keys. A run with cancelled timers is the same as one where the protocol ignores them. The price is that a timer restarted often keeps an entry of 36 bytes for each restart until its time.

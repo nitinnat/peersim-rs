@@ -267,6 +267,29 @@ fn removed_leaders_leave_their_cluster_without_one() {
     assert!((150.0..250.0).contains(&value(&outcome, "control.elections", "leaderless")));
 }
 
+/// Controls that know nothing of Raft: servers that crash and come back, and some that leave.
+#[test]
+fn other_controls_crash_servers_too() {
+    let quiet = "control.crash.share=0 control.crashes.share=0 control.isolate.share=0 control.split.share=0 \
+                 protocol.net.drop=0 protocol.udp.maxdelay=10";
+    let changes = format!(
+        "{quiet} network.size=500 simulation.endtime=200000 control.outages=RandomOutages control.outages.step=10 control.outages.uptime=20000 \
+         control.outages.downtime=1000 control.leave=MassCrash control.leave.at=30000 control.leave.fraction=0.05"
+    );
+    for engine in ["", "simulation.threads=1"] {
+        let outcome = run("raft_faults.txt", &format!("{changes} {engine}"));
+        let elections = |column| value(&outcome, "control.elections", column);
+        assert!(elections("failovers") > 100.0 && elections("downtime") < 1_000.0);
+        assert!(elections("other") < 0.02 * elections("failovers"), "{} {}", elections("other"), elections("failovers"));
+    }
+    // a fifth of the leaders leaves
+    let leave = "network.size=5000 simulation.endtime=8000000 control.crash.from=9000000 control.leave=MassCrash \
+                 control.leave.fraction=0.2 control.leave.at=5999999";
+    let outcome = run("raft.txt", leave);
+    let elections = |column| value(&outcome, "control.elections", column);
+    assert!((150.0..250.0).contains(&elections("failovers")) && elections("downtime") < 1_000_000.0);
+}
+
 #[test]
 fn downtimes_are_not_negative_in_time_windows() {
     let changes = "simulation.threads=1 network.size=500 protocol.udp.mindelay=16 protocol.udp.maxdelay=30 protocol.net.drop=0.2 \
