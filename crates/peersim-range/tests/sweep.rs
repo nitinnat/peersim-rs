@@ -305,9 +305,11 @@ fn quiet_sweeps_name_the_points_with_errors() {
         (output.stdout, String::from_utf8(output.stderr).unwrap())
     };
     for compat in ["", "1.0.5"] {
-        assert_eq!(quiet(compat, &[]), (sweep_in_mode(compat, &[]).stdout, String::new()));
+        // nothing reads the property that range.b sweeps
+        let args = ["!range.b", "!order.range"];
+        assert_eq!(quiet(compat, &args), (sweep_in_mode(compat, &args).stdout, String::new()));
     }
-    let one = ["simulation.experiments=1", "include.range=a", "order.range=a"];
+    let one = ["N=2", "simulation.experiments=1", "include.range=a", "order.range=a"];
     let failing = [&one[..], &["range.a=control.o;VectorObserver,Nothing,VectorObserver"]].concat();
     let (stdout, stderr) = quiet("", &failing);
     assert_eq!(stdout, sweep(&failing).stdout);
