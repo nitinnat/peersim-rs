@@ -257,7 +257,21 @@ The run is refused, with the reason, in these cases:
 - The transport is not a `UniformRandomTransport` with a `mindelay` of at least 1, or an `UnreliableTransport` over one.
 - It is a cycle-driven run, a traced run, or a run with `PEERSIM_COMPAT=1.0.5`.
 
-Controls and initializers need no change. A control runs before all messages of its time.
+Controls and initializers need no change. A control runs before all messages of its time, unless you [choose otherwise](#controls-and-events-at-the-same-time).
+
+### Controls and events at the same time
+
+In an event-driven run, PeerSim draws a random order for the events of the same time, and a control takes part in it: the first control of the configuration runs before nearly all of them, later ones a little later. An observer can therefore see a state in between. `simulation.control-order` sets a fixed order:
+
+| Value | A control runs |
+| --- | --- |
+| not set | in PeerSim's order. In [time windows](#faster-event-driven-runs), before all events of its time |
+| `first` | before all events of its time |
+| `last` | after all events of its time, also those that were scheduled without delay |
+
+Controls of the same time always run in the order of the configuration. The option changes results, because events then have another order relative to the controls. It works with any `simulation.threads`, but not in cycle-driven runs or with `PEERSIM_COMPAT=1.0.5`. The [documentation of `ControlOrder`](crates/peersim-core/src/engine/mod.rs) has the details.
+
+The control `EventCounter` prints how many messages, timers and cycles the protocols have processed, in total and for each protocol. Your own controls get the numbers from `sim.events_processed()`.
 
 ### Protocol library
 
@@ -364,6 +378,8 @@ For parameter sweeps with your own components:
 - Create files with `sim.create_file(path)`. With `File::create`, points that run at the same time overwrite each other's file.
 - Each point gets a new process. If your components keep nothing in a `static`, set `const REUSE_PROCESS: bool = true` in `impl Components` so that short runs do not spend their time starting processes.
 - Components must not read standard input. It is empty on Linux and macOS, but on Windows a read waits forever.
+
+To restart a timer, cancel the old one: `sim.add_timer(delay, event, node, pid)` returns a `Timer` for `sim.cancel(timer)`. A `LocalProtocol` uses `ctx.set_timer` and `ctx.cancel`. A cancelled timer changes nothing for the other events.
 
 Two things to know when nodes come and go:
 

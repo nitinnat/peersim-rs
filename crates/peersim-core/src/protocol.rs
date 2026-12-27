@@ -98,6 +98,12 @@ pub trait Protocol<R: SimRng>: Any {
         None
     }
 
+    /// Cancels a timer that this protocol keeps itself, as only [`Local`](crate::Local) does.
+    #[doc(hidden)]
+    fn cancel_timer(&mut self, _: NodeId, _: u64) -> bool {
+        false
+    }
+
     /// Only [`Local`](crate::Local) has one.
     #[doc(hidden)]
     fn lane(&self, _: Pid, _: &Sim<R>, _: Limits) -> SimResult<Option<Box<dyn Lane<R>>>> {
@@ -279,10 +285,11 @@ pub trait Control<R: SimRng> {
     /// The times to run at, for a schedule that `at`, `step`, `from` and `until` cannot
     /// express, such as churn replayed from a trace. `None` uses those parameters.
     ///
-    /// Both engines call this once per experiment, after building the control, and take the
-    /// next time after each run that does not stop the simulation. In the cycle-driven engine
-    /// a time is a cycle number. Times must not be negative and each must be later than the
-    /// one before, or the run fails.
+    /// Both engines call this once per experiment, after the initializers have run and the control
+    /// is built, so `sim` has the configuration and the network at the start of the run. They
+    /// take the next time after each run that does not stop the simulation. In the cycle-driven
+    /// engine a time is a cycle number. Times must not be negative and each must be later than
+    /// the one before, or the run fails.
     /// The four parameters are not read, but `FINAL` still adds a run after the simulation.
     /// Initializers run once and never call this.
     ///
@@ -299,12 +306,12 @@ pub trait Control<R: SimRng> {
     ///         Ok(false)
     ///     }
     ///
-    ///     fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    ///     fn schedule(&mut self, _: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
     ///         Some(Box::new(std::mem::take(&mut self.times).into_iter()))
     ///     }
     /// }
     /// ```
-    fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    fn schedule(&mut self, _sim: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
         None
     }
 }

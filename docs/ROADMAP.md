@@ -78,7 +78,9 @@ never released.
 
 ### Added
 
-- A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes. No stock component uses it.
+- A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`, which can read the configuration and the network. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes. No stock component uses it.
+
+- Events that can be cancelled (`Sim::add_timer`), a fixed order of controls and events at the same time (`simulation.control-order`), and counters of events (`EventCounter`, `Sim::events_processed`). None of them changes a run that does not use them.
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 

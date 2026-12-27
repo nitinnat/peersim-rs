@@ -145,6 +145,7 @@
 //! | `CommonState.r.nextInt(n)` | `sim.rng.next_int_bound(n)` |
 //! | `CommonState.getTime()` | `sim.time()` |
 //! | `EDSimulator.add(delay, event, node, pid)` | `sim.add_event(delay, Box::new(event), node, pid)?` |
+//! | The same for an event that may be cancelled | [`sim.add_timer(...)?`](Sim::add_timer), then [`sim.cancel(timer)`](Sim::cancel) |
 //! | A control that implements `SchedulerI` (PeerSim trunk, after 1.0.5) | [`Control::schedule`] |
 //! | `transport.send(src, dest, msg, pid)` | `sim.send(transport_pid, src, dest, Box::new(msg), pid)?` |
 //! | Any object as an event | A type that implements [`Event`] |
@@ -178,6 +179,7 @@ mod registry;
 pub mod results;
 mod sim;
 mod stream;
+mod timer;
 
 pub use error::{catch, throw, SimError, SimResult};
 pub use local::{Local, LocalCtx, LocalProtocol};
@@ -193,6 +195,8 @@ pub use sim::{
     KernelRng, Protocols, Sim, SimRng, State, TraceObserver, UntracedRng, PHASE_UNKNOWN,
     POST_SIMULATION,
 };
+
+pub use timer::Timer;
 
 pub use peersim_javarand::{JavaRandom, RandomSource};
 pub use peersim_config::{Config, ConfigError, LoadError, Properties};

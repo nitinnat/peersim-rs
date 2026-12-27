@@ -2,17 +2,20 @@
 
 use super::cd::reset_network;
 use super::windows::{self, Windows};
-use super::{run_initializers, Engine, Schedule, Times};
+use super::{run_initializers, ControlOrder, Engine, Schedule, Times, PAR_ORDER};
 use crate::error::{SimError, SimResult};
 use crate::network::{FailState, NodeId};
 use crate::protocol::Control;
-use crate::sim::{Queued, Sim, SimRng, WhileDown, PHASE_UNKNOWN, POST_SIMULATION};
+use crate::sim::{Priorities, Queued, Sim, SimRng, WhileDown, PHASE_UNKNOWN, POST_SIMULATION};
 use peersim_kernel::Heap;
 
 const PAR_PQ: &str = "simulation.eventqueue";
 
-/// `new Heap(prefix)`.
-fn new_heap<R: SimRng, T>(sim: &mut Sim<R>) -> SimResult<Heap<T>> {
+/// `new Heap(prefix)`, and how its priorities are made.
+fn new_heap<R: SimRng, T>(
+    sim: &mut Sim<R>,
+    order: Option<ControlOrder>,
+) -> SimResult<(Heap<T>, Priorities)> {
     let prefix = if sim.config.contains(PAR_PQ) {
         let class = sim.class_name(PAR_PQ)?;
         if class != "peersim.edsim.Heap" && class != "trace.TracingHeap" {
@@ -24,7 +27,13 @@ fn new_heap<R: SimRng, T>(sim: &mut Sim<R>) -> SimResult<Heap<T>> {
         ""
     };
     let (pbits, size) = sim.heap_params(prefix)?;
-    Heap::new(pbits, size).map_err(|e| SimError::illegal_argument(e.to_string()))
+    let heap = Heap::new(pbits + i32::from(order.is_some()), size).map_err(|e| {
+        if order.is_some() {
+            return SimError::illegal_parameter(PAR_ORDER, "The event queue must have fewer than 30 priority bits");
+        }
+        SimError::illegal_argument(e.to_string())
+    })?;
+    Ok((heap, Priorities::new(pbits as u32, order)))
 }
 
 pub(super) struct Log {
@@ -63,7 +72,9 @@ impl Log {
 
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     let threads = windows::requested(sim, Engine::EventDriven)?;
-    let heap = match new_heap(sim) {
+    let order = ControlOrder::of(sim, Engine::EventDriven)?;
+    // controls never enter the queue in time windows
+    let (heap, priorities) = match new_heap(sim, order.filter(|_| threads.is_none())) {
         Err(SimError::Config(error))
             if sim.config.is_checking() && sim.compat_1_0_5 && sim.config.contains(PAR_PQ) =>
         {
@@ -89,8 +100,8 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
             ),
         ));
     }
-    let max_priority = heap.max_priority();
-    sim.open_queue(heap, endtime);
+    let max_controls = priorities.max_controls();
+    sim.open_queue(heap, priorities, endtime);
     let mut log = Log::new(endtime, sim.config.get_long_or("simulation.logtime", i64::MAX)?);
     eprintln!("EDSimulator: resetting");
     sim.state.phase = PHASE_UNKNOWN;
@@ -109,14 +120,14 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
         controls.push(sim.scheduled_control(name, false)?);
     }
     eprintln!("EDSimulator: loaded controls [{}]", names.join(", "));
-    if controls.len() as i64 > max_priority + 1 {
+    if controls.len() > max_controls {
         return Err(SimError::illegal_argument("Too many control objects"));
     }
     if sim.is_recovering() {
         return Ok(());
     }
     if let Some(windows) = windows {
-        windows.run(sim, &mut controls, &mut log)?;
+        windows.run(sim, &mut controls, order == Some(ControlOrder::Last), &mut log)?;
     } else {
         for (order, (_, schedule)) in controls.iter().enumerate() {
             if schedule.next >= 0 {
@@ -172,9 +183,9 @@ fn execute_next<R: SimRng>(
             }
             return Ok(stop);
         }
-        Queued::NextCycle { node, pid, .. } | Queued::Message { node, pid, .. } => {
-            (node, usize::from(pid))
-        }
+        Queued::NextCycle { node, pid, .. }
+        | Queued::Message { node, pid, .. }
+        | Queued::Timer { node, pid, .. } => (node, usize::from(pid)),
     };
     if node == NodeId::PROTOTYPE {
         return Ok(false);
@@ -196,11 +207,14 @@ fn execute_next<R: SimRng>(
             while_down,
             ..
         } => {
-            if (up || while_down.execute) && !sim.next_cycle(pid, node)? {
-                return Err(SimError::class_cast(
-                    sim.protocols.get(pid)?.java_class(),
-                    "peersim.cdsim.CDProtocol",
-                ));
+            if up || while_down.execute {
+                sim.count_events(pid, 1);
+                if !sim.next_cycle(pid, node)? {
+                    return Err(SimError::class_cast(
+                        sim.protocols.get(pid)?.java_class(),
+                        "peersim.cdsim.CDProtocol",
+                    ));
+                }
             }
             if !up && !while_down.reschedule {
                 return Ok(false);
@@ -227,18 +241,22 @@ fn execute_next<R: SimRng>(
                 sim.schedule(delay, queued, pid)?;
             }
         }
-        Queued::Message { event, .. } => sim.with_protocol(pid, |column, sim| {
-            let class = column.java_class();
-            let event_class = event.java_class();
-            match column.ed() {
-                Some(ed) => ed.process_event(node, pid, event, sim),
-                None => Err(SimError::illegal_argument(format!(
-                    "Protocol {} does not implement EDProtocol; class {event_class}",
-                    class
-                ))),
-            }
-        })?,
-        Queued::Control(_) => {}
+        Queued::Message { event, .. } => {
+            sim.count_events(pid, 1);
+            sim.with_protocol(pid, |column, sim| {
+                let class = column.java_class();
+                let event_class = event.java_class();
+                match column.ed() {
+                    Some(ed) => ed.process_event(node, pid, event, sim),
+                    None => Err(SimError::illegal_argument(format!(
+                        "Protocol {} does not implement EDProtocol; class {event_class}",
+                        class
+                    ))),
+                }
+            })?
+        }
+        // `next_event` turns a timer into its message
+        Queued::Control(_) | Queued::Timer { .. } => {}
     }
     Ok(false)
 }

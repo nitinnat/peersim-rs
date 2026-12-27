@@ -40,7 +40,7 @@ impl<R: SimRng> Control<R> for Early {
         Ok(false)
     }
 
-    fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    fn schedule(&mut self, _: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
         Some(Box::new(std::iter::once(-1)))
     }
 }
