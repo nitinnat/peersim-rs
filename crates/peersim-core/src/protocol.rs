@@ -98,6 +98,12 @@ pub trait Protocol<R: SimRng>: Any {
         None
     }
 
+    /// Whether this is a transport that counts its messages with [`Sim::count_sent`] and
+    /// [`Sim::count_lost`], for [`Sim::traffic`].
+    fn counts_traffic(&self) -> bool {
+        false
+    }
+
     /// Only [`Local`](crate::Local) has one.
     #[doc(hidden)]
     fn lane(&self, _: Pid, _: &Sim<R>, _: Limits) -> SimResult<Option<Box<dyn Lane<R>>>> {
@@ -248,9 +254,37 @@ pub trait Event: Any {
     /// Visits every node the event refers to, as [`Protocol::node_refs`] does. The node it
     /// is sent to is known without it.
     fn node_refs(&self, _visit: &mut dyn FnMut(NodeId)) {}
+
+    /// The size of the message, in any unit. Transports that count add it up in
+    /// [`Traffic`](crate::Traffic).
+    fn size(&self) -> u64 {
+        0
+    }
+
+    /// A copy, for transports that duplicate messages:
+    /// `Some(Box::new(self.clone()))`. `None` means that it cannot be duplicated.
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        None
+    }
+
+    /// The message of a [`LocalProtocol`](crate::LocalProtocol) in this event.
+    #[doc(hidden)]
+    fn message(&self) -> Option<&dyn Event> {
+        None
+    }
 }
 
 impl dyn Event {
+    /// [`clone_event`](Event::clone_event), or an error if there is none.
+    pub fn duplicate(&self) -> SimResult<Box<dyn Event>> {
+        self.clone_event().ok_or_else(|| {
+            SimError::illegal_argument(format!(
+                "{} cannot be duplicated, because it does not implement Event::clone_event",
+                self.java_class()
+            ))
+        })
+    }
+
     /// `event instanceof T`.
     pub fn is<T: Event>(&self) -> bool {
         (self as &dyn Any).is::<T>()
