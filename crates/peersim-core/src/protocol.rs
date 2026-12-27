@@ -26,6 +26,9 @@ pub trait Protocol<R: SimRng>: Any {
     /// Java `clone()`: appends the state of a new node, copied from `from`. The new node's
     /// slot is the column's current length. A freshly constructed column holds one node, the
     /// prototype.
+    ///
+    /// This runs once per node when the network is built. For large states see "Nodes with much
+    /// state" in the [crate documentation](crate).
     fn clone_node(&mut self, from: NodeId);
 
     /// Java `clone()` for a node that gets the slot of a dead one: overwrites the state of

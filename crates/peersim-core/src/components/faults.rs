@@ -4,7 +4,7 @@ use crate::error::{SimError, SimResult};
 use crate::network::NodeId;
 use crate::protocol::{CdProtocol, Control, Event, Pid, Protocol, Transport};
 use crate::sim::{Sim, SimRng};
-use crate::stream::{NodeRng, Position};
+use crate::stream::{Stream, Position};
 use peersim_javarand::RandomSource;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -92,7 +92,7 @@ pub(crate) enum Fate {
     Twice,
 }
 
-fn happens(rng: &mut NodeRng, probability: f64) -> bool {
+fn happens(rng: &mut Stream, probability: f64) -> bool {
     probability > 0.0 && rng.next_double() < probability
 }
 
@@ -108,7 +108,7 @@ impl Model {
         }
         // another key than for the messages
         let position = Position { id: from, draws: to as u64 * 4 };
-        let share = NodeRng::new(!self.seed, self.pid, position).next_double();
+        let share = Stream::new(!self.seed, self.pid, position).next_double();
         self.drop + share * (self.maxdrop - self.drop)
     }
 
@@ -119,7 +119,7 @@ impl Model {
             let draws = (pid as u64) << 50;
             *sender = Sender { position: Position { id: from, draws }, ..Sender::NEW };
         }
-        let mut rng = NodeRng::new(self.seed, self.pid, sender.position);
+        let mut rng = Stream::new(self.seed, self.pid, sender.position);
         let mut drop = None;
         if let Some(burst) = &self.burst {
             let share = burst.start / (burst.start + burst.stop);

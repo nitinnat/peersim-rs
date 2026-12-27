@@ -1,6 +1,8 @@
-//! Random numbers that belong to one node, so that they do not depend on what others draw.
+//! Random numbers that belong to one node or component, so that they do not depend on what others
+//! draw.
 
 use crate::error::{throw, SimError};
+use crate::network::{Network, NodeId};
 use peersim_javarand::{fdlibm, RandomSource};
 
 /// Philox4x32-10 of Salmon et al., "Parallel random numbers: as easy as 1, 2, 3" (2011).
@@ -22,15 +24,18 @@ fn philox([mut c0, mut c1, mut c2, mut c3]: [u32; 4], [mut k0, mut k1]: [u32; 2]
 }
 
 /// How far a node is in its stream.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Position {
     /// `Network::id`, because a slot can go to another node.
     pub id: i64,
     pub draws: u64,
 }
 
-/// Draw `n` of a stream depends only on the seed, the protocol, the node and `n`.
-pub struct NodeRng {
+/// Random numbers that do not depend on what others draw, from [`Sim::stream`](crate::Sim::stream),
+/// [`NodeStreams::node`] or, in time windows, [`LocalCtx::rng`](crate::LocalCtx::rng).
+/// [`RandomSource`] has the methods.
+#[derive(Clone, Debug)]
+pub struct Stream {
     seed: i64,
     pid: u8,
     position: Position,
@@ -39,16 +44,21 @@ pub struct NodeRng {
     loaded: bool,
 }
 
-impl NodeRng {
+impl Stream {
     #[inline]
     pub(crate) fn new(seed: i64, pid: u8, position: Position) -> Self {
-        NodeRng {
+        Stream {
             seed,
             pid,
             position,
             block: [0; 4],
             loaded: false,
         }
+    }
+
+    /// How many random words were drawn from the start of the stream. A draw can take several.
+    pub fn draws(&self) -> u64 {
+        self.position.draws
     }
 
     pub(crate) fn position(&self) -> Position {
@@ -82,11 +92,96 @@ impl NodeRng {
     }
 }
 
+/// The `pid` of named streams. Protocols have at most 127.
+const NAMED: u8 = u8::MAX;
+
+/// A random stream for every node, from [`Sim::node_streams`](crate::Sim::node_streams).
+///
+/// A protocol keeps this in itself, and how far a node is in its stream with the state of the
+/// node. That also works in time windows, with the same results for any number of threads:
+///
+/// ```
+/// use peersim_core::*;
+///
+/// struct Gossip {
+///     peers: NodeStreams,
+/// }
+///
+/// #[derive(Clone, Default)]
+/// struct Node {
+///     draws: u64,
+/// }
+/// # struct Hello;
+/// # impl Event for Hello {
+/// #     fn java_class(&self) -> &'static str {
+/// #         "user.Hello"
+/// #     }
+/// # }
+///
+/// impl LocalProtocol for Gossip {
+///     type Node = Node;
+///     type Message = Hello;
+///     const CYCLES: bool = true;
+///
+///     fn cycle(&self, node: &mut Node, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+///         let mut rng = self.peers.node(ctx.node(), ctx.network(), node.draws);
+///         let peer = ctx.neighbor(rng.next_int_bound(ctx.degree()? as i32) as usize)?;
+///         node.draws = rng.draws();
+///         ctx.send(peer, Hello)
+///     }
+/// #   fn java_class(&self) -> &'static str {
+/// #       "user.Gossip"
+/// #   }
+/// #   fn message(&self, _: &mut Node, _: Hello, _: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+/// #       Ok(())
+/// #   }
+/// }
+///
+/// fn register<R: SimRng>(registry: &mut Registry<R>) {
+///     registry.protocol("user.Gossip", |_, sim| {
+///         let peers = sim.node_streams("peers");
+///         Ok(Box::new(Local::new(Gossip { peers }, Node::default())))
+///     });
+/// }
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct NodeStreams {
+    key: i64,
+}
+
+impl NodeStreams {
+    pub(crate) fn new(seed: i64, experiment: i32, name: &str) -> Self {
+        let key = [seed as u32, (seed >> 32) as u32];
+        // the length tells names apart that differ only in trailing zeros
+        let mut state = philox([name.len() as u32, experiment as u32, 0, 0], key);
+        for chunk in name.as_bytes().chunks(16) {
+            for (i, &byte) in chunk.iter().enumerate() {
+                state[i / 4] ^= u32::from(byte) << (8 * (i % 4));
+            }
+            state = philox(state, key);
+        }
+        NodeStreams { key: i64::from(state[0]) | i64::from(state[1]) << 32 }
+    }
+
+    /// The stream of `node` after `draws` random words, which [`Stream::draws`] tells. 0 is the
+    /// start.
+    #[inline]
+    pub fn node(&self, node: NodeId, network: &Network, draws: u64) -> Stream {
+        // IDs keep counting from one experiment to the next, and the prototype has the first
+        let id = network.id(node) - network.id(NodeId::PROTOTYPE);
+        Stream::new(self.key, NAMED, Position { id, draws })
+    }
+
+    pub(crate) fn shared(&self) -> Stream {
+        Stream::new(self.key, NAMED, Position { id: -1, draws: 0 })
+    }
+}
+
 /// The bounded draws are those of Lemire, "Fast random integer generation in an interval"
 /// (2019).
-impl RandomSource for NodeRng {
+impl RandomSource for Stream {
     fn set_seed(&mut self, _: i64) {
-        throw(SimError::Unsupported("setting the seed of a node's random numbers".into()))
+        throw(SimError::Unsupported("setting the seed of a random stream".into()))
     }
 
     fn last_seed(&self) -> i64 {
@@ -176,8 +271,8 @@ mod tests {
         }
     }
 
-    fn rng(id: i64, draws: u64) -> NodeRng {
-        NodeRng::new(7, 3, Position { id, draws })
+    fn rng(id: i64, draws: u64) -> Stream {
+        Stream::new(7, 3, Position { id, draws })
     }
 
     #[test]
@@ -188,17 +283,17 @@ mod tests {
             assert_eq!(resumed.next_u32(), whole.next_u32());
             assert_eq!(resumed.position().draws, draws + 1);
         }
-        let first = |mut rng: NodeRng| rng.next_long();
+        let first = |mut rng: Stream| rng.next_long();
         assert_ne!(first(rng(5, 0)), first(rng(6, 0)));
-        assert_ne!(first(rng(5, 0)), first(NodeRng::new(7, 4, Position { id: 5, draws: 0 })));
-        assert_ne!(first(rng(5, 0)), first(NodeRng::new(8, 3, Position { id: 5, draws: 0 })));
+        assert_ne!(first(rng(5, 0)), first(Stream::new(7, 4, Position { id: 5, draws: 0 })));
+        assert_ne!(first(rng(5, 0)), first(Stream::new(8, 3, Position { id: 5, draws: 0 })));
     }
 
     #[test]
     fn draws_have_the_right_range_and_mean() {
         const N: i32 = 200_000;
         let mut rng = rng(1, 0);
-        let mut mean = |draw: &mut dyn FnMut(&mut NodeRng) -> f64, low: f64, high: f64| {
+        let mut mean = |draw: &mut dyn FnMut(&mut Stream) -> f64, low: f64, high: f64| {
             let sum: f64 = (0..N)
                 .map(|_| {
                     let value = draw(&mut rng);

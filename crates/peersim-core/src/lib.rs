@@ -119,6 +119,108 @@
 //! protocol as a [`LocalProtocol`]. It takes less code, and event-driven runs can then use time
 //! windows (`simulation.threads`), which are faster.
 //!
+//! # Nodes with much state
+//!
+//! The network is built by cloning the prototype, once per node. If the state of a node takes
+//! much memory or differs from node to node, leave it empty in the prototype and fill it once the
+//! nodes exist: in an `init` control for the first nodes, and in a [`NodeInitializer`] for those
+//! that a control such as `DynamicNetwork` adds later. One type can be both. `on_kill` frees the
+//! state of a node that leaves.
+//!
+//! ```
+//! use peersim_core::cli::{self, Components};
+//! use peersim_core::*;
+//!
+//! /// The weights of a model per node.
+//! struct Model {
+//!     weights: Vec<Vec<f32>>,
+//! }
+//!
+//! impl<R: SimRng> Protocol<R> for Model {
+//!     fn java_class(&self) -> &'static str {
+//!         "user.Model"
+//!     }
+//!
+//!     fn clone_node(&mut self, _: NodeId) {
+//!         self.weights.push(Vec::new()); // allocates nothing
+//!     }
+//!
+//!     fn on_kill(&mut self, node: NodeId) {
+//!         self.weights[node.slot()] = Vec::new();
+//!     }
+//!
+//!     fn cd(&mut self) -> Option<&mut dyn CdProtocol<R>> {
+//!         None
+//!     }
+//! }
+//!
+//! struct FillWeights {
+//!     pid: Pid,
+//!     size: usize,
+//!     streams: NodeStreams,
+//! }
+//!
+//! impl FillWeights {
+//!     fn new<R: SimRng>(prefix: &str, sim: &mut Sim<R>) -> SimResult<Self> {
+//!         Ok(FillWeights {
+//!             pid: sim.config.get_pid(&format!("{prefix}.protocol"))? as Pid,
+//!             size: sim.config.get_int(&format!("{prefix}.size"))? as usize,
+//!             streams: sim.node_streams("weights"), // leaves `sim.rng` alone
+//!         })
+//!     }
+//! }
+//!
+//! impl<R: SimRng> NodeInitializer<R> for FillWeights {
+//!     fn initialize(&mut self, node: NodeId, sim: &mut Sim<R>) -> SimResult<()> {
+//!         let mut rng = self.streams.node(node, &sim.network, 0);
+//!         let model = sim.protocols.column_mut::<Model>(self.pid)?;
+//!         model.weights[node.slot()] = (0..self.size).map(|_| rng.next_float()).collect();
+//!         Ok(())
+//!     }
+//! }
+//!
+//! impl<R: SimRng> Control<R> for FillWeights {
+//!     fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+//!         for i in 0..sim.network.size() {
+//!             self.initialize(sim.network.get(i), sim)?;
+//!         }
+//!         Ok(false)
+//!     }
+//! }
+//!
+//! struct Mine;
+//!
+//! impl Components for Mine {
+//!     fn register<R: SimRng>(registry: &mut Registry<R>) {
+//!         registry.protocol("user.Model", |_, _| Ok(Box::new(Model { weights: vec![Vec::new()] })));
+//!         registry.control("user.FillWeights", |p, sim| Ok(Box::new(FillWeights::new(p, sim)?)));
+//!         registry.node_initializer("user.FillWeights", |p, sim| Ok(Box::new(FillWeights::new(p, sim)?)));
+//!     }
+//! }
+//!
+//! let args = [
+//!     "random.seed=1",
+//!     "simulation.cycles=5",
+//!     "network.size=100",
+//!     "protocol.model=user.Model",
+//!     "init.fill=user.FillWeights",
+//!     "init.fill.protocol=model",
+//!     "init.fill.size=1000",
+//!     // two nodes leave and two join in every cycle
+//!     "control.churn=DynamicNetwork",
+//!     "control.churn.add=2",
+//!     "control.churn.substitute=true",
+//!     "control.churn.init.0=user.FillWeights",
+//!     "control.churn.init.0.protocol=model",
+//!     "control.churn.init.0.size=1000",
+//! ];
+//! assert_eq!(cli::run::<Mine>(args.map(String::from).to_vec()), 0);
+//! ```
+//!
+//! A [`LocalProtocol`] does the same with an empty `Node` as the prototype, `on_kill`, and
+//! `column_mut::<Local<Model>>(pid)?.node_mut(node)` in the initializer. To give a node a part of
+//! a dataset, keep the dataset once in an `Arc` ([`Registry`]) and only the indices per node.
+//!
 //! # Lost messages and traffic
 //!
 //! `UnreliableTransport` and [`FaultyTransport`](components::faults::FaultyTransport), which also
@@ -136,7 +238,8 @@
 //! | Java | Rust |
 //! | --- | --- |
 //! | Class on the classpath | [`Registry::protocol`] or [`Registry::control`] in [`cli::Components`] |
-//! | Constructor `MyProtocol(String prefix)` | The closure `\|prefix, sim\|` passed to `Registry` |
+//! | Constructor `MyProtocol(String prefix)` | The closure `\|prefix, sim\|` passed to [`Registry`], which can hold loaded data |
+//! | A class for `network.node` | [`Registry::node`], with its fields in a protocol |
 //! | `java peersim.Simulator config.txt` | Your own program, calling [`cli::run`] |
 //! | `implements CDProtocol`, `EDProtocol`, `Linkable` | Implement [`CdProtocol`], [`EdProtocol`], [`Linkable`], and return `Some(self)` from `cd`, `ed`, or `linkable` and `linkable_mut` |
 //! | `clone()` | [`Protocol::clone_node`], which adds one entry to each `Vec` |
@@ -151,7 +254,8 @@
 //! | `Configuration.getInt(name, 5)` | `sim.config.get_int_or(name, 5)?` |
 //! | `Configuration.getPid(name)` | `sim.config.get_pid(name)? as Pid` |
 //! | `CommonState.r.nextInt(n)` | `sim.rng.next_int_bound(n)` |
-//! | `CommonState.getTime()` | `sim.time()` |
+//! | The same, but not shared with other components | [`sim.stream(name)`](Sim::stream), [`sim.node_streams(name)`](Sim::node_streams) |
+//! | `CommonState.getTime()`, `CDState.getCycle()` | `sim.time()`, `sim.cycle()?` |
 //! | `EDSimulator.add(delay, event, node, pid)` | `sim.add_event(delay, Box::new(event), node, pid)?` |
 //! | A control that implements `SchedulerI` (PeerSim trunk, after 1.0.5) | [`Control::schedule`] |
 //! | `transport.send(src, dest, msg, pid)` | `sim.send(transport_pid, src, dest, Box::new(msg), pid)?` |
@@ -202,6 +306,7 @@ pub use sim::{
     KernelRng, Protocols, Sim, SimRng, State, TraceObserver, UntracedRng, PHASE_UNKNOWN,
     POST_SIMULATION,
 };
+pub use stream::{NodeStreams, Stream};
 pub use traffic::{Count, Loss, Traffic};
 
 pub use peersim_javarand::{JavaRandom, RandomSource};
