@@ -579,3 +579,13 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - First release built by the release workflow: binaries for Linux and macOS on ARM64 and x86-64, and Python wheels. The first run needed its macOS ARM64 wheel job run again, because no runner was free.
 - The Homebrew formula now installs the released binaries on all four platforms.
 - Not published yet: the crates on crates.io and the package on PyPI. Both need a token of the owner.
+
+## 2026-12-26 — Message loss, traffic and sizes
+
+- `FaultyTransport` (#128) stands over any transport and adds loss per link, bursts (Gilbert and Elliott's two states, one step per message on a link) and duplicates. `UnreliableTransport` keeps its draws and only counts now.
+- Each sender has its own stream for each protocol, from the generator of time windows with the ID of the transport. So faults do not disturb other random numbers, do not depend on the number of threads, and are the same in both engines if a node sends the same messages. Rates per link are a hash of the seed and both IDs and need no memory. Bursts need an entry for each link used.
+- In time windows the state of the senders moves from the transport to the lane while it runs, and is split between the threads like the nodes. Stacked `UnreliableTransport`s still share one draw, which now also tells which of them lost the message.
+- The hook of `Sim::on_loss` runs on the main thread. In time windows lost messages are kept until the next control and sorted by time and sender. Nothing is kept without a hook.
+- `UniformRandomTransport` and `E2ETransport` do not count, because that would cost every run. A `FaultyTransport` without options does it for them.
+- A message is lost only if a transport drops it. Messages to down nodes or past the end time do not count.
+- Tests compare the loss rate and the lengths of bursts with the closed forms, and the random configurations of the thread tests now have faulty transports.
