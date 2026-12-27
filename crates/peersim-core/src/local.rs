@@ -130,12 +130,18 @@ pub trait LocalCtx<M> {
 
     /// Like [`send_self`](Self::send_self), for a timer that may have to be cancelled. Keep the
     /// result in the state of the node.
-    fn set_timer(&mut self, delay: i64, message: M) -> SimResult<Timer>;
+    ///
+    /// Both engines have timers. The default is for contexts written for tests, and fails.
+    fn set_timer(&mut self, _delay: i64, _message: M) -> SimResult<Timer> {
+        Err(SimError::Unsupported("timers in this LocalCtx".to_string()))
+    }
 
     /// Cancels a timer of this node, as [`Sim::cancel`] does. False if its message has been
     /// delivered, discarded or cancelled before, or if the timer belongs to another node, for
     /// example because this node started as a copy of that one.
-    fn cancel(&mut self, timer: Timer) -> bool;
+    fn cancel(&mut self, _timer: Timer) -> bool {
+        false
+    }
 }
 
 /// A message in a box that is used again for later ones.
