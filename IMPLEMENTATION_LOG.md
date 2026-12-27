@@ -635,5 +635,5 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 
 ## 2026-12-27 — Release v0.4.0
 
-- Released what a downstream research project asked for (#128 to #132): loss models and traffic counts, failure controls and hooks, cancellable timers, named random streams, regular graphs, and results and command additions. The release notes list ten breaking changes with their migrations.
+- Released what a downstream research project asked for (#128 to #132): loss models and traffic counts, failure controls and hooks, cancellable timers, named random streams, regular graphs, and results and command additions. The release notes list the breaking changes with their migrations.
 - Lesson for parallel work: four of the five tasks changed the same engine files, and two of the PRs needed a separate integration step, which also found a bug that git reported no conflict for (held timers that could not be cancelled). Run tasks that share core files one after another.
