@@ -34,14 +34,6 @@ impl ClassRegistry {
         registry
     }
 
-    /// Adds a class that has its short name only if no other class does.
-    pub fn add_fallback(&mut self, class_name: &str) {
-        self.classes.insert(class_name.to_string());
-        self.by_short_name
-            .entry(short_class_name(class_name).to_string())
-            .or_insert_with(|| class_name.to_string());
-    }
-
     pub fn contains(&self, class_name: &str) -> bool {
         self.classes.contains(class_name)
     }

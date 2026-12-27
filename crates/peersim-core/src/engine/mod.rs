@@ -60,7 +60,7 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
             sim.rng.set_seed(seed);
         }
         sim.experiment = k + 1;
-        eprintln!(
+        progress!(
             "Simulator: starting experiment {k} invoking {}",
             match engine {
                 Engine::CycleDriven => "peersim.cdsim.CDSimulator",
@@ -69,7 +69,7 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
         );
         // the first use of `CommonState`
         sim.init_common_state()?;
-        eprintln!("Random seed: {}", sim.rng.last_seed());
+        progress!("Random seed: {}", sim.rng.last_seed());
         sim.println("\n\n");
         match engine {
             Engine::CycleDriven => cd::next_experiment(sim)?,
@@ -83,6 +83,50 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
         network_test(sim)?;
     }
     Ok(Some(engine))
+}
+
+const PAR_ORDER: &str = "simulation.control-order";
+
+/// When the controls of a time run in an event-driven simulation, relative to the events of the
+/// same time (`simulation.control-order`). The controls themselves run in the order of the
+/// configuration.
+///
+/// Without this option, the normal engine does what PeerSim does. Among the events of a time it
+/// draws the order at random: each has a priority from 0 to 255 (with the usual 8 bits,
+/// `simulation.eventqueue.pbits`). The first control has priority 0, the second 1 and so on. So the
+/// first control runs before almost all events of its time, except that 1 in 256 has the same
+/// priority and may come first, and the `k`th after about `k - 1` in 256 of them. In time windows
+/// (`simulation.threads`) all controls run first, also without the option.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ControlOrder {
+    /// `first`: before all events of the time. Events that a control schedules without delay run
+    /// after all controls.
+    First,
+    /// `last`: each control runs when no events of the time are left. That includes events that
+    /// other events or the controls before it have scheduled without delay. Only what the last
+    /// control schedules without delay comes later.
+    Last,
+}
+
+impl ControlOrder {
+    fn of<R: SimRng>(sim: &Sim<R>, engine: Engine) -> SimResult<Option<Self>> {
+        // not through `Config`, whose lookups can be logged
+        if sim.config.properties().get(PAR_ORDER).is_none() {
+            return Ok(None);
+        }
+        let refuse = |reason: &str| Err(SimError::illegal_parameter(PAR_ORDER, reason));
+        if sim.compat_1_0_5 {
+            return refuse("PeerSim 1.0.5 has no such option, so it cannot be used with PEERSIM_COMPAT=1.0.5");
+        }
+        if engine == Engine::CycleDriven {
+            return refuse("Only event-driven runs have events at the time of a control");
+        }
+        match sim.config.get_string(PAR_ORDER)?.trim() {
+            "first" => Ok(Some(ControlOrder::First)),
+            "last" => Ok(Some(ControlOrder::Last)),
+            _ => refuse("Possible values: first, last"),
+        }
+    }
 }
 
 enum Times {
@@ -105,9 +149,9 @@ impl Schedule {
         name: &str,
         control: &mut dyn Control<R>,
         use_default: bool,
-        sim: &Sim<R>,
+        sim: &mut Sim<R>,
     ) -> SimResult<Self> {
-        let mut schedule = match control.schedule() {
+        let mut schedule = match control.schedule(sim) {
             Some(times) => Schedule {
                 times: Times::Own {
                     name: name.to_string(),
@@ -184,7 +228,7 @@ fn run_initializers<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     }
     for (name, init) in names.iter().zip(inits) {
         if !sim.config.is_checking() {
-            eprintln!("- Running initializer {name}: class {}", sim.class_name(name)?);
+            progress!("- Running initializer {name}: class {}", sim.class_name(name)?);
         }
         if let Err(error) = init.and_then(|mut init| init.execute(sim)) {
             sim.recover(error)?;

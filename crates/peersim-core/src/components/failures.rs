@@ -212,7 +212,7 @@ impl<R: SimRng> Control<R> for MassCrash {
         Ok(false)
     }
 
-    fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    fn schedule(&mut self, _: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
         follow(&self.next)
     }
 }
@@ -356,7 +356,7 @@ impl<R: SimRng> Control<R> for RandomOutages {
         Ok(false)
     }
 
-    fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    fn schedule(&mut self, _: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
         follow(&self.next)
     }
 }

@@ -131,6 +131,7 @@ impl<R: SimRng> Control<R> for PeakDistributionInitializer {
 /// neighbour, which answers with its own; both then move half way.
 pub struct AverageED;
 
+#[derive(Clone)]
 pub struct AverageMessage {
     value: f64,
     /// `None` in the answer, which must not be answered again.
@@ -144,6 +145,10 @@ impl Event for AverageMessage {
 
     fn node_refs(&self, visit: &mut dyn FnMut(NodeId)) {
         self.sender.into_iter().for_each(visit);
+    }
+
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        Some(Box::new(self.clone()))
     }
 }
 

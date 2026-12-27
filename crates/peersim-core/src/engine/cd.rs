@@ -1,6 +1,6 @@
 //! `peersim.cdsim.CDSimulator`.
 
-use super::{ed, run_initializers, windows, Engine, Schedule};
+use super::{ed, run_initializers, windows, ControlOrder, Engine, Schedule};
 use crate::cli::Components;
 use crate::components::cdsim::FullNextCycle;
 use crate::error::{SimError, SimResult};
@@ -13,6 +13,7 @@ use peersim_trace::NullTracer;
 
 pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     windows::requested(sim, Engine::CycleDriven)?;
+    ControlOrder::of(sim, Engine::CycleDriven)?;
     let cycles = sim.config.get_int("simulation.cycles")?;
     sim.init_common_state()?;
     if sim.state.clock.end_time() < 0 {
@@ -23,9 +24,9 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     }
     sim.state.set_cycle(0);
     sim.state.phase = PHASE_UNKNOWN;
-    eprintln!("CDSimulator: resetting");
+    progress!("CDSimulator: resetting");
     reset_network(sim)?;
-    eprintln!("CDSimulator: running initializers");
+    progress!("CDSimulator: running initializers");
     run_initializers(sim)?;
 
     let names = sim.config.get_names("control")?;
@@ -41,12 +42,12 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
         controls.push(sim.scheduled_control(name, true)?);
     }
     controls.extend(default_cycle);
-    eprintln!("CDSimulator: loaded controls [{}]", names.join(", "));
+    progress!("CDSimulator: loaded controls [{}]", names.join(", "));
 
     if sim.is_recovering() {
         return Ok(());
     }
-    eprintln!("CDSimulator: starting simulation");
+    progress!("CDSimulator: starting simulation");
     'cycles: for cycle in 0..cycles {
         sim.state.set_cycle(cycle);
         for (control, schedule) in &mut controls {
@@ -59,7 +60,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
             schedule.advance()?;
         }
         sim.free_slots(|_| {});
-        eprintln!("CDSimulator: cycle {cycle} done");
+        progress!("CDSimulator: cycle {cycle} done");
     }
     sim.state.phase = POST_SIMULATION;
     for (control, schedule) in &mut controls {

@@ -15,6 +15,7 @@ pub fn register<R: SimRng>(r: &mut Registry<R>) {
             r.control($class, |p, s| Ok(Box::new(Wire::<$wiring>::new(p, s)?)))
         };
     }
+    wire!("peersim.dynamics.WireRegularRandom", dynamics::RegularRandom);
     wire!("peersim.dynamics.WireRingLattice", dynamics::RingLattice);
     wire!("peersim.dynamics.WireWS", dynamics::Ws);
     wire!("peersim.dynamics.WireScaleFreeBA", dynamics::ScaleFreeBA);

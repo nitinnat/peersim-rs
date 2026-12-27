@@ -17,6 +17,8 @@ impl NodeId {
     /// `Network.prototype`.
     pub const PROTOTYPE: NodeId = NodeId(0);
 
+    /// The key for what a component keeps per node. It stays the same for as long as the node
+    /// exists, unlike [`Network::index`].
     #[inline(always)]
     pub fn slot(self) -> usize {
         self.0 as usize
@@ -218,6 +220,10 @@ impl Network {
 
     /// `Node.getIndex`: the position in the network, -1 for the prototype, for a dead node
     /// and for a clone of these. A clone keeps the index of its original until it is added.
+    ///
+    /// **The index of a node changes** when [`Sim::remove_node`](crate::Sim::remove_node) moves
+    /// the last node into the place of the removed one, and when the network is shuffled or
+    /// sorted. Use [`NodeId::slot`] to keep data per node.
     #[inline]
     pub fn index(&self, node: NodeId) -> i32 {
         self.index[node.slot()]

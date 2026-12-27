@@ -243,6 +243,7 @@ enum Goal {
     Finger(u8),
 }
 
+#[derive(Clone)]
 pub enum Message {
     /// From [`Lookups`]: look up `key`, which belongs to `successor`.
     Lookup { key: u64, successor: NodeId },
@@ -262,12 +263,14 @@ pub enum Message {
     Round,
 }
 
+#[derive(Clone)]
 pub enum Question {
     Next { target: u64, avoid: Box<[NodeId]> },
     Links,
     Alive,
 }
 
+#[derive(Clone)]
 pub enum Answer {
     Next(Option<Hop>),
     Links { predecessor: Option<NodeId>, successors: Box<[NodeId]> },
@@ -317,6 +320,10 @@ impl Event for Message {
 
     fn held_while_down(&self) -> bool {
         matches!(self, Message::Join { .. })
+    }
+
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        Some(Box::new(self.clone()))
     }
 }
 

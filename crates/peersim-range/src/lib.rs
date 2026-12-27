@@ -49,7 +49,7 @@ fn usage(program: &str, options: &str, args: &[String], compat_1_0_5: bool) -> O
     if compat_1_0_5 {
         return None;
     }
-    let usage = format!("usage: {program} {options}<config> [key=value ...]");
+    let usage = format!("usage: {program} {options}<config> [key=value ...] [!key ...]");
     match args.first().map(String::as_str) {
         Some("--help" | "-h") => {
             println!("{usage}");

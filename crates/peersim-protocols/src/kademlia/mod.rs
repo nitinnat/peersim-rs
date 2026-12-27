@@ -224,6 +224,7 @@ enum State {
     Failed,
 }
 
+#[derive(Clone)]
 pub enum Message {
     /// From [`Lookups`]: look up `target`, and see whether one of `replicas` answers.
     Lookup { target: u64, replicas: Box<[NodeId]> },
@@ -265,6 +266,10 @@ impl Event for Message {
 
     fn held_while_down(&self) -> bool {
         matches!(self, Message::Join { .. })
+    }
+
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        Some(Box::new(self.clone()))
     }
 }
 

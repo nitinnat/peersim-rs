@@ -471,6 +471,7 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - In a star without peer exchange 58% of the deliveries succeed, which is the 1 - 0.75^3 that the specification computes.
 - An hour with churn, 100,000 nodes and one message per second takes 2,333 s and 248 MiB, or 1,188 s and 383 MiB in time windows (single runs, ARM64). 100 simulated hours with 1,000 nodes stay within 10 MiB.
 - The review found that a node that left between the deadline and the next observer run hid its miss, and that nodes after a run of unusable ones were drawn more often as publishers. Both are fixed. `random_up` of Kademlia draws in the same uneven way.
+
 ## 2026-12-23 — Chord
 
 - `protocols.chord.*` in `peersim-protocols` (#92): iterative lookups, successor lists, stabilization, joins, failures and leaves with a word (`ChordChurn`). It is a `LocalProtocol`. It shares the node IDs and parameter helpers of the Kademlia module.
@@ -521,6 +522,7 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - 100 simulated hours of churn with 1,000 nodes keep to 8 MiB, the same as 10 hours.
 - With the connection checks the views heal before the first cycle ends. By cycles alone, broadcasts reach 99% of the nodes after 1 cycle with 30% and 50% failures, 2 to 3 with 80% and 3 to 4 with 90% (12 seeds). Reaching every node can take longer or never happen.
 - Review found that a node that had been down could wait for a broadcast without a timer, that nodes back from being down could push the reliability over 1, and that copies at new nodes counted as redundant. All fixed, with tests for the first two.
+
 ## 2026-12-23 — Python package
 
 - `python` holds the package `peersim` (#94), built with PyO3 and maturin. One abi3 wheel per platform covers Python 3.10 and later. The functions run `results::run` and `sweep::points` without the GIL.
@@ -558,6 +560,7 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - A Raft cluster of one server waits for its own write before it wins an election or commits (#118). In larger clusters the followers write later than the leader, which hides it, so no other result changed. Parameters that have no effect are no longer read, so that the commands warn about them: `fix` of Chord without `stabilize`, `contacts` with `single` in HyParView, `fanout_ttl` with `flood_publish`, and those of GossipSub in `FloodSub`.
 - The column `control` of `HyParViewObserver`, which the table called `control_`, is now `control_messages` (#119).
 - Stdout and tables of all examples are the same as before in both engines, except for that name.
+
 ## 2026-12-24 — Playtest of the Python package
 
 - Swept properties that no run reads get the warning that overrides had (#107), also if a configuration file sets them, because such a sweep looks like a parameter without effect. Before, `rangesim` compared the warnings of its runs only with the overrides of the command line, and `sweep::points` did not set the parameters as overrides. The names reach the workers in an environment variable.
@@ -586,7 +589,46 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - `Protocol` and `LocalProtocol` have the hooks `on_down`, `on_up` and `on_death`, which get the simulation. `on_kill` stays as it was, because the hooks need the neighbors that `on_kill` of other protocols clears. `Sim::set_up` runs them, `Network::set_up` does not, so existing runs do not change. Hooks of a running protocol wait until its handler returns. The reset before the next experiment runs only `on_kill`.
 - `RandomOutages` goes on after `until` until its nodes are back. Otherwise a quiet phase after the outages would start with nodes that stay down for good.
 - Events are dropped at a node that is down unless their type returns true from `held_while_down`. An option for all events would also hold messages, which the queue cannot tell from timers.
-- Review found that a change made by a hook reached later protocols before the change it answered, that `FINAL` ended runs with an error, that the new class names clashed with those of users, and that Chord nodes that were alone and HyParView nodes whose contacts were down stayed apart after an outage. All fixed, with tests. A protocol whose own handler removes a node is still told after the `on_kill` of the others, because PeerSim runs that at once.
+- Review found that a change made by a hook reached later protocols before the change it answered, that `FINAL` ended runs with an error, and that Chord nodes that were alone and HyParView nodes whose contacts were down stayed apart after an outage. All fixed, with tests. A protocol whose own handler removes a node is still told after the `on_kill` of the others, because PeerSim runs that at once.
 - In time windows the hooks run between windows and draw from the generator of the simulation, like controls.
 - The library uses the hooks: lookups end when their node goes down, nodes that come back stabilize, reconnect or join again, and any control can crash Raft servers. The outputs of the shipped examples are unchanged. Raft runs in which another control removes leaders report them under `failovers` instead of `other`. HyParView nodes still lose their cycles without `persistschedule`.
-- `ed_basic` and `cd_basic` at 250,000 nodes take as long as before: median ratios of the CPU time 0.96 (25 pairs) and 1.00 (60 pairs), within the noise of a busy machine. All 168 corpus cases match Java.
+- Together with cancellable timers (#130): a held timer stays a timer until it is delivered, so `on_up` can cancel it and set a new one. In the normal engine `EventQueue::held` has its entry and `Pending` its event. In time windows both are in `NodeTimers`. A cancelled timer of a held type is still held, because its release draws a priority like any other, and a run must not depend on whether a protocol cancels or ignores its old timers. Killing a node discards its held timers. Held events count as processed when they are delivered.
+- `simulation.control-order=last` in time windows: events that a control releases run before the next control, as in the normal engine. The calendar goes back to the window of that time for them.
+- `failures.*` are stock class names like `FaultyTransport`: known in both modes, and a program's class with the same short name makes both need their full names.
+- `ed_basic` and `cd_basic` at 250,000 nodes take as long as before: median ratios of the CPU time 0.96 (25 pairs) and 1.00 (60 pairs), within the noise of a busy machine, before the merge with #133 to #136. All 168 corpus cases matched Java then.
+
+## 2026-12-26 — Cancelling events, order of controls, counters
+
+- `Sim::add_timer` and `LocalCtx::set_timer` return a `Timer` that can be cancelled (#130). The queue holds only the number of such an event, and `timer.rs` the event itself. Cancelling takes the event away and leaves its entry in the heap, which `next_event` skips when its time comes. Removing the entry would move others and so change the order of events with equal keys. A run with cancelled timers is the same as one where the protocol ignores them. The price is that a timer restarted often keeps an entry of 36 bytes for each restart until its time.
+- In time windows the messages of timers are in the column (`Local::timers`), because controls can reach it and each thread can have the part of its nodes.
+- `simulation.control-order=first|last` gives the heap one more priority bit, set for the events or for the controls. PeerSim's order stays the default (documented at `ControlOrder`). In windows `last` runs up to and including the time of the control. If a control then schedules an event without delay, the calendar goes back to the window of that time (`Calendar::reopen`).
+- `Sim::events_processed` counts where a protocol gets an event, so discarded and cancelled ones are left out. Windows count per part and add up between controls.
+- `Control::schedule` now gets the simulation, a break for controls that implement it.
+- The thread test in `windows.rs` now also sets and cancels timers, from nodes and controls, and uses both orders.
+- Together with #128: timers do not go through a transport, so they are neither lost nor duplicated. `events_processed` counts what arrives, so each copy of a message and no lost one. `EventCounter` is a stock class name like `FaultyTransport`: exact mode knows it too, and a class of the same short name needs its full name.
+
+## 2026-12-26 — Commands and results tables
+
+- All from #132, asked for by a project that builds on the simulator.
+- `Value::List` puts several values in one cell. CSV has their JSON in a quoted cell, because CSV readers keep that as text and `json.loads` reads it. `results::read` turns it back into a list. The Python package gives all elements of a column one type, which Polars needs. `ValueDumper` has the new parameter `list`, as the way to use this without own components. It is not read with `PEERSIM_COMPAT=1.0.5`.
+- The table has the column `final` after `control`, always and as 0 or 1. A column only where a control has `FINAL` would keep other tables as they were, but scripts would have to look whether it exists, and `Table` would have to write a long file again to add it at the end of the first run. Readers that go by the position of a column have to change.
+- `peersim-plot` averaged a `FINAL` row with the row of the last cycle. It now leaves it out against the time, and uses only it at the end of a run.
+- `!key` removes a property. In `java.util.Properties` such a line is a comment, so no key or value of PeerSim can look like this, and compatibility mode still treats it as one. `-key` and `key=` both set something in PeerSim. A removal that finds nothing is named while loading, so also if the run then fails. `rangesim` drops that line of its workers, because it has printed it itself.
+- `--quiet` is a scope in `peersim_config::log`: `progress!` lines are dropped, `eprintln!` lines are warnings and errors and stay. The workers of `rangesim` get it in an environment variable. The header of a point is held back until the point writes to stderr. `Outcome::stderr` and the package still have the whole log.
+- `--results-format` instead of a temporary file inside the tool, because rows can then still be read while a long sweep runs. Reading goes by the content, not the name.
+## 2026-12-27 — Setup of experiments (#131)
+
+- Constructors in the `Registry` are boxed closures (`Ctor`), so they can hold data. Sweeps need nothing for it: each worker process or thread calls `register` itself.
+- `Registry::node` adds a class for `network.node`. Its nodes are those of `GeneralNode`, and its closure runs after the prototype is built.
+- `Sim::stream` and `Sim::node_streams` use the Philox streams of time windows (`stream.rs`) with a key made from `random.seed`, the experiment and the name. They do not use the seed of `sim.rng`, which in later experiments depends on what was drawn before. `pid` 255 keeps them apart from the streams of time windows. Nodes count from the prototype, because IDs go on from one experiment to the next.
+- `WireRegularRandom` pairs stubs at random, repairs loops and parallel edges by switches, and goes on with `10 * repaired + 1000` switches, at most 20 per edge. Without the extra ones, chi-square tests over all graphs of 6 to 8 nodes fail by 46 deviations. With them, those tests pass, and the mean number of triangles in graphs of 20 to 200 nodes equals that after 20 switches per edge. From half of all links on it draws the missing ones.
+
+## 2026-12-26 — Message loss, traffic and sizes
+
+- `FaultyTransport` (#128) stands over any transport and adds loss per link, bursts (Gilbert and Elliott's two states, one step per message on a link) and duplicates. `UnreliableTransport` keeps its draws and only counts now.
+- Each sender has its own stream for each protocol, from the generator of time windows with the ID of the transport. So faults do not disturb other random numbers, do not depend on the number of threads, and are the same in both engines if a node sends the same messages. Rates per link are a hash of the seed and both IDs and need no memory. Bursts need an entry for each link used.
+- In time windows the state of the senders moves from the transport to the lane while it runs, and is split between the threads like the nodes. Stacked `UnreliableTransport`s still share one draw, which now also tells which of them lost the message.
+- The hook of `Sim::on_loss` runs on the main thread. In time windows lost messages are kept until the next control and sorted by time and sender. Nothing is kept without a hook.
+- `UniformRandomTransport` and `E2ETransport` do not count, because that would cost every run. A `FaultyTransport` without options does it for them.
+- A message is lost only if a transport drops it. Messages to down nodes or past the end time do not count.
+- Tests compare the loss rate and the lengths of bursts with the closed forms, and the random configurations of the thread tests now have faulty transports.

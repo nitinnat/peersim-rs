@@ -42,10 +42,17 @@ fn results_and_plots() {
         assert_eq!(peersim(compat, &["--results=r.jsonl", "--trace-out", "t", "config"]).stdout, plain.stdout);
         let rows = content("r.csv");
         assert_eq!(rows.lines().count(), 1 + 3 + 10);
-        assert!(rows.contains("\n1,2,control.late,,,,,,,,9,10.0\n"), "{rows}");
+        assert!(rows.contains("\n1,2,control.late,0,,,,,,,,9,10.0\n"), "{rows}");
         assert_eq!(content("r.jsonl").lines().count(), 3 + 10);
     }
     assert_eq!(peersim("", &["--results", "r.txt", "config"]).status.code(), Some(2));
+    assert_eq!(peersim("", &["--results", "r.csv", "--results-format=tsv", "config"]).status.code(), Some(2));
+    assert_eq!(peersim("", &["--results-format", "csv", "config"]).status.code(), Some(2));
+    for format in ["csv", "jsonl"] {
+        assert!(peersim("", &["--results", "r.tmp", "--results-format", format, "config"]).status.success());
+        assert_eq!(content("r.tmp"), content(&format!("r.{format}")));
+        assert!(plot(&["r.tmp"]).status.success());
+    }
 
     let drawn = plot(&["r.csv"]);
     assert_eq!(String::from_utf8_lossy(&drawn.stdout), "r.svg\n");
@@ -142,5 +149,68 @@ fn text_on_the_horizontal_axis_is_named() {
     assert_eq!(output.status.code(), Some(1));
     let error = String::from_utf8(output.stderr).unwrap();
     assert!(error.contains("k has no numbers") && error.contains("200*MS"), "{error}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn final_rows_do_not_mix_with_those_of_the_last_cycle() {
+    let dir = std::env::temp_dir().join(format!("peersim-{}-mark", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let plot = |rows: &str, args: &[&str]| {
+        std::fs::write(dir.join("m.csv"), format!("experiment,k,time,control,final,m\n{rows}")).unwrap();
+        let output = start(env!("CARGO_BIN_EXE_peersim-plot"), &dir, "", &[&["m.csv"], args].concat());
+        assert!(output.status.success(), "{output:?}");
+        circles(&std::fs::read_to_string(dir.join("m.svg")).unwrap())
+    };
+    let cycles = "1,1,0,o,0,1\n1,1,1,o,0,2\n";
+    assert_eq!(plot(&format!("{cycles}1,1,1,o,1,9\n"), &[]), plot(cycles, &[]));
+    // at the end of the run the final row is the one to draw
+    let sweep = "1,1,0,o,0,1\n1,1,1,o,0,2\n1,1,1,o,1,9\n1,2,0,o,0,1\n1,2,1,o,0,3\n1,2,1,o,1,5\n";
+    assert_eq!(plot(sweep, &["--x", "k"]), plot("1,1,1,o,1,9\n1,2,1,o,1,5\n", &["--x", "k"]));
+    // columns that only the final row, or only the others, have
+    std::fs::write(dir.join("c.csv"), "experiment,k,time,control,final,m,t\n1,1,1,o,0,2,\n1,1,1,o,1,,9\n").unwrap();
+    for args in [&["--y", "t"][..], &["--y", "m", "--x", "k"]] {
+        let output = start(env!("CARGO_BIN_EXE_peersim-plot"), &dir, "", &[&["c.csv"], args].concat());
+        assert!(output.status.success(), "{output:?}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn lists_are_drawn_against_the_position() {
+    let dir = std::env::temp_dir().join(format!("peersim-{}-lists", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("config"), CONFIG).unwrap();
+    let args = ["--results", "l.csv", "config", "!control.late.at", "control.late.list"];
+    assert!(start(env!("CARGO_BIN_EXE_peersim"), &dir, "", &args).status.success());
+    let table = std::fs::read_to_string(dir.join("l.csv")).unwrap();
+    assert_eq!(table.lines().count(), 1 + 3 + 3);
+    assert!(table.contains(",\"[1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,9.0,10.0]\""), "{table}");
+
+    let plot = |args: &[&str]| start(env!("CARGO_BIN_EXE_peersim-plot"), &dir, "", args);
+    for (args, when) in [
+        (&["--y", "values", "l.csv"][..], "at the end of the run"),
+        (&["--where", "control=control.late", "l.csv"], "at the end of the run"),
+        (&["--y", "values", "--where", "time=1", "l.csv"], "at time 1"),
+    ] {
+        let output = plot(args);
+        assert!(output.status.success(), "{output:?}");
+        let svg = std::fs::read_to_string(dir.join("l.svg")).unwrap();
+        assert_eq!((svg.matches("<polyline").count(), circles(&svg).len()), (1, 10), "{svg}");
+        assert!(svg.contains("position in the list") && svg.contains(when), "{svg}");
+    }
+    let output = plot(&["--y", "values", "--x", "time", "l.csv"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("without --x"), "{output:?}");
+
+    // runs are averaged by position
+    let runs = "experiment,time,control,final,c\n1,4,o,1,\"[1,2,6]\"\n2,5,o,1,\"[3,4]\"\n";
+    std::fs::write(dir.join("a.csv"), runs).unwrap();
+    std::fs::write(dir.join("b.csv"), "experiment,time,control,final,c\n1,4,o,1,\"[2,3,6]\"\n").unwrap();
+    let points = ["a", "b"].map(|name| {
+        assert!(plot(&[&format!("{name}.csv")]).status.success());
+        circles(&std::fs::read_to_string(dir.join(format!("{name}.svg"))).unwrap())
+    });
+    assert_eq!(points[0], points[1]);
     std::fs::remove_dir_all(dir).unwrap();
 }

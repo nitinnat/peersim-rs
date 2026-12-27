@@ -164,6 +164,7 @@ impl<T> Heap<T> {
     }
 
     /// Returns the time and payload of the first event.
+    #[inline(always)]
     pub fn remove_first(&mut self) -> Option<(i64, T)> {
         let last = self.len;
         if last == 0 {

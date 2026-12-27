@@ -26,6 +26,9 @@ pub trait Protocol<R: SimRng>: Any {
     /// Java `clone()`: appends the state of a new node, copied from `from`. The new node's
     /// slot is the column's current length. A freshly constructed column holds one node, the
     /// prototype.
+    ///
+    /// This runs once per node when the network is built. For large states see "Nodes with much
+    /// state" in the [crate documentation](crate).
     fn clone_node(&mut self, from: NodeId);
 
     /// Java `clone()` for a node that gets the slot of a dead one: overwrites the state of
@@ -65,8 +68,11 @@ pub trait Protocol<R: SimRng>: Any {
     }
 
     /// `node` is up again, by [`Sim::set_up`]. The place to start its timers again: those that
-    /// were due while it was down are gone. The later ones are still in the queue, so a
-    /// protocol has to tell old timers from new ones, for example by the time it expects.
+    /// were due while it was down are gone, unless they are [held](Event::held_while_down). Held
+    /// ones and those that are not due yet still come, so cancel them first with
+    /// [`Sim::cancel`] or [`LocalCtx::cancel`](crate::LocalCtx::cancel). This does nothing to a
+    /// timer that is gone. Events that cannot be cancelled have to be told from new ones, for
+    /// example by the time the protocol expects.
     fn on_up(&mut self, _node: NodeId, _pid: Pid, _sim: &mut Sim<R>) -> SimResult<()> {
         Ok(())
     }
@@ -123,6 +129,18 @@ pub trait Protocol<R: SimRng>: Any {
     /// run. `None` means that it cannot be used there.
     fn delivery(&self) -> Option<Delivery> {
         None
+    }
+
+    /// Whether this is a transport that counts its messages with [`Sim::count_sent`] and
+    /// [`Sim::count_lost`], for [`Sim::traffic`].
+    fn counts_traffic(&self) -> bool {
+        false
+    }
+
+    /// Cancels a timer that this protocol keeps itself, as only [`Local`](crate::Local) does.
+    #[doc(hidden)]
+    fn cancel_timer(&mut self, _: NodeId, _: u64) -> bool {
+        false
     }
 
     /// Only [`Local`](crate::Local) has one.
@@ -277,15 +295,45 @@ pub trait Event: Any {
     fn node_refs(&self, _visit: &mut dyn FnMut(NodeId)) {}
 
     /// Whether the event waits if it is due while its node is down, for timers that should
-    /// outlive an outage. It is then delivered when [`Sim::set_up`] brings the node back.
+    /// outlive an outage. It is then delivered when [`Sim::set_up`] brings the node back, at that
+    /// time. Until then a [timer](Sim::add_timer) can be cancelled. If the node is killed, the
+    /// events that wait for it are gone.
     /// Otherwise it is dropped, as in PeerSim. Cycles have `nextcycle.persistschedule` of the
     /// `CDScheduler` for that.
     fn held_while_down(&self) -> bool {
         false
     }
+
+    /// The size of the message, in any unit. Transports that count add it up in
+    /// [`Traffic`](crate::Traffic).
+    fn size(&self) -> u64 {
+        0
+    }
+
+    /// A copy, for transports that duplicate messages:
+    /// `Some(Box::new(self.clone()))`. `None` means that it cannot be duplicated.
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        None
+    }
+
+    /// The message of a [`LocalProtocol`](crate::LocalProtocol) in this event.
+    #[doc(hidden)]
+    fn message(&self) -> Option<&dyn Event> {
+        None
+    }
 }
 
 impl dyn Event {
+    /// [`clone_event`](Event::clone_event), or an error if there is none.
+    pub fn duplicate(&self) -> SimResult<Box<dyn Event>> {
+        self.clone_event().ok_or_else(|| {
+            SimError::illegal_argument(format!(
+                "{} cannot be duplicated, because it does not implement Event::clone_event",
+                self.java_class()
+            ))
+        })
+    }
+
     /// `event instanceof T`.
     pub fn is<T: Event>(&self) -> bool {
         (self as &dyn Any).is::<T>()
@@ -314,10 +362,11 @@ pub trait Control<R: SimRng> {
     /// The times to run at, for a schedule that `at`, `step`, `from` and `until` cannot
     /// express, such as churn replayed from a trace. `None` uses those parameters.
     ///
-    /// Both engines call this once per experiment, after building the control, and take the
-    /// next time after each run that does not stop the simulation. In the cycle-driven engine
-    /// a time is a cycle number. Times must not be negative and each must be later than the
-    /// one before, or the run fails.
+    /// Both engines call this once per experiment, after the initializers have run and the control
+    /// is built, so `sim` has the configuration and the network at the start of the run. They
+    /// take the next time after each run that does not stop the simulation. In the cycle-driven
+    /// engine a time is a cycle number. Times must not be negative and each must be later than
+    /// the one before, or the run fails.
     /// The four parameters are not read, but `FINAL` still adds a run after the simulation.
     /// Initializers run once and never call this.
     ///
@@ -334,12 +383,12 @@ pub trait Control<R: SimRng> {
     ///         Ok(false)
     ///     }
     ///
-    ///     fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    ///     fn schedule(&mut self, _: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
     ///         Some(Box::new(std::mem::take(&mut self.times).into_iter()))
     ///     }
     /// }
     /// ```
-    fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    fn schedule(&mut self, _sim: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
         None
     }
 }

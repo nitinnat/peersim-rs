@@ -3,7 +3,7 @@
 
 use crate::components::failures::DelayedFailureDetector;
 use crate::components::OutputFiles;
-use crate::engine::Schedule;
+use crate::engine::{ControlOrder, Schedule};
 use crate::error::{catch, SimError, SimResult};
 use crate::network::{FailState, Network, NodeId};
 use crate::protocol::{
@@ -11,6 +11,9 @@ use crate::protocol::{
 };
 use crate::registry::{ClassEntry, Ctor, Registry};
 use crate::results::Row;
+use crate::stream::{NodeStreams, Stream};
+use crate::traffic::{Loss, Traffic};
+use crate::timer::{Pending, Timer};
 use peersim_javarand::{JavaRandom, Observer, RandomSource};
 use peersim_config::{Config, ConfigError, FastConfig, LoadError, Properties};
 use peersim_kernel::prefetch::prefetch_ref;
@@ -137,6 +140,8 @@ pub struct Protocols<R: SimRng> {
     no_prototype: bool,
     /// By pid: what the class of the column is, also while the column is checked out.
     classes: Vec<ClassInfo<R>>,
+    /// By pid, for transports that count.
+    pub(crate) traffic: Vec<Option<Traffic>>,
 }
 
 /// What a column has yet to be told about a node.
@@ -211,6 +216,7 @@ impl<R: SimRng> Protocols<R> {
             cd: column.cd().is_some(),
             detached_cycle: column.detached_cycle(),
         });
+        self.traffic.push(column.counts_traffic().then(Traffic::default));
         self.columns.push(Some(column));
         self.names.push(name);
     }
@@ -219,6 +225,7 @@ impl<R: SimRng> Protocols<R> {
         self.columns.clear();
         self.names.clear();
         self.classes.clear();
+        self.traffic.clear();
         self.generation = self.generation.wrapping_add(1);
     }
 
@@ -385,6 +392,14 @@ pub enum Queued<R: SimRng> {
         node: NodeId,
         pid: u8,
     },
+    /// A message that can be cancelled. [`Pending`] has its event.
+    Timer {
+        id: u64,
+        node: NodeId,
+        pid: u8,
+        /// [`Event::held_while_down`], also once it was cancelled.
+        held: bool,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<Option<Queued<UntracedRng>>>() <= 24);
@@ -395,15 +410,16 @@ impl<R: SimRng> Queued<R> {
             Queued::Control(_) => "peersim.edsim.ControlEvent",
             Queued::NextCycle { event, .. } => event.java_class(),
             Queued::Message { event, .. } => event.java_class(),
+            Queued::Timer { .. } => unreachable!("its event is in `Pending`"),
         }
     }
 
     pub fn target(&self) -> Option<(NodeId, Pid)> {
         match *self {
             Queued::Control(_) => None,
-            Queued::NextCycle { node, pid, .. } | Queued::Message { node, pid, .. } => {
-                Some((node, pid.into()))
-            }
+            Queued::NextCycle { node, pid, .. }
+            | Queued::Message { node, pid, .. }
+            | Queued::Timer { node, pid, .. } => Some((node, pid.into())),
         }
     }
 }
@@ -413,11 +429,102 @@ impl<R: SimRng> Queued<R> {
 /// networks the caches hold most of what an event uses.
 const PREFETCH_NODES: usize = 200_000;
 
+/// An event from [`Sim::take_queue`].
+pub struct Taken<R: SimRng> {
+    pub time: i64,
+    pub priority: u32,
+    pub event: Queued<R>,
+    /// The ID, if it can be cancelled.
+    pub timer: Option<u64>,
+}
+
 pub(crate) struct EventQueue<R: SimRng> {
     heap: Heap<Queued<R>>,
+    timers: Pending,
+    /// Events that wait for a node that is down, see [`Event::held_while_down`].
+    held: HashMap<NodeId, Vec<Queued<R>>>,
+    priorities: Priorities,
     endtime: i64,
     /// `TracingHeap.nextCheckpoint`.
     next_checkpoint: i64,
+}
+
+impl<R: SimRng> EventQueue<R> {
+    /// The event of the timer `first`, or if it was cancelled the next event. A timer that has to
+    /// wait for its node stays one, so that it can still be cancelled.
+    #[inline(never)]
+    fn first_not_cancelled(
+        &mut self,
+        mut first: Option<(i64, Queued<R>)>,
+        network: &Network,
+    ) -> Option<(i64, Queued<R>)> {
+        while let Some((time, Queued::Timer { id, node, pid, held })) = first {
+            if held && network.fail_state(node) == FailState::Down {
+                if self.timers.get(id).is_some() {
+                    return first;
+                }
+                // or its release would not draw a priority, which changes the later ones
+                self.hold(node, Queued::Timer { id, node, pid, held });
+            } else if let Some(event) = self.timers.take(id) {
+                return Some((time, Queued::Message { event, node, pid }));
+            }
+            first = self.heap.remove_first();
+        }
+        first
+    }
+
+    fn events(&self) -> impl Iterator<Item = &Queued<R>> {
+        self.heap.payloads().chain(self.held.values().flatten())
+    }
+
+    fn hold(&mut self, node: NodeId, queued: Queued<R>) {
+        self.held.entry(node).or_default().push(queued);
+    }
+
+    fn discard_held(&mut self, node: NodeId) {
+        for queued in self.held.remove(&node).unwrap_or_default() {
+            if let Queued::Timer { id, .. } = queued {
+                self.timers.take(id);
+            }
+        }
+    }
+
+    /// `None` for a timer that was cancelled.
+    fn class(&self, queued: &Queued<R>) -> Option<&'static str> {
+        match queued {
+            Queued::Timer { id, .. } => self.timers.get(*id).map(|event| event.java_class()),
+            queued => Some(queued.java_class()),
+        }
+    }
+}
+
+/// How the priorities of events and controls are made, which decide the order of those with the
+/// same time.
+#[derive(Clone, Copy)]
+pub(crate) struct Priorities {
+    /// Events draw a number of this many bits, and a control has its position in the configuration.
+    bits: u32,
+    /// Is set in the priority of every event.
+    events: i64,
+    /// Is set in the priority of every control.
+    controls: i64,
+}
+
+impl Priorities {
+    /// For a queue with `pbits` bits for the priority, or one more if there is an `order`.
+    pub fn new(pbits: u32, order: Option<ControlOrder>) -> Self {
+        let highest = 1 << pbits;
+        let (events, controls) = match order {
+            None => (0, 0),
+            Some(ControlOrder::First) => (highest, 0),
+            Some(ControlOrder::Last) => (0, highest),
+        };
+        Priorities { bits: pbits, events, controls }
+    }
+
+    pub fn max_controls(&self) -> usize {
+        1 << self.bits
+    }
 }
 
 struct Out {
@@ -488,14 +595,16 @@ pub struct Sim<R: SimRng> {
     registry: Rc<Registry<R>>,
     fast: OnceCell<Result<FastConfig, ConfigError>>,
     queue: Option<EventQueue<R>>,
-    /// Events that wait for a node that is down, see [`Event::held_while_down`].
-    held: HashMap<NodeId, Vec<Queued<R>>>,
     /// Changes of nodes that the protocols still have to be told, in order.
     changes: VecDeque<(NodeId, Change)>,
     /// Whether the hooks for one of them are running.
     telling: bool,
     /// By pid: what `detector` names.
     detectors: OnceCell<Vec<SimResult<Option<Pid>>>>,
+    /// See [`Sim::events_processed_by`]. The queue takes no more protocols than this.
+    processed: [u64; i8::MAX as usize + 1],
+    /// `random.seed`, or the time that replaces it.
+    seed: i64,
     /// Whether the static initializer of `CommonState` has run.
     common_state: bool,
     node_depth: u32,
@@ -504,6 +613,7 @@ pub struct Sim<R: SimRng> {
     out: Out,
     pub(crate) before_files: Option<Box<dyn FnOnce()>>,
     pub(crate) report_sink: Option<Box<dyn FnMut(Row)>>,
+    pub(crate) loss_hook: Option<Box<dyn FnMut(&Loss)>>,
     /// Counts from 1.
     pub(crate) experiment: i32,
     trace_step: i64,
@@ -563,6 +673,7 @@ impl<R: SimRng> Sim<R> {
                 names: Vec::new(),
                 no_prototype: false,
                 classes: Vec::new(),
+                traffic: Vec::new(),
             },
             state: State {
                 clock: Clock::new(),
@@ -576,10 +687,11 @@ impl<R: SimRng> Sim<R> {
             registry,
             fast: OnceCell::new(),
             queue: None,
-            held: HashMap::new(),
             changes: VecDeque::new(),
             telling: false,
             detectors: OnceCell::new(),
+            processed: [0; i8::MAX as usize + 1],
+            seed: 0,
             common_state: false,
             node_depth: 0,
             transport_depth: 0,
@@ -592,6 +704,7 @@ impl<R: SimRng> Sim<R> {
             },
             before_files: None,
             report_sink: None,
+            loss_hook: None,
             experiment: 1,
             trace_step,
         }
@@ -601,6 +714,32 @@ impl<R: SimRng> Sim<R> {
     #[inline]
     pub fn time(&self) -> i64 {
         self.state.clock.time()
+    }
+
+    /// `CDState.getCycle`. Fails outside of the cycle-driven engine.
+    pub fn cycle(&self) -> SimResult<i32> {
+        self.state.cycle()
+    }
+
+    /// Random numbers of their own for the component or the purpose `name`. They depend only on
+    /// `random.seed`, the number of the experiment and `name`, and drawing them leaves
+    /// [`rng`](Self::rng) as it is. Two variants of a protocol that choose their peers with such
+    /// a stream therefore make the same choices, whatever else they draw.
+    ///
+    /// A stream starts from its beginning whenever this is called, so call it once, in the
+    /// constructor of the component, and keep the result. Components that use the same name get
+    /// the same numbers. The configuration prefix is a name that no other component has.
+    ///
+    /// A sweep gives every point another `random.seed`. To compare its points on the same
+    /// numbers, sweep over the seed as well: `range.seed random.seed;1:5`.
+    pub fn stream(&self, name: &str) -> Stream {
+        self.node_streams(name).shared()
+    }
+
+    /// Like [`stream`](Self::stream), with a stream for every node, so that the numbers of a node
+    /// do not depend on the order in which nodes run.
+    pub fn node_streams(&self, name: &str) -> NodeStreams {
+        NodeStreams::new(self.seed, self.experiment, name)
     }
 
     // ---- stdout ----
@@ -747,7 +886,7 @@ impl<R: SimRng> Sim<R> {
         &mut self,
         name: &str,
         java_type: &str,
-        pick: fn(&ClassEntry<R>) -> Option<Ctor<R, T>>,
+        pick: fn(&ClassEntry<R>) -> Option<&Ctor<R, T>>,
     ) -> SimResult<Box<T>> {
         self.instantiate_uncast(name, java_type, pick)?
     }
@@ -758,16 +897,12 @@ impl<R: SimRng> Sim<R> {
         &mut self,
         name: &str,
         java_type: &str,
-        pick: fn(&ClassEntry<R>) -> Option<Ctor<R, T>>,
+        pick: fn(&ClassEntry<R>) -> Option<&Ctor<R, T>>,
     ) -> SimResult<SimResult<Box<T>>> {
         let class = self.class_name(name)?;
+        self.init_class(&class)?;
         let registry = Rc::clone(&self.registry);
-        let entry = registry.get(&class);
-        // `Class.forName` initializes the class, outside the reflective constructor call
-        if let Some(init) = entry.and_then(|e| e.static_init) {
-            init(self)?;
-        }
-        if let Some(ctor) = entry.and_then(pick) {
+        if let Some(ctor) = registry.get(&class).and_then(pick) {
             return ctor(name, self).map(Ok).map_err(thrown_by_constructor);
         }
         self.construct(name, &class)
@@ -775,9 +910,17 @@ impl<R: SimRng> Sim<R> {
         Ok(Err(SimError::class_cast(&class, java_type)))
     }
 
+    /// `Class.forName` initializes the class, outside the reflective constructor call.
+    fn init_class(&mut self, class: &str) -> SimResult<()> {
+        match self.registry.get(class).and_then(|entry| entry.static_init) {
+            Some(init) => init(self),
+            None => Ok(()),
+        }
+    }
+
     /// The elements of `Configuration.getInstanceArray`, each cast to `Control` only when used.
     pub fn new_control_uncast(&mut self, name: &str) -> SimResult<SimResult<Box<dyn Control<R>>>> {
-        match self.instantiate_uncast(name, "peersim.core.Control", |e| e.control) {
+        match self.instantiate_uncast(name, "peersim.core.Control", |e| e.control.as_ref()) {
             Err(SimError::Config(error)) if self.config.is_checking() => {
                 self.config.check_result(Err(error), ())?;
                 Ok(Ok(Box::new(NullControl)))
@@ -802,7 +945,7 @@ impl<R: SimRng> Sim<R> {
         for name in self.config.get_names(name)? {
             inits.push(
                 self.instantiate_uncast(&name, "peersim.dynamics.NodeInitializer", |e| {
-                    e.node_initializer
+                    e.node_initializer.as_ref()
                 })?,
             );
         }
@@ -814,16 +957,16 @@ impl<R: SimRng> Sim<R> {
     pub(crate) fn construct(&mut self, name: &str, class: &str) -> SimResult<()> {
         let registry = Rc::clone(&self.registry);
         if let Some(entry) = registry.get(class) {
-            if let Some(ctor) = entry.protocol {
+            if let Some(ctor) = &entry.protocol {
                 return ctor(name, self).map(drop);
             }
-            if let Some(ctor) = entry.control {
+            if let Some(ctor) = &entry.control {
                 return ctor(name, self).map(drop);
             }
-            if let Some(ctor) = entry.node_initializer {
+            if let Some(ctor) = &entry.node_initializer {
                 return ctor(name, self).map(drop);
             }
-            if let Some(ctor) = entry.next_cycle {
+            if let Some(ctor) = &entry.next_cycle {
                 return ctor(name, self).map(drop);
             }
         }
@@ -842,7 +985,7 @@ impl<R: SimRng> Sim<R> {
                 self.config.get_string_or(&format!("{name}.ranges"), "");
                 Ok(())
             }
-            "peersim.core.GeneralNode" | "peersim.core.ModifiableNode" => {
+            _ if self.is_node_class(class) => {
                 // a node that is its own protocol recurses until the JVM gives up
                 if self.node_depth > 500 {
                     return Err(SimError::Java {
@@ -855,7 +998,7 @@ impl<R: SimRng> Sim<R> {
                     self.new_protocol(&protocol)?;
                 }
                 self.node_depth -= 1;
-                Ok(())
+                self.init_node_class(name, class)
             }
             "peersim.config.ConfigProperties" | "peersim.config.ParsedProperties" => {
                 let mut properties = Properties::new();
@@ -939,6 +1082,7 @@ impl<R: SimRng> Sim<R> {
             }
         }
         self.rng.set_seed(seed);
+        self.seed = seed;
         self.common_state = true;
         Ok(())
     }
@@ -998,17 +1142,17 @@ impl<R: SimRng> Sim<R> {
     /// `(NodeInitializer) Configuration.getInstance(name)`.
     pub fn new_node_initializer(&mut self, name: &str) -> SimResult<Box<dyn NodeInitializer<R>>> {
         self.instantiate(name, "peersim.dynamics.NodeInitializer", |e| {
-            e.node_initializer
+            e.node_initializer.as_ref()
         })
     }
 
     /// `(NextCycleEvent) Configuration.getInstance(name)`.
     pub fn new_next_cycle(&mut self, name: &str) -> SimResult<Box<dyn NextCycleEvent<R>>> {
-        self.instantiate(name, "peersim.edsim.NextCycleEvent", |e| e.next_cycle)
+        self.instantiate(name, "peersim.edsim.NextCycleEvent", |e| e.next_cycle.as_ref())
     }
 
     fn new_protocol(&mut self, name: &str) -> SimResult<Box<dyn Protocol<R>>> {
-        self.instantiate(name, "peersim.core.Protocol", |e| e.protocol)
+        self.instantiate(name, "peersim.core.Protocol", |e| e.protocol.as_ref())
     }
 
     /// State that a Java component keeps in static fields: one value per type for the whole
@@ -1029,7 +1173,11 @@ impl<R: SimRng> Sim<R> {
             self.network.mark_dead(node);
             self.run_on_kill(node);
         }
-        self.held.clear();
+        if let Some(queue) = &mut self.queue {
+            for node in queue.held.keys().copied().collect::<Vec<_>>() {
+                queue.discard_held(node);
+            }
+        }
         self.changes.clear();
         let size = self.config.get_int("network.size")?;
         let capacity = self.config.get_int_or("network.initialCapacity", size)?;
@@ -1050,21 +1198,20 @@ impl<R: SimRng> Sim<R> {
         self.network.declare_size(Some(size));
         self.protocols.no_prototype = true;
         if !self.config.contains("network.node") {
-            eprintln!("Network: no node defined, using GeneralNode");
+            progress!("Network: no node defined, using GeneralNode");
             self.new_prototype()?;
         } else {
             let class = self.class_name("network.node")?;
-            match class.as_str() {
-                // a named class goes through `Configuration.getInstance`
-                "peersim.core.GeneralNode" | "peersim.core.ModifiableNode" => {
-                    self.new_prototype().map_err(thrown_by_constructor)?
-                }
-                _ => {
-                    self.construct("network.node", &class)
-                        .map_err(thrown_by_constructor)?;
-                    return Err(SimError::class_cast(&class, "peersim.core.Node"));
-                }
+            self.init_class(&class)?;
+            if !self.is_node_class(&class) {
+                self.construct("network.node", &class)
+                    .map_err(thrown_by_constructor)?;
+                return Err(SimError::class_cast(&class, "peersim.core.Node"));
             }
+            // a named class goes through `Configuration.getInstance`
+            self.new_prototype().map_err(thrown_by_constructor)?;
+            self.protocols.no_prototype = false;
+            self.init_node_class("network.node", &class).map_err(thrown_by_constructor)?;
         }
         self.protocols.no_prototype = false;
         if size >= 0 {
@@ -1075,6 +1222,19 @@ impl<R: SimRng> Sim<R> {
             self.network.add(node)?;
         }
         Ok(())
+    }
+
+    fn is_node_class(&self, class: &str) -> bool {
+        matches!(class, "peersim.core.GeneralNode" | "peersim.core.ModifiableNode")
+            || self.registry.get(class).is_some_and(|entry| entry.node.is_some())
+    }
+
+    fn init_node_class(&mut self, name: &str, class: &str) -> SimResult<()> {
+        let registry = Rc::clone(&self.registry);
+        match registry.get(class).and_then(|entry| entry.node.as_ref()) {
+            Some(init) => init(name, self),
+            None => Ok(()),
+        }
     }
 
     /// `new GeneralNode(prefix)` as the prototype.
@@ -1166,12 +1326,14 @@ impl<R: SimRng> Sim<R> {
     fn collect_slots(&mut self, queued: impl FnOnce(&mut dyn FnMut(NodeId))) {
         let mut roots = vec![NodeId::PROTOTYPE, self.state.node];
         queued(&mut |node| roots.push(node));
-        let held = self.held.values().flatten();
-        for queued in self.queue.iter().flat_map(|q| q.heap.payloads()).chain(held) {
+        for queued in self.queue.iter().flat_map(EventQueue::events) {
             roots.extend(queued.target().map(|(node, _)| node));
             if let Queued::Message { event, .. } = queued {
                 event.node_refs(&mut |node| roots.push(node));
             }
+        }
+        for event in self.queue.iter().flat_map(|q| q.timers.events()) {
+            event.node_refs(&mut |node| roots.push(node));
         }
         let columns = &self.protocols.columns;
         self.network.collect(roots, |node, visit| {
@@ -1185,7 +1347,9 @@ impl<R: SimRng> Sim<R> {
     /// [`Protocol::on_kill`].
     pub fn kill(&mut self, node: NodeId) -> SimResult<()> {
         self.network.mark_dead(node);
-        self.held.remove(&node);
+        if let Some(queue) = &mut self.queue {
+            queue.discard_held(node);
+        }
         self.announce(node, Change::Dead)
     }
 
@@ -1210,10 +1374,7 @@ impl<R: SimRng> Sim<R> {
             return Ok(());
         }
         if up {
-            for queued in self.held.remove(&node).unwrap_or_default() {
-                let pid = queued.target().map_or(0, |(_, pid)| pid);
-                self.schedule(0, queued, pid)?;
-            }
+            self.release(node)?;
         }
         self.announce(node, if up { Change::Up } else { Change::Down })
     }
@@ -1235,7 +1396,24 @@ impl<R: SimRng> Sim<R> {
     }
 
     pub(crate) fn hold(&mut self, node: NodeId, queued: Queued<R>) {
-        self.held.entry(node).or_default().push(queued);
+        if let Some(queue) = &mut self.queue {
+            queue.hold(node, queued);
+        }
+    }
+
+    /// Puts the events that waited for `node` back into the queue. In time windows its lane has them.
+    fn release(&mut self, node: NodeId) -> SimResult<()> {
+        let Some(held) = self.queue.as_mut().and_then(|queue| queue.held.remove(&node)) else {
+            return Ok(());
+        };
+        for queued in held {
+            let pid = queued.target().map_or(0, |(_, pid)| pid);
+            if self.is_before_end(0) {
+                let class = self.queue.as_ref().and_then(|queue| queue.class(&queued));
+                self.enqueue(0, queued, pid, |_| class)?;
+            }
+        }
+        Ok(())
     }
 
     /// Runs the hooks of all columns for `change`. Those that are checked out follow later.
@@ -1349,6 +1527,10 @@ impl<R: SimRng> Sim<R> {
     }
 
     /// `Network.remove(i)`: swaps node `i` with the last one, then removes it.
+    ///
+    /// **The last node of the network gets the index `i`**, so data that a component keeps by
+    /// index belongs to the wrong nodes from then on. Keep it by [`NodeId::slot`], which never
+    /// changes while a node exists.
     pub fn remove_node(&mut self, i: usize) -> SimResult<NodeId> {
         let len = self.network.size();
         if i >= len {
@@ -1475,9 +1657,13 @@ impl<R: SimRng> Sim<R> {
 
     // ---- event queue ----
 
-    pub(crate) fn open_queue(&mut self, heap: Heap<Queued<R>>, endtime: i64) {
+    pub(crate) fn open_queue(&mut self, heap: Heap<Queued<R>>, priorities: Priorities, endtime: i64) {
+        self.processed.fill(0);
         self.queue = Some(EventQueue {
             heap,
+            timers: Pending::default(),
+            held: HashMap::new(),
+            priorities,
             endtime,
             next_checkpoint: 0,
         });
@@ -1485,11 +1671,20 @@ impl<R: SimRng> Sim<R> {
 
     /// Empties the queue in no particular order, but the same one in every run. With the time
     /// of each event comes its priority, scaled to 32 bits.
-    pub(crate) fn take_queue(&mut self) -> Vec<(i64, u32, Queued<R>)> {
+    pub(crate) fn take_queue(&mut self) -> Vec<Taken<R>> {
         self.queue.as_mut().map_or(Vec::new(), |q| {
             let shift = 32 - q.heap.pbits();
-            let events = q.heap.drain();
-            events.map(|(time, priority, event)| (time, (priority as u32) << shift, event)).collect()
+            let timers = &mut q.timers;
+            let events = q.heap.drain().filter_map(|(time, priority, event)| {
+                let (event, timer) = match event {
+                    Queued::Timer { id, node, pid, .. } => {
+                        (Queued::Message { event: timers.take(id)?, node, pid }, Some(id))
+                    }
+                    event => (event, None),
+                };
+                Some(Taken { time, priority: (priority as u32) << shift, event, timer })
+            });
+            events.collect()
         })
     }
 
@@ -1514,6 +1709,89 @@ impl<R: SimRng> Sim<R> {
         self.schedule(delay, queued, pid)
     }
 
+    /// Like [`add_event`](Self::add_event), for an event that may have to be cancelled:
+    ///
+    /// ```
+    /// # use peersim_core::*;
+    /// # struct Timeout;
+    /// # impl Event for Timeout {
+    /// #     fn java_class(&self) -> &'static str { "user.Timeout" }
+    /// # }
+    /// # fn heard<R: SimRng>(timeout: &mut Option<Timer>, node: NodeId, pid: Pid, sim: &mut Sim<R>) -> SimResult<()> {
+    /// // a message has arrived, so the timeout starts again
+    /// if let Some(timer) = timeout.take() {
+    ///     sim.cancel(timer);
+    /// }
+    /// *timeout = Some(sim.add_timer(500, Box::new(Timeout), node, pid)?);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn add_timer(
+        &mut self,
+        delay: i64,
+        event: Box<dyn Event>,
+        node: NodeId,
+        pid: Pid,
+    ) -> SimResult<Timer> {
+        if delay < 0 || pid > i8::MAX as usize || !self.is_before_end(delay) {
+            self.add_event(delay, event, node, pid)?;
+            return Ok(Timer::never(node, pid));
+        }
+        let (class, held) = (event.java_class(), event.held_while_down());
+        let id = self.queue.as_mut().map_or(u64::MAX, |queue| queue.timers.add(event));
+        let timer = Timer { id, node, pid: pid as u8 };
+        let queued = Queued::Timer { id, node, pid: timer.pid, held };
+        self.enqueue(delay, queued, pid, |_| Some(class))?;
+        Ok(timer)
+    }
+
+    /// Cancels the event of a timer, which then has no effect at all: the order of the other
+    /// events stays the same, and the clock does not stop at its time. False, with nothing done,
+    /// if the event has been delivered, discarded or cancelled before, or if it was due at or past
+    /// the end time. A timer that is due while its node is down is discarded then, or can still be
+    /// cancelled if it is [held](Event::held_while_down).
+    ///
+    /// This takes constant time. The queue keeps a few bytes for the event until its time.
+    pub fn cancel(&mut self, timer: Timer) -> bool {
+        let queued = self.queue.as_mut().and_then(|queue| queue.timers.take(timer.id));
+        if queued.is_some() {
+            return true;
+        }
+        // in time windows the protocol has it
+        let column = self.protocols.get_mut(timer.pid.into());
+        column.is_ok_and(|column| column.cancel_timer(timer.node, timer.id))
+    }
+
+    /// How many events the protocols have processed in this experiment: the messages, timers and
+    /// cycles in event-driven runs. Events that were discarded because their node was down or
+    /// that were cancelled do not count, and neither do controls. One that is
+    /// [held](Event::held_while_down) counts when it is delivered. A message that a transport has
+    /// lost does not count, and one that it has duplicated counts once for each copy that arrives.
+    /// [`traffic`](Self::traffic) has what was sent. In cycle-driven runs it is 0.
+    /// The control `peersim.edsim.EventCounter` prints these numbers.
+    pub fn events_processed(&self) -> u64 {
+        self.processed.iter().sum()
+    }
+
+    /// The part of [`events_processed`](Self::events_processed) of the protocol `pid`.
+    pub fn events_processed_by(&self, pid: Pid) -> u64 {
+        self.processed.get(pid).copied().unwrap_or(0)
+    }
+
+    #[inline]
+    pub(crate) fn count_events(&mut self, pid: Pid, n: u64) {
+        let last = self.processed.len() - 1;
+        self.processed[pid & last] += n;
+    }
+
+    /// Whether an event after `delay` happens before the end time.
+    #[inline]
+    fn is_before_end(&self, delay: i64) -> bool {
+        // under the cycle-driven engine `EDSimulator.endtime` is 0 and there is no heap
+        let endtime = self.queue.as_ref().map_or(0, |q| q.endtime);
+        endtime.wrapping_sub(self.state.clock.time()) > delay
+    }
+
     /// `pid` is the target of `queued`, which cannot hold one that is too large.
     pub(crate) fn schedule(
         &mut self,
@@ -1533,27 +1811,39 @@ impl<R: SimRng> Sim<R> {
                 "This version does not support more than 127 protocols",
             ));
         }
-        let now = self.state.clock.time();
-        // under the cycle-driven engine `EDSimulator.endtime` is 0 and there is no heap
-        let endtime = self.queue.as_ref().map_or(0, |q| q.endtime);
-        if endtime.wrapping_sub(now) > delay {
-            let queue = self.queue.as_mut().ok_or_else(|| {
-                SimError::null_pointer(
-                    "Cannot invoke \"peersim.edsim.PriorityQ.add(long, Object, peersim.core.Node, byte)\" because \"peersim.edsim.EDSimulator.heap\" is null",
-                )
-            })?;
-            let time = now.wrapping_add(delay);
-            let tracer = self.rng.tracer();
-            if tracer.enabled() {
-                let id = queued.target().map(|(node, _)| self.network.id(node));
-                tracer.event_added(time, id, pid as i32, queued.java_class());
-            }
-            queue
-                .heap
-                .add(time, queued, &mut KernelRng(&mut self.rng))
-                .map_err(heap_error)?;
+        if self.is_before_end(delay) {
+            self.enqueue(delay, queued, pid, |queued| Some(queued.java_class()))?;
         }
         Ok(())
+    }
+
+    #[inline(always)]
+    fn enqueue(
+        &mut self,
+        delay: i64,
+        queued: Queued<R>,
+        pid: Pid,
+        class: impl FnOnce(&Queued<R>) -> Option<&'static str>,
+    ) -> SimResult<()> {
+        let queue = self.queue.as_mut().ok_or_else(|| {
+            SimError::null_pointer(
+                "Cannot invoke \"peersim.edsim.PriorityQ.add(long, Object, peersim.core.Node, byte)\" because \"peersim.edsim.EDSimulator.heap\" is null",
+            )
+        })?;
+        let time = self.state.clock.time().wrapping_add(delay);
+        let tracer = self.rng.tracer();
+        if tracer.enabled() {
+            let id = queued.target().map(|(node, _)| self.network.id(node));
+            if let Some(class) = class(&queued) {
+                tracer.event_added(time, id, pid as i32, class);
+            }
+        }
+        // before the overflow check, as in `Heap::add`
+        let priority = i64::from(self.rng.next_int_bound(1 << queue.priorities.bits));
+        queue
+            .heap
+            .add_with_priority(time, queued, priority | queue.priorities.events)
+            .map_err(heap_error)
     }
 
     /// `EDSimulator.addControlEvent`.
@@ -1570,7 +1860,7 @@ impl<R: SimRng> Sim<R> {
             .event_added(time, None, 0, queued.java_class());
         queue
             .heap
-            .add_with_priority(time, queued, order as i64)
+            .add_with_priority(time, queued, order as i64 | queue.priorities.controls)
             .map_err(heap_error)
     }
 
@@ -1579,7 +1869,12 @@ impl<R: SimRng> Sim<R> {
         if self.network.slots() >= PREFETCH_NODES {
             self.prefetch_event();
         }
-        let Some(removed) = self.queue.as_mut()?.heap.remove_first() else {
+        let queue = self.queue.as_mut()?;
+        let mut first = queue.heap.remove_first();
+        if let Some((_, Queued::Timer { .. })) = first {
+            first = queue.first_not_cancelled(first, &self.network);
+        }
+        let Some(removed) = first else {
             self.rng.tracer().queue_empty();
             return None;
         };
@@ -1598,11 +1893,12 @@ impl<R: SimRng> Sim<R> {
             }
             let target = event.target();
             let id = target.map(|(node, _)| self.network.id(node));
+            let class = self.queue.as_ref().and_then(|queue| queue.class(event)).unwrap_or_default();
             self.rng.tracer().event_removed(
                 *time,
                 id,
                 target.map_or(0, |(_, pid)| pid as i32),
-                event.java_class(),
+                class,
             );
         }
         Some(removed)

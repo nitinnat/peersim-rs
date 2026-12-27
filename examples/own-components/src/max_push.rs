@@ -10,6 +10,7 @@ pub struct MaxPush {
     period: i64,
 }
 
+#[derive(Clone)]
 pub enum Message {
     Timer,
     Push(f64),
@@ -21,6 +22,10 @@ impl Event for Message {
             Message::Timer => "user.Timer",
             Message::Push(_) => "user.Push",
         }
+    }
+
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        Some(Box::new(self.clone()))
     }
 }
 

@@ -99,6 +99,12 @@ cargo install --locked --path crates/peersim-range   # rangesim, checkconfig
 cargo install --locked --path crates/peersim-trace   # tracediff
 ```
 
+To stay on one version, install a tag or a commit without a clone. `--rev COMMIT` in place of `--tag` takes any commit:
+
+```sh
+cargo install --locked --git https://github.com/nitinnat/peersim-rs --tag v0.3.0 peersim-cli peersim-range peersim-trace
+```
+
 Without Rust, use the Docker command above. It leaves Linux binaries in `target/release`.
 
 ## Usage
@@ -114,6 +120,9 @@ Without Rust, use the Docker command above. It leaves Linux binaries in `target/
 The output of `rangesim` is the same for any number of jobs, in the order of the sweep. Every running point needs its own memory, so use a lower `--jobs` for networks that do not fit side by side. If the configuration sets [`simulation.threads`](#faster-event-driven-runs), the default number of jobs is the number of cores divided by that, so that both together use each core once. For a sweep, one thread per point gives the most throughput. Points that write files wait for the earlier ones first, so a file that several points write ends up with the content of the last.
 
 `peersim` and `rangesim` warn when nothing reads a property that you set only on the command line or sweep over, which usually means a typo in its name. `--version` prints the version of any command.
+
+- `!key` after the configuration removes a property that it sets, such as a flag or a control: `peersim config.txt '!control.avgo'`. Keep the quotes, because `!` has a meaning in some shells. The order counts, so a later `key=value` sets it again. It removes only this one property, and names it if there is none. With `PEERSIM_COMPAT=1.0.5` it does nothing, because it is a comment in PeerSim.
+- `--quiet` before the configuration leaves only warnings and errors on stderr, without the lines about progress. `rangesim` then names only the points that have some. Stdout and results stay the same.
 
 A configuration names the protocols on each node, how the network is built, and what to measure:
 
@@ -152,21 +161,22 @@ peersim-plot --y variance --log sweep.csv   # writes sweep.svg
 ```
 
 ```text
-experiment,init.rnd.k,random.seed,time,control,min,max,n,average,variance,min_count,max_count
-1,2,1,0,control.avgo,1.0,100.0,100,50.5,841.6666666666667,1,1
-1,2,1,1,control.avgo,17.75,77.0,100,50.5,180.8212496054294,2,1
+experiment,init.rnd.k,random.seed,time,control,final,min,max,n,average,variance,min_count,max_count
+1,2,1,0,control.avgo,0,1.0,100.0,100,50.5,841.6666666666667,1,1
+1,2,1,1,control.avgo,0,17.75,77.0,100,50.5,180.8212496054294,2,1
 ```
 
 <img alt="Line chart of the variance over time on a logarithmic axis, with one line for each number of neighbors. With 20 neighbors it falls fastest." src="docs/assets/results-example.svg" width="640">
 
-- The name has to end in `.csv` or `.jsonl`, which gives one JSON object per line. The rows are the same for any number of jobs.
+- The name has to end in `.csv` or `.jsonl`, which gives one JSON object per line. For any other name, such as a temporary one, add `--results-format csv` or `jsonl`. The rows are the same for any number of jobs.
 - All controls share the table. In CSV, the cells of columns that a control does not have are empty. An observer that prints a list, such as `ValueDumper`, adds a row per item. `GraphPrinter` and `InetObserver` add none, because they write whole graphs in formats of their own.
 - `experiment` counts from 1. If a run fails, the rows from before the failure are kept.
-- `FINAL` rows of event-driven runs have the time of the last event, which differs between seeds. To average them in a dataframe, group by the control and the parameters and take the last row of each run instead of grouping by `time`.
+- `final` is 1 in the rows of the extra run after the simulation that a control with `FINAL` gets, and 0 in all others. In a cycle-driven run they have the time of the last cycle, so `frame[frame["final"] == 0]` has each time once. In event-driven runs it is the time of the last event, which differs between seeds. To average the ends of runs, use `frame[frame["final"] == 1]` and group by the control and the parameters instead of by `time`.
+- A cell can hold a list, such as a value for each node. In CSV it is one quoted cell with JSON, like `"[1.0,2.5]"`, which `json.loads` reads. The `csv` module of Python refuses cells of more than 131,072 characters, about 7,000 numbers: raise `csv.field_size_limit`, use pandas, or write `.jsonl`. `ValueDumper` writes such a row in place of one per node if you set its parameter `list`.
 - A range over expressions such as `200*MS` puts their values into the table.
-- `peersim-plot` averages runs that differ only in the seed or the experiment, also where such rows have different times. `--x init.rnd.k` draws the values at the end of each run against a parameter. `peersim-plot --help` lists the options.
+- `peersim-plot` averages runs that differ only in the seed or the experiment, also where such rows have different times. `--x init.rnd.k` draws the values at the end of each run against a parameter. A list is drawn against the position in it, at the end of the run or at a time that you choose: `--y values --where time=5`. `peersim-plot --help` lists the options.
 
-Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.rs). A Rust program can run a simulation with `peersim_core::results::run` or a sweep with `peersim_range::sweep::points` and get the rows back without files. So can [Python](#from-python).
+Your own controls add rows with [`sim.report`](crates/peersim-core/src/results.rs). A vector becomes a list: `("values", values.into())`. A Rust program can run a simulation with `peersim_core::results::run` or a sweep with `peersim_range::sweep::points` and get the rows back without files. So can [Python](#from-python).
 
 ### From Python
 
@@ -184,7 +194,11 @@ For other platforms, replace the part after `abi3-`:
 | macOS on Apple silicon | `macosx_11_0_arm64.whl` |
 | macOS on Intel | `macosx_10_12_x86_64.whl` |
 
-With a [Rust toolchain](https://rustup.rs), you can also install it from a clone: `pip install ./python pandas`.
+With a [Rust toolchain](https://rustup.rs), you can also install it from a clone, `pip install ./python pandas`, or pin a tag or commit without one. The part in quotes also works as a line of `requirements.txt`:
+
+```sh
+pip install "peersim @ git+https://github.com/nitinnat/peersim-rs@v0.3.0#subdirectory=python"
+```
 
 ```python
 import peersim
@@ -204,6 +218,8 @@ init.rnd.k
 5           841.666667   3.670135  0.018140
 20          841.666667   2.069749  0.004829
 ```
+
+Defining a protocol in Python is out of scope for now. Write protocols in Rust and [build a Python package with them](python/README.md#your-own-protocols), which has the same functions.
 
 The rows are those that `--results` writes. The [package's README](python/README.md) covers single runs, errors, both modes, and how to use your own Rust protocols from Python.
 
@@ -254,10 +270,49 @@ In the [measured workload](#in-time-windows) it is 1.4 times as fast as the norm
 The run is refused, with the reason, in these cases:
 
 - A protocol with cycles or messages is not a [`LocalProtocol`](crates/peersim-core/src/local.rs), one that changes only its own node. `AverageED` and [every protocol of the library](crates/peersim-protocols/src/lib.rs) are, `SimpleNewscast` is not.
-- The transport is not a `UniformRandomTransport` with a `mindelay` of at least 1, or an `UnreliableTransport` over one.
+- The transport is not a `UniformRandomTransport` with a `mindelay` of at least 1, or an `UnreliableTransport` or [`FaultyTransport`](#message-loss) over one.
 - It is a cycle-driven run, a traced run, or a run with `PEERSIM_COMPAT=1.0.5`.
 
-Controls and initializers need no change. A control runs before all messages of its time.
+Controls and initializers need no change. A control runs before all messages of its time, unless you [choose otherwise](#controls-and-events-at-the-same-time).
+
+### Controls and events at the same time
+
+In an event-driven run, PeerSim draws a random order for the events of the same time, and a control takes part in it: the first control of the configuration runs before nearly all of them, later ones a little later. An observer can therefore see a state in between. `simulation.control-order` sets a fixed order:
+
+| Value | A control runs |
+| --- | --- |
+| not set | in PeerSim's order. In [time windows](#faster-event-driven-runs), before all events of its time |
+| `first` | before all events of its time |
+| `last` | after all events of its time, also those that were scheduled without delay |
+
+Controls of the same time always run in the order of the configuration. The option changes results, because events then have another order relative to the controls. It works with any `simulation.threads`, but not in cycle-driven runs or with `PEERSIM_COMPAT=1.0.5`. The [documentation of `ControlOrder`](crates/peersim-core/src/engine/mod.rs) has the details.
+
+The control `EventCounter` prints how many messages, timers and cycles the protocols have processed, in total and for each protocol. A message that was [lost](#message-loss) does not count, and a duplicated one counts for each copy that arrives. Your own controls get the numbers from `sim.events_processed()`.
+
+### Message loss
+
+`UnreliableTransport` loses every message with the same probability, as in PeerSim. `FaultyTransport`, which PeerSim does not have, also gives links rates of their own, loses messages in bursts and duplicates them. It stands over another transport:
+
+```properties
+protocol.net FaultyTransport
+protocol.net.transport udp
+# each link has a fixed rate between these
+protocol.net.drop 0.01
+protocol.net.maxdrop 0.05
+# after a message a burst starts with probability 0.002, and ends with 0.1
+protocol.net.burst.start 0.002
+protocol.net.burst.stop 0.1
+protocol.net.duplicate 0.001
+
+# time sent sent_size lost lost_size duplicated duplicated_size
+control.net TrafficObserver
+control.net.protocol net
+control.net.step 1000
+```
+
+All of these are optional. Without them the transport only counts, so it can also show the traffic of a transport that loses nothing. The [parameters](crates/peersim-core/src/components/faults.rs) include a file with the rates of single links. Its random numbers are separate from those of the simulation. In time windows, the other protocols keep the random numbers they have without it only if its name sorts after theirs, or `order.protocol` says so.
+
+In your own components, `sim.traffic(transport_pid)` gives the counts of either transport, and `sim.on_loss(...)` calls a function with every lost message. Messages have a size if their type implements `Event::size`, and can be duplicated if it implements `Event::clone_event`.
 
 ### Crashes and downtime
 
@@ -314,7 +369,7 @@ cargo new mysim && cd mysim
 cargo add --git https://github.com/nitinnat/peersim-rs peersim-core
 ```
 
-This uses the `main` branch. For a fixed version, add `--tag v0.3.0` to `cargo add`. Release v0.1.0 has the old crate names, `pscore` and `psrange`.
+This uses the `main` branch, at the commit that `Cargo.lock` records until you run `cargo update`. To pin a version, add `--tag v0.3.0` or `--rev COMMIT` to `cargo add`, for all `peersim-*` crates the same one. Release v0.1.0 has the old crate names, `pscore` and `psrange`.
 
 You can also write the dependency into `Cargo.toml` yourself:
 
@@ -323,6 +378,8 @@ You can also write the dependency into `Cargo.toml` yourself:
 peersim-core = { git = "https://github.com/nitinnat/peersim-rs" }
 peersim-range = { git = "https://github.com/nitinnat/peersim-rs" } # only for sweeps and checks
 ```
+
+There, a pin is `tag = "v0.3.0"` or `rev = "COMMIT"` next to `git`.
 
 Replace `src/main.rs` with:
 
@@ -384,10 +441,21 @@ For parameter sweeps with your own components:
 - Each point gets a new process. If your components keep nothing in a `static`, set `const REUSE_PROCESS: bool = true` in `impl Components` so that short runs do not spend their time starting processes.
 - Components must not read standard input. It is empty on Linux and macOS, but on Windows a read waits forever.
 
-Three things to know when nodes come and go:
+For setting up experiments:
 
-- The events of a node that is down are dropped. Start its timers again in `on_up`, or let their event type return true from `held_while_down`. The hooks `on_down`, `on_up` and `on_death` get the simulation. Your own controls trigger them with `sim.set_up(node, up)` and `sim.remove_node(i)`, but not with `sim.network.set_up`.
+- Links: `WireRegularRandom` with `protocol` and `k` gives every node exactly `k` random neighbors, in both directions. `WireKOut` gives `k` links out and an uneven number in.
+- Random numbers: `sim.stream("name")` and `sim.node_streams("name")` are streams that follow from the seed, the experiment and the name only. With one for the choice of peers, two variants of a protocol make the same choices whatever else they draw from `sim.rng`. In a sweep every point gets another seed, so to compare variants there, sweep over the seed too: `range.seed random.seed;1:5`.
+- Data: the closures passed to the [`Registry`](crates/peersim-core/src/registry.rs) can hold a dataset that the program has loaded, also in sweeps.
+- Much state per node: leave it empty in the prototype and fill it in an `init` control ([example](crates/peersim-core/src/lib.rs), "Nodes with much state").
+- Node classes: `registry.node("user.MyNode", |_, _| Ok(()))` lets an old configuration name its own `network.node`. Without a program of your own, add `network.node=GeneralNode` to the command line.
+
+To restart a timer, cancel the old one: `sim.add_timer(delay, event, node, pid)` returns a `Timer` for `sim.cancel(timer)`. A `LocalProtocol` uses `ctx.set_timer` and `ctx.cancel`. A cancelled timer changes nothing for the other events. A timer never goes through a transport, so it cannot be lost or duplicated.
+
+Four things to know when nodes come and go:
+
+- The events that are due while their node is down are dropped. Start its timers again in `on_up`, after cancelling the old one, which may not have been due yet. Or let the event type return true from `held_while_down`: such an event waits until the node is up, and a timer can be cancelled as long as it waits. The hooks `on_down`, `on_up` and `on_death` get the simulation. Your own controls trigger them with `sim.set_up(node, up)` and `sim.remove_node(i)`, but not with `sim.network.set_up`.
 - To create a node from inside a protocol, call `sim.clone_node_with(from, pid, self)`. Controls use `sim.clone_node(from)`.
+- `sim.remove_node(i)` moves the last node to index `i`. Keep data per node by `node.slot()`, not by index.
 - Under churn, the stock components reuse the memory of dead nodes that nothing refers to. With your own components, memory grows with every node created until you implement `clone_into` and `node_refs` and set `registry.reuse_slots` after registering them ([conditions](crates/peersim-core/src/sim.rs)).
 
 ## Compatibility

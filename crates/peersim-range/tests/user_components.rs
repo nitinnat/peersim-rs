@@ -2,12 +2,13 @@
 //! Started without one of their names, it tests itself.
 
 use peersim_core::cli::{self, Components};
-use peersim_core::{CdProtocol, Control, NodeId, Pid, Protocol, Registry, Sim, SimResult, SimRng};
+use peersim_core::{CdProtocol, Control, NodeId, Pid, Properties, Protocol, Registry, Sim, SimResult, SimRng};
 use std::io::{stdin, BufRead, BufReader, Read, Write};
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::process::{abort, exit, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 struct Hello;
@@ -40,7 +41,7 @@ impl<R: SimRng> Control<R> for Early {
         Ok(false)
     }
 
-    fn schedule(&mut self) -> Option<Box<dyn Iterator<Item = i64>>> {
+    fn schedule(&mut self, _: &mut Sim<R>) -> Option<Box<dyn Iterator<Item = i64>>> {
         Some(Box::new(std::iter::once(-1)))
     }
 }
@@ -101,6 +102,16 @@ impl<R: SimRng> Control<R> for Probe {
     }
 }
 
+/// Prints the entry of the data for the point.
+struct Data(Arc<[i32]>);
+
+impl<R: SimRng> Control<R> for Data {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        sim.println(format_args!("data {}", self.0[sim.config.get_int("n")? as usize]));
+        Ok(false)
+    }
+}
+
 fn await_file(path: &str) {
     let start = Instant::now();
     while !Path::new(path).exists() {
@@ -119,6 +130,8 @@ impl Components for Mine {
             let does = sim.config.get_string(&format!("{prefix}.does"))?;
             Ok(Box::new(Probe { does, n: sim.config.get_int("n")? }))
         });
+        let data: Arc<[i32]> = (0..5).map(|i| i * i).collect();
+        registry.control("user.Data", move |_, _| Ok(Box::new(Data(Arc::clone(&data)))));
     }
 }
 
@@ -155,6 +168,7 @@ fn main() {
                 stdin_is_empty();
             }
             the_last_point_writes_a_shared_file_last();
+            constructors_with_data_work_in_every_sweep();
             checks();
             check_continues_after_a_bad_schedule();
         }
@@ -288,6 +302,27 @@ fn the_last_point_writes_a_shared_file_last() {
         let path = format!("{}/last.txt", env!("CARGO_TARGET_TMPDIR"));
         assert_eq!(std::fs::read_to_string(path).unwrap(), "8");
     }
+}
+
+fn constructors_with_data_work_in_every_sweep() {
+    let args = ["random.seed=1", "simulation.cycles=1", "network.size=1", "control.d=user.Data", "range.n=n;1:4"];
+    let expected = ["data 1", "data 4", "data 9", "data 16"];
+    let data = |stdout: &str| -> Vec<String> {
+        stdout.lines().filter(|line| line.starts_with("data")).map(String::from).collect()
+    };
+    for command in ["sweep", "sweep-reused"] {
+        let output = start(command, &[&["--jobs", "3"], &args[..]].concat());
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(data(&String::from_utf8(output.stdout).unwrap()), expected);
+    }
+    let mut stdout = String::new();
+    let properties = Properties::from_args(&args, false).unwrap().properties;
+    peersim_range::sweep::points::<Mine>(properties, 3, |point| {
+        stdout += &point.outcome.stdout;
+        ControlFlow::Continue(())
+    })
+    .unwrap();
+    assert_eq!(data(&stdout), expected);
 }
 
 fn checks() {

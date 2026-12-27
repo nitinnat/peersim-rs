@@ -13,12 +13,15 @@ use super::ed::Log;
 use super::team::{Mail, Plan, Report, Team, OVERHEAD, NEVER};
 use super::{Engine, Schedule};
 use crate::components::failures::DelayedFailureDetector;
+use crate::components::faults::{Fate, FaultyTransport, Model, Sender};
 use crate::error::{SimError, SimResult};
 use crate::local::{take_message, Local, LocalCtx, LocalProtocol};
 use crate::network::{FailState, Network, NodeId};
 use crate::protocol::{Cadence, Control, Delivery, Event, Linkable, Pid};
-use crate::sim::{Queued, Sim, SimRng, WhileDown};
-use crate::stream::{NodeRng, Position};
+use crate::sim::{Queued, Sim, SimRng, Taken, WhileDown};
+use crate::stream::{Stream, Position};
+use crate::timer::{Timer, TimersOfNode};
+use crate::traffic::{Loss, Traffic};
 use peersim_javarand::RandomSource;
 use peersim_kernel::prefetch::prefetch;
 use peersim_trace::Tracer;
@@ -104,11 +107,14 @@ pub struct Limits {
 /// Runs the nodes of one protocol. Protocols do not see each other's events, only controls do.
 pub trait Lane<R: SimRng> {
     /// Takes an event that a control or an initializer has scheduled.
-    fn accept(&mut self, time: i64, priority: u32, event: Queued<R>, sim: &Sim<R>) -> SimResult<()>;
+    fn accept(&mut self, taken: Taken<R>, sim: &mut Sim<R>) -> SimResult<()>;
 
     /// Runs all events before `end` and returns the time of the last one. An error comes with
     /// the time of its event.
     fn run(&mut self, sim: &mut Sim<R>, end: i64) -> Result<i64, (i64, SimError)>;
+
+    /// Whether events that were held for a node that is up again have yet to run.
+    fn has_released(&self, network: &Network) -> bool;
 
     fn node_refs(&self, visit: &mut dyn FnMut(NodeId));
 }
@@ -149,6 +155,7 @@ impl<R: SimRng> Windows<R> {
         mut self,
         sim: &mut Sim<R>,
         controls: &mut [(Box<dyn Control<R>>, Schedule)],
+        controls_last: bool,
         log: &mut Log,
     ) -> SimResult<()> {
         loop {
@@ -160,16 +167,25 @@ impl<R: SimRng> Windows<R> {
             });
             let times = controls.iter().map(|(_, schedule)| schedule.next);
             let control = times.filter(|time| (0..self.endtime).contains(time)).min();
-            self.run_until(sim, control.unwrap_or(self.endtime))?;
+            let end = control.map_or(self.endtime, |time| time + i64::from(controls_last));
+            self.run_until(sim, end)?;
             let Some(time) = control else {
                 log.report(sim.time());
-                eprintln!("EDSimulator: queue is empty, quitting at time {}", sim.time());
+                progress!("EDSimulator: queue is empty, quitting at time {}", sim.time());
                 return Ok(());
             };
             log.report(time);
             sim.state.clock.set_time(time);
             for (control, schedule) in &mut *controls {
                 if schedule.next == time {
+                    // the controls before this one may have scheduled events without delay, or
+                    // brought back nodes for which events were held
+                    let released = |lane: &Box<dyn Lane<R>>| lane.has_released(&sim.network);
+                    if controls_last && (sim.queue_len() > 0 || self.lanes.iter().flatten().any(released)) {
+                        self.accept(sim)?;
+                        self.run_until(sim, end)?;
+                        sim.state.clock.set_time(time);
+                    }
                     if control.execute(sim)? {
                         return Ok(());
                     }
@@ -180,18 +196,18 @@ impl<R: SimRng> Windows<R> {
     }
 
     fn accept(&mut self, sim: &mut Sim<R>) -> SimResult<()> {
-        for (time, priority, event) in sim.take_queue() {
-            let Some((_, pid)) = event.target() else {
+        for taken in sim.take_queue() {
+            let Some((_, pid)) = taken.event.target() else {
                 continue;
             };
             let Some(Some(lane)) = self.lanes.get_mut(pid) else {
                 return Err(SimError::illegal_argument(format!(
                     "Protocol {} does not implement EDProtocol; class {}",
                     sim.protocols.get(pid)?.java_class(),
-                    event.java_class()
+                    taken.event.java_class()
                 )));
             };
-            lane.accept(time, priority, event, sim)?;
+            lane.accept(taken, sim)?;
         }
         Ok(())
     }
@@ -211,9 +227,11 @@ impl<R: SimRng> Windows<R> {
     }
 }
 
-enum What<M> {
+pub(crate) enum What<M> {
     Cycle(Cadence, WhileDown),
     Message(M),
+    /// The node has the message, unless the timer was cancelled.
+    Timer(u64),
     Taken,
 }
 
@@ -222,12 +240,12 @@ enum What<M> {
 /// order of the nodes.
 type Key = (i64, u64, u32);
 
-struct Due<M> {
+pub(crate) struct Due<M> {
     time: i64,
     order: u64,
     draws: u32,
     node: NodeId,
-    what: What<M>,
+    pub what: What<M>,
 }
 
 impl<M> Due<M> {
@@ -310,6 +328,12 @@ impl<M> Calendar<M> {
         }
     }
 
+    /// Goes back to the window of `time`, which may have run to its end when a control schedules an
+    /// event without delay. Later windows have not run.
+    fn reopen(&mut self, time: i64) {
+        self.now = self.now.min(time / self.length);
+    }
+
     fn recycle(&mut self, mut events: Vec<Due<M>>) {
         // or in time every buffer would be as large as the fullest window needs
         if events.capacity() <= 4 * events.len() {
@@ -379,25 +403,39 @@ impl<M> Calendar<M> {
 }
 
 /// What a protocol asks of its transport, with the layers of transports resolved.
-#[derive(Clone, Copy)]
 struct Route {
     min: i64,
     range: i64,
-    /// The probability that a message is not lost.
-    kept: f64,
+    /// What a message goes through first.
+    layers: Vec<Layer>,
+}
+
+enum Layer {
+    /// Transports one over the other that lose messages at random. One draw decides for all of
+    /// them: each has the probability that a message gets through it and those before it.
+    Random(Vec<(Pid, f64)>),
+    /// A [`FaultyTransport`], and its place among those of the route.
+    Faulty(Pid, usize),
 }
 
 impl Route {
     fn of<R: SimRng>(sim: &Sim<R>, transport: Pid) -> SimResult<Self> {
-        let mut kept = 1.0;
+        let mut layers = Vec::new();
+        let mut faulty = 0;
         let mut pid = transport;
         for _ in 0..sim.protocols.len() {
+            if let Ok(transport) = sim.protocols.column::<FaultyTransport>(pid) {
+                layers.push(Layer::Faulty(pid, faulty));
+                faulty += 1;
+                pid = transport.over;
+                continue;
+            }
             match sim.protocols.get(pid)?.delivery() {
                 Some(Delivery::Uniform { min, max }) if min >= 1 => {
                     return Ok(Route {
                         min,
                         range: max - min + 1,
-                        kept,
+                        layers,
                     });
                 }
                 Some(Delivery::Uniform { min, .. }) => {
@@ -408,7 +446,14 @@ impl Route {
                     ));
                 }
                 Some(Delivery::Lossy { loss, over }) => {
-                    kept *= 1.0 - f64::from(loss);
+                    let kept = 1.0 - f64::from(loss);
+                    match layers.last_mut() {
+                        Some(Layer::Random(transports)) => {
+                            let before = transports.last().map_or(1.0, |&(_, kept)| kept);
+                            transports.push((pid, before * kept));
+                        }
+                        _ => layers.push(Layer::Random(vec![(pid, kept)])),
+                    }
                     pid = over;
                 }
                 None => {
@@ -422,6 +467,22 @@ impl Route {
         }
         Err(refuse(sim, transport, "is a transport over itself"))
     }
+
+    fn faulty(&self) -> impl Iterator<Item = Pid> + '_ {
+        self.layers.iter().filter_map(|layer| match layer {
+            Layer::Faulty(pid, _) => Some(*pid),
+            Layer::Random(_) => None,
+        })
+    }
+}
+
+/// A message that a transport has lost, for the hook.
+struct Lost<M> {
+    time: i64,
+    transport: Pid,
+    src: NodeId,
+    dest: NodeId,
+    message: M,
 }
 
 /// What all nodes read during a window.
@@ -429,8 +490,12 @@ struct Shared<'a, M> {
     network: &'a Network,
     /// The error is for a handler that needs what the configuration lacks.
     links: Result<&'a (dyn Linkable + Sync), &'a SimError>,
-    route: Result<Route, &'a SimError>,
     detector: Result<Option<&'a DelayedFailureDetector>, &'a SimError>,
+    route: Result<&'a Route, &'a SimError>,
+    /// Of the [`Layer::Faulty`] of the route.
+    models: Vec<&'a Model>,
+    /// Whether a hook wants the lost messages.
+    keep_lost: bool,
     seed: i64,
     pid: u8,
     endtime: i64,
@@ -508,6 +573,7 @@ struct Progress {
     key: Key,
     /// The time of the last event.
     last: i64,
+    processed: u64,
     failure: Option<Failure>,
 }
 
@@ -536,8 +602,16 @@ struct Part<M> {
     /// The nodes of the events in a window, each with the place of the event below it.
     order: Vec<u64>,
     /// See [`NodeLane`].
-    held: Vec<Due<M>>,
+    held: Vec<NodeId>,
+    /// By transport, since the team started.
+    traffic: Vec<Own<Traffic>>,
+    lost: Vec<Lost<M>>,
 }
+
+/// Keeps what belongs to one thread off the cache lines of the others.
+#[derive(Clone, Copy, Default)]
+#[repr(align(128))]
+struct Own<T>(T);
 
 impl<M> Part<M> {
     fn new(calendar: Calendar<M>, parts: usize) -> Self {
@@ -548,6 +622,8 @@ impl<M> Part<M> {
             slots: 0..0,
             order: Vec::new(),
             held: Vec::new(),
+            traffic: Vec::new(),
+            lost: Vec::new(),
         }
     }
 
@@ -571,9 +647,14 @@ struct Shard<'a, P: LocalProtocol> {
     /// By slot, from the first one of the part.
     nodes: &'a mut [P::Node],
     positions: &'a mut [Position],
+    timers: &'a mut [TimersOfNode<P::Message>],
+    /// By [`Layer::Faulty`] of the route, then like `nodes`.
+    senders: Vec<&'a mut [Sender]>,
     part: &'a mut Part<P::Message>,
     /// The time of the last event.
     last: i64,
+    /// How many events the protocol has processed.
+    processed: u64,
     failure: Option<Failure>,
 }
 
@@ -629,6 +710,7 @@ impl<P: LocalProtocol> Shard<'_, P> {
             start: 0,
             key: (0, 0, 0),
             last: self.last,
+            processed: 0,
             failure: None,
         };
         while progress.start < order.len() {
@@ -640,6 +722,7 @@ impl<P: LocalProtocol> Shard<'_, P> {
         }
         self.part.order = order;
         self.last = progress.last;
+        self.processed += progress.processed;
         self.failure = progress.failure;
     }
 
@@ -677,19 +760,35 @@ impl<P: LocalProtocol> Shard<'_, P> {
                 node,
                 time: 0,
                 end,
-                rng: NodeRng::new(self.shared.seed, self.shared.pid, self.positions[slot]),
+                processed: 0,
+                rng: Stream::new(self.shared.seed, self.shared.pid, self.positions[slot]),
+                senders: &mut self.senders,
                 part: self.part,
+                timers: &mut self.timers[slot],
                 soon: &mut soon,
             };
             loop {
                 let sooner = ctx.soon.first_key_value().map(|(&key, _)| key);
-                let (key, what) = match own.next_if(|&i| sooner.is_none_or(|key| events[i].key() < key)) {
+                let (key, mut what) = match own.next_if(|&i| sooner.is_none_or(|key| events[i].key() < key)) {
                     Some(i) => (events[i].key(), std::mem::replace(&mut events[i].what, What::Taken)),
                     None => match ctx.soon.pop_first() {
                         Some(due) => due,
                         None => break,
                     },
                 };
+                if let What::Timer(id) = what {
+                    let Some(timers) = ctx.timers.as_mut() else {
+                        continue;
+                    };
+                    let is_down = self.shared.network.fail_state(node) == FailState::Down;
+                    // one that is held stays a timer, so that it can still be cancelled
+                    if !is_down || !timers.get(id).is_some_and(Event::held_while_down) {
+                        match timers.take(id) {
+                            Some(message) => what = What::Message(message),
+                            None => continue,
+                        }
+                    }
+                }
                 progress.key = key;
                 progress.last = progress.last.max(key.0);
                 ctx.time = key.0;
@@ -699,6 +798,7 @@ impl<P: LocalProtocol> Shard<'_, P> {
                     break;
                 }
             }
+            progress.processed += ctx.processed;
             self.positions[slot] = ctx.rng.position();
         }
     }
@@ -710,7 +810,7 @@ fn run_event<P: LocalProtocol>(
     state: &mut P::Node,
     key: Key,
     what: What<P::Message>,
-    ctx: &mut WindowCtx<'_, P::Message>,
+    ctx: &mut WindowCtx<'_, '_, P::Message>,
 ) -> SimResult<()> {
     if ctx.node == NodeId::PROTOTYPE {
         return Ok(());
@@ -719,11 +819,14 @@ fn run_event<P: LocalProtocol>(
     let up = fail_state == FailState::Ok;
     match what {
         What::Taken => {}
+        // `run_nodes` turns the others into their messages
+        What::Timer(_) => ctx.hold(key, what),
         What::Message(message) => {
             if up {
+                ctx.processed += 1;
                 protocol.message(state, message, ctx)?;
             } else if fail_state == FailState::Down && message.held_while_down() {
-                ctx.part.held.push(Due::new(key, ctx.node, What::Message(message)));
+                ctx.hold(key, What::Message(message));
             }
         }
         What::Cycle(mut cadence, while_down) => {
@@ -731,6 +834,7 @@ fn run_event<P: LocalProtocol>(
                 return Ok(());
             }
             if up || while_down.execute {
+                ctx.processed += 1;
                 protocol.cycle(state, ctx)?;
             }
             if let (Some((step, until)), true) = (ctx.shared.schedule, up || while_down.reschedule) {
@@ -744,19 +848,112 @@ fn run_event<P: LocalProtocol>(
     Ok(())
 }
 
-struct WindowCtx<'a, M> {
+struct WindowCtx<'a, 's, M> {
     shared: &'a Shared<'a, M>,
     node: NodeId,
     time: i64,
     /// Of the window.
     end: i64,
-    rng: NodeRng,
+    processed: u64,
+    rng: Stream,
+    senders: &'a mut [&'s mut [Sender]],
     part: &'a mut Part<M>,
+    timers: &'a mut TimersOfNode<M>,
     /// Events that the node has scheduled for itself in this window.
     soon: &'a mut BTreeMap<Key, What<M>>,
 }
 
-impl<M: Event> WindowCtx<'_, M> {
+impl<M: Event> WindowCtx<'_, '_, M> {
+    /// As in [`Sim`].
+    #[inline]
+    fn is_before_end(&self, delay: i64) -> bool {
+        self.shared.endtime - self.time > delay
+    }
+
+    /// Keeps an event until the node is up.
+    #[cold]
+    fn hold(&mut self, key: Key, what: What<M>) {
+        let held = &mut self.timers.get_or_insert_default().held;
+        if held.is_empty() {
+            self.part.held.push(self.node);
+        }
+        held.push(Due::new(key, self.node, what));
+    }
+
+    #[inline]
+    fn deliver(&mut self, route: &Route, to: NodeId, message: M) -> SimResult<()> {
+        let delay = if route.range == 1 {
+            route.min
+        } else {
+            route.min + self.rng.next_long_bound(route.range)
+        };
+        self.schedule(to, delay, What::Message(message))
+    }
+
+    /// Sends `message` through `layers`, the last ones of `route`.
+    fn pass(&mut self, route: &Route, layers: &[Layer], to: NodeId, message: M) -> SimResult<()> {
+        let Some((layer, below)) = layers.split_first() else {
+            return self.deliver(route, to, message);
+        };
+        let size = message.size();
+        match layer {
+            Layer::Random(transports) => {
+                if let Some(transport) = self.lost_at(transports, size) {
+                    self.lose(transport, to, message);
+                    return Ok(());
+                }
+            }
+            &Layer::Faulty(transport, i) => {
+                let network = self.shared.network;
+                let sender = &mut self.senders[i][self.node.slot() - self.part.slots.start];
+                let fate = self.shared.models[i].fate(
+                    sender,
+                    self.shared.pid.into(),
+                    network.id(self.node),
+                    network.id(to),
+                );
+                self.part.traffic[transport].0.sent.add(size);
+                match fate {
+                    Fate::Lost => {
+                        self.lose(transport, to, message);
+                        return Ok(());
+                    }
+                    Fate::Once => {}
+                    Fate::Twice => {
+                        let event: &dyn Event = &message;
+                        let copy = event.duplicate()?.downcast::<M>()?;
+                        self.part.traffic[transport].0.duplicated.add(size);
+                        self.pass(route, below, to, message)?;
+                        return self.pass(route, below, to, *copy);
+                    }
+                }
+            }
+        }
+        self.pass(route, below, to, message)
+    }
+
+    /// Counts a message in the transports that it reaches, and returns the one that loses it.
+    #[inline]
+    fn lost_at(&mut self, transports: &[(Pid, f64)], size: u64) -> Option<Pid> {
+        let kept = transports.last().map_or(1.0, |&(_, kept)| kept);
+        let draw = if kept < 1.0 { self.rng.next_double() } else { 0.0 };
+        for &(transport, kept) in transports {
+            self.part.traffic[transport].0.sent.add(size);
+            if draw >= kept {
+                return Some(transport);
+            }
+        }
+        None
+    }
+
+    fn lose(&mut self, transport: Pid, dest: NodeId, message: M) {
+        self.part.traffic[transport].0.lost.add(message.size());
+        if self.shared.keep_lost {
+            let (time, src) = (self.time, self.node);
+            self.part.lost.push(Lost { time, transport, src, dest, message });
+        }
+    }
+
     #[inline]
     fn schedule(&mut self, node: NodeId, delay: i64, what: What<M>) -> SimResult<()> {
         if delay < 0 {
@@ -765,8 +962,7 @@ impl<M: Event> WindowCtx<'_, M> {
                 self.shared.pid
             )));
         }
-        // as in `Sim::schedule`
-        if self.shared.endtime - self.time <= delay {
+        if !self.is_before_end(delay) {
             return Ok(());
         }
         let time = self.time + delay;
@@ -783,8 +979,8 @@ impl<M: Event> WindowCtx<'_, M> {
     }
 }
 
-impl<M: Event> LocalCtx<M> for WindowCtx<'_, M> {
-    type Rng = NodeRng;
+impl<M: Event> LocalCtx<M> for WindowCtx<'_, '_, M> {
+    type Rng = Stream;
 
     fn time(&self) -> i64 {
         self.time
@@ -799,7 +995,7 @@ impl<M: Event> LocalCtx<M> for WindowCtx<'_, M> {
         self.shared.network
     }
 
-    fn rng(&mut self) -> &mut NodeRng {
+    fn rng(&mut self) -> &mut Stream {
         &mut self.rng
     }
 
@@ -824,16 +1020,19 @@ impl<M: Event> LocalCtx<M> for WindowCtx<'_, M> {
 
     #[inline]
     fn send(&mut self, to: NodeId, message: M) -> SimResult<()> {
-        let Route { min, range, kept } = self.shared.route.map_err(SimError::clone)?;
-        if kept < 1.0 && self.rng.next_double() >= kept {
-            return Ok(());
+        let route = self.shared.route.map_err(SimError::clone)?;
+        match &route.layers[..] {
+            [] => {}
+            // the usual case, without the cost of a call
+            [Layer::Random(transports)] => {
+                if let Some(transport) = self.lost_at(transports, message.size()) {
+                    self.lose(transport, to, message);
+                    return Ok(());
+                }
+            }
+            layers => return self.pass(route, layers, to, message),
         }
-        let delay = if range == 1 {
-            min
-        } else {
-            min + self.rng.next_long_bound(range)
-        };
-        self.schedule(to, delay, What::Message(message))
+        self.deliver(route, to, message)
     }
 
     fn send_self(&mut self, delay: i64, message: M) -> SimResult<()> {
@@ -846,6 +1045,21 @@ impl<M: Event> LocalCtx<M> for WindowCtx<'_, M> {
             Some(detector) => detector.suspects(self.node, peer, self.time, network),
             None => !network.is_up(peer),
         })
+    }
+
+    fn set_timer(&mut self, delay: i64, message: M) -> SimResult<Timer> {
+        if delay < 0 || !self.is_before_end(delay) {
+            self.send_self(delay, message)?;
+            return Ok(Timer::never(self.node, self.shared.pid.into()));
+        }
+        let id = self.timers.get_or_insert_default().add(message);
+        self.schedule(self.node, delay, What::Timer(id))?;
+        Ok(Timer { id, node: self.node, pid: self.shared.pid })
+    }
+
+    fn cancel(&mut self, timer: Timer) -> bool {
+        (timer.node, timer.pid) == (self.node, self.shared.pid)
+            && self.timers.as_mut().and_then(|timers| timers.take(timer.id)).is_some()
     }
 }
 
@@ -863,12 +1077,19 @@ pub(crate) struct NodeLane<P: LocalProtocol> {
     plan: Plan,
     /// By slot.
     positions: Vec<Position>,
+    /// By [`Layer::Faulty`] of the route, then by slot. Only here while the lane runs.
+    senders: Vec<Vec<Sender>>,
+    /// Since the lane started to run.
+    traffic: Vec<Traffic>,
+    lost: Vec<Lost<P::Message>>,
     /// `Network::created` when `positions` was up to date.
     created: i64,
     /// Events accepted from controls.
     accepted: u32,
-    /// Events that wait for a node that is down, see [`Event::held_while_down`].
-    held: Vec<Due<P::Message>>,
+    /// The nodes that were down when an event came that waits for them. `NodeTimers` has the events.
+    held: Vec<NodeId>,
+    /// How many events the protocol has processed since [`Sim`] was told.
+    processed: u64,
 }
 
 impl<P: LocalProtocol> NodeLane<P> {
@@ -883,6 +1104,7 @@ impl<P: LocalProtocol> NodeLane<P> {
             Ok(transport) => Ok(Route::of(sim, transport)?),
             Err(error) => Err(error),
         };
+        let faulty = route.as_ref().map_or(0, |route| route.faulty().count());
         // without messages between nodes, one window can hold the whole run
         let length = route.as_ref().map_or(limits.endtime.max(1), |route| route.min);
         Ok(NodeLane {
@@ -897,17 +1119,26 @@ impl<P: LocalProtocol> NodeLane<P> {
             mail: Mail::new(1),
             plan: Plan::new(limits.threads, limits.overhead, limits.timed),
             positions: Vec::new(),
+            senders: vec![Vec::new(); faulty],
+            traffic: vec![Traffic::default(); sim.protocols.len()],
+            lost: Vec::new(),
             created: -1,
             accepted: 0,
             held: Vec::new(),
+            processed: 0,
         })
     }
 
     /// Lets the events go that were held for nodes that are up again.
-    fn release(&mut self, now: i64, network: &Network) {
-        let held = self.held.extract_if(.., |due| network.fail_state(due.node) != FailState::Down);
-        for due in held.filter(|due| network.is_up(due.node)) {
-            self.parts[self.owners.of(due.node.slot())].calendar.push(Due { time: now, ..due });
+    fn release(&mut self, timers: &mut [TimersOfNode<P::Message>], now: i64, network: &Network) {
+        for node in self.held.extract_if(.., |&mut node| network.fail_state(node) != FailState::Down) {
+            // a dead node has none left
+            let held = timers[node.slot()].as_mut().map(|timers| std::mem::take(&mut timers.held));
+            let calendar = &mut self.parts[self.owners.of(node.slot())].calendar;
+            calendar.reopen(now);
+            for due in held.unwrap_or_default() {
+                calendar.push(Due { time: now, ..due });
+            }
         }
     }
 
@@ -918,7 +1149,8 @@ impl<P: LocalProtocol> NodeLane<P> {
         sim: &Sim<R>,
         end: i64,
     ) -> SimResult<Result<i64, (i64, SimError)>> {
-        self.update_positions(&sim.network);
+        self.update_nodes(&sim.network, &mut column.timers);
+        self.release(&mut column.timers, sim.time(), &sim.network);
         let last_window = (end - 1).div_euclid(self.length);
         let mut last = 0;
         loop {
@@ -957,7 +1189,10 @@ impl<P: LocalProtocol> NodeLane<P> {
         let events = || self.parts.iter().flat_map(|part| part.calendar.events());
         let pending = events().count();
         self.owners = Owners::new(parts, slots, events().map(|due| due.node));
-        let new = |_| Part::new(self.parts[0].calendar.empty_copy(), parts);
+        let mut calendar = self.parts[0].calendar.empty_copy();
+        // only some parts may have gone back to an earlier window
+        calendar.now = self.parts.iter().map(|part| part.calendar.now).min().unwrap_or(0);
+        let new = |_| Part::new(calendar.empty_copy(), parts);
         let mut split: Vec<Part<_>> = (0..parts).map(new).collect();
         for part in &mut self.parts {
             for due in part.calendar.drain() {
@@ -986,13 +1221,17 @@ impl<P: LocalProtocol> NodeLane<P> {
             },
             Err(error) => Err(error),
         };
+        let faulty = self.route.iter().flat_map(Route::faulty);
+        let models = faulty.map(|pid| Ok(&sim.protocols.column::<FaultyTransport>(pid)?.model));
         let schedules = sim.cd_schedules.as_ref();
         let detector = sim.detector(self.pid);
         let shared = Shared {
             network: &sim.network,
             links,
-            route: self.route.as_ref().copied(),
             detector: detector.as_ref().copied(),
+            route: self.route.as_ref(),
+            models: models.collect::<SimResult<_>>()?,
+            keep_lost: sim.loss_hook.is_some(),
             seed: self.seed,
             pid: self.pid as u8,
             endtime: self.endtime,
@@ -1005,22 +1244,29 @@ impl<P: LocalProtocol> NodeLane<P> {
         let slots = sim.network.slots();
         let mut nodes = &mut column.nodes[..];
         let mut positions = &mut self.positions[..];
+        let mut timers = &mut column.timers[..];
+        let mut senders: Vec<_> = self.senders.iter_mut().map(|senders| &mut senders[..]).collect();
         let mut start = 0;
         let mut shards = Vec::with_capacity(self.parts.len());
         for (index, part) in self.parts.iter_mut().enumerate() {
+            part.traffic.resize(self.traffic.len(), Own::default());
             part.slots = start..self.owners.end(index, slots).max(start);
             start = part.slots.end;
-            let (own_nodes, own_positions);
+            let (own_nodes, own_positions, own_timers);
             (own_nodes, nodes) = nodes.split_at_mut(part.slots.len());
             (own_positions, positions) = positions.split_at_mut(part.slots.len());
+            (own_timers, timers) = timers.split_at_mut(part.slots.len());
             shards.push(Shard {
                 index,
                 shared: &shared,
                 protocol: &column.protocol,
                 nodes: own_nodes,
                 positions: own_positions,
+                timers: own_timers,
+                senders: senders.iter_mut().filter_map(|rest| rest.split_off_mut(..part.slots.len())).collect(),
                 part,
                 last: 0,
+                processed: 0,
                 failure: None,
             });
         }
@@ -1029,25 +1275,61 @@ impl<P: LocalProtocol> NodeLane<P> {
         } else {
             work(&mut shards, team);
         }
+        self.processed += shards.iter().map(|shard| shard.processed).sum::<u64>();
         let ended = shards.into_iter().fold((0, None), |(last, failure), shard| {
             (last.max(shard.last), first_failure(failure, shard.failure))
         });
         for part in &mut self.parts {
             self.held.append(&mut part.held);
+            for (total, Own(traffic)) in self.traffic.iter_mut().zip(part.traffic.drain(..)) {
+                total.merge(traffic);
+            }
+            self.lost.append(&mut part.lost);
         }
         Ok(ended)
     }
 
-    fn update_positions(&mut self, network: &Network) {
+    /// Gets the senders from the transports, or gives them back.
+    fn swap_senders<R: SimRng>(&mut self, sim: &mut Sim<R>) -> SimResult<()> {
+        for (pid, senders) in self.route.iter().flat_map(Route::faulty).zip(&mut self.senders) {
+            let transport = sim.protocols.column_mut::<FaultyTransport>(pid)?;
+            std::mem::swap(transport.senders(self.pid), senders);
+        }
+        Ok(())
+    }
+
+    fn report_traffic<R: SimRng>(&mut self, sim: &mut Sim<R>) {
+        for (total, traffic) in sim.protocols.traffic.iter_mut().zip(&mut self.traffic) {
+            let traffic = std::mem::take(traffic);
+            if let Some(total) = total {
+                total.merge(traffic);
+            }
+        }
+        // the losses of one node are in order already
+        self.lost.sort_by_key(|lost| (lost.time, sim.network.id(lost.src)));
+        if let Some(hook) = &mut sim.loss_hook {
+            for Lost { time, transport, src, dest, message } in self.lost.drain(..) {
+                let (pid, network) = (self.pid, &sim.network);
+                hook(&Loss { time, transport, src, dest, pid, event: &message, network });
+            }
+        }
+    }
+
+    /// Starts what belongs to a node anew where a slot has a new one.
+    fn update_nodes(&mut self, network: &Network, timers: &mut Vec<TimersOfNode<P::Message>>) {
         if self.created == network.created() {
             return;
         }
         self.created = network.created();
         self.positions.resize(network.slots(), Position { id: -1, draws: 0 });
-        for (slot, position) in self.positions.iter_mut().enumerate() {
+        timers.resize_with(network.slots(), || None);
+        for (slot, (position, timers)) in self.positions.iter_mut().zip(timers).enumerate() {
             let id = network.id(NodeId(slot as u32));
             if position.id != id {
                 *position = Position { id, draws: 0 };
+                if let Some(timers) = timers {
+                    timers.clear();
+                }
             }
         }
     }
@@ -1073,9 +1355,10 @@ fn run_threads<P: LocalProtocol>(shards: &mut [Shard<'_, P>], team: &Team) -> Si
 }
 
 impl<R: SimRng, P: LocalProtocol> Lane<R> for NodeLane<P> {
-    fn accept(&mut self, time: i64, priority: u32, event: Queued<R>, sim: &Sim<R>) -> SimResult<()> {
+    fn accept(&mut self, taken: Taken<R>, sim: &mut Sim<R>) -> SimResult<()> {
+        let Taken { time, priority, event, timer } = taken;
         let (node, what) = match event {
-            Queued::Control(_) => return Ok(()),
+            Queued::Control(_) | Queued::Timer { .. } => return Ok(()),
             Queued::NextCycle { event, node, while_down, .. } => {
                 let cadence = event.cadence().ok_or_else(|| {
                     let class = event.java_class();
@@ -1084,28 +1367,49 @@ impl<R: SimRng, P: LocalProtocol> Lane<R> for NodeLane<P> {
                 (node, What::Cycle(cadence, while_down))
             }
             Queued::Message { event, node, .. } => match take_message(event, &mut Vec::new())? {
-                Some(message) => (node, What::Message(message)),
                 None => return Ok(()),
+                Some(message) => match timer {
+                    None => (node, What::Message(message)),
+                    Some(id) => {
+                        let column = sim.protocols.column_mut::<Local<P>>(self.pid)?;
+                        self.update_nodes(&sim.network, &mut column.timers);
+                        column.timers[node.slot()].get_or_insert_default().insert(id, message);
+                        (node, What::Timer(id))
+                    }
+                },
             },
         };
         // no node has this sender
         let order = u64::from(priority) << 32 | u64::from(u32::MAX);
         let key = (time, order, self.accepted);
         self.accepted = self.accepted.wrapping_add(1);
-        self.parts[self.owners.of(node.slot())].calendar.push(Due::new(key, node, what));
+        let calendar = &mut self.parts[self.owners.of(node.slot())].calendar;
+        calendar.reopen(time);
+        calendar.push(Due::new(key, node, what));
         Ok(())
     }
 
     fn run(&mut self, sim: &mut Sim<R>, end: i64) -> Result<i64, (i64, SimError)> {
-        if !self.held.is_empty() {
-            self.release(sim.time(), &sim.network);
-        }
-        sim.with_column(self.pid, |column: &mut Local<P>, sim| self.run_until(column, sim, end))
-            .unwrap_or_else(|error| Err((0, error)))
+        let mut run = |sim: &mut Sim<R>| {
+            self.swap_senders(sim)?;
+            let slots = sim.network.slots();
+            self.senders.iter_mut().for_each(|senders| senders.resize(slots, Sender::NEW));
+            let ended = sim.with_column(self.pid, |column: &mut Local<P>, sim| self.run_until(column, sim, end))?;
+            self.swap_senders(sim)?;
+            self.report_traffic(sim);
+            sim.count_events(self.pid, std::mem::take(&mut self.processed));
+            Ok(ended)
+        };
+        run(sim).unwrap_or_else(|error| Err((0, error)))
+    }
+
+    fn has_released(&self, network: &Network) -> bool {
+        self.held.iter().any(|&node| network.is_up(node))
     }
 
     fn node_refs(&self, visit: &mut dyn FnMut(NodeId)) {
-        for due in self.parts.iter().flat_map(|part| part.calendar.events()).chain(&self.held) {
+        self.held.iter().copied().for_each(&mut *visit);
+        for due in self.parts.iter().flat_map(|part| part.calendar.events()) {
             visit(due.node);
             if let What::Message(message) = &due.what {
                 message.node_refs(visit);
@@ -1118,10 +1422,14 @@ impl<R: SimRng, P: LocalProtocol> Lane<R> for NodeLane<P> {
 mod tests {
     use super::*;
     use crate::engine::{cd, run_initializers};
+    use crate::sim::Priorities;
     use crate::{Config, Properties, Registry};
     use peersim_javarand::JavaRandom;
     use peersim_kernel::Heap;
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
+    #[derive(Clone)]
     struct Hello {
         value: u64,
         /// Who gets the answer.
@@ -1137,9 +1445,17 @@ mod tests {
             self.sender.into_iter().for_each(visit);
         }
 
-        /// Of the timers, those from `on_up` are not.
+        /// Some timers and some messages.
         fn held_while_down(&self) -> bool {
-            self.sender.is_none() && self.value == 0
+            self.value % 5 < 2
+        }
+
+        fn size(&self) -> u64 {
+            self.value % 10
+        }
+
+        fn clone_event(&self) -> Option<Box<dyn Event>> {
+            Some(Box::new(self.clone()))
         }
     }
 
@@ -1155,7 +1471,8 @@ mod tests {
     }
 
     impl LocalProtocol for Rough {
-        type Node = u64;
+        /// With the last timer, which may have fired, or belong to the node this one is a copy of.
+        type Node = (u64, Option<Timer>);
         type Message = Hello;
         const CYCLES: bool = true;
 
@@ -1163,8 +1480,13 @@ mod tests {
             "user.Rough"
         }
 
-        fn cycle(&self, state: &mut u64, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+        fn cycle(&self, (state, timer): &mut (u64, Option<Timer>), ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
             mix(state, ctx.time() as u64);
+            if ctx.rng().next_int_bound(3) > 0 {
+                let delay = ctx.rng().next_long_bound(300);
+                let sender = timer.map(|timer| timer.node);
+                *timer = Some(ctx.set_timer(delay, Hello { value: 1, sender })?);
+            }
             let sender = Some(ctx.node());
             match ctx.random_neighbor()? {
                 Some(peer) => ctx.send(peer, Hello { value: *state, sender }),
@@ -1172,9 +1494,12 @@ mod tests {
             }
         }
 
-        fn message(&self, state: &mut u64, message: Hello, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+        fn message(&self, (state, timer): &mut (u64, Option<Timer>), message: Hello, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
             mix(state, ctx.time() as u64);
             mix(state, message.value);
+            if message.value % 3 == 0 {
+                mix(state, timer.is_some_and(|timer| ctx.cancel(timer)).into());
+            }
             if self.fails != "never" && ctx.time() >= self.from && ctx.rng().next_int_bound(20) == 0 {
                 let place = format!("node {} at {}", ctx.network().id(ctx.node()), ctx.time());
                 match self.fails.as_str() {
@@ -1191,21 +1516,28 @@ mod tests {
             Ok(())
         }
 
-        fn on_down(&self, state: &mut u64, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+        fn on_down(&self, (state, timer): &mut (u64, Option<Timer>), ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
             mix(state, ctx.time() as u64);
+            if *state % 4 == 0 {
+                mix(state, timer.is_some_and(|timer| ctx.cancel(timer)).into());
+            }
             match ctx.random_neighbor()? {
                 Some(peer) => ctx.send(peer, Hello { value: *state, sender: None }),
                 None => Ok(()),
             }
         }
 
-        fn on_up(&self, state: &mut u64, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+        fn on_up(&self, (state, timer): &mut (u64, Option<Timer>), ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
             mix(state, ctx.rng().next_long() as u64);
-            ctx.send_self(3, Hello { value: 1, sender: None })
+            if *state % 2 == 0 {
+                mix(state, timer.is_some_and(|timer| ctx.cancel(timer)).into());
+            }
+            *timer = Some(ctx.set_timer((*state % 4) as i64, Hello { value: *state % 7, sender: None })?);
+            Ok(())
         }
 
-        fn on_death(&self, state: &mut u64, ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
-            self.on_down(state, ctx)
+        fn on_death(&self, node: &mut (u64, Option<Timer>), ctx: &mut impl LocalCtx<Hello>) -> SimResult<()> {
+            self.on_down(node, ctx)
         }
     }
 
@@ -1214,6 +1546,30 @@ mod tests {
     impl<R: SimRng> Control<R> for Stop {
         fn execute(&mut self, _: &mut Sim<R>) -> SimResult<bool> {
             Ok(self.0)
+        }
+    }
+
+    /// Sends to some nodes without delay, sets a timer and cancels the one of another node.
+    struct Poke;
+
+    impl<R: SimRng> Control<R> for Poke {
+        fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+            let pid = sim.config.lookup_pid("v")? as Pid;
+            for _ in 0..3 {
+                let [a, b, c] = [0; 3].map(|_| sim.network.get(sim.rng.next_int_bound(sim.network.size() as i32) as usize));
+                sim.add_event(0, Box::new(Hello { value: 2, sender: Some(b) }), a, pid)?;
+                let delay = sim.rng.next_long_bound(100);
+                let timer = sim.add_timer(delay, Box::new(Hello { value: 4, sender: Some(a) }), b, pid)?;
+                let nodes = sim.protocols.column_mut::<Local<Rough>>(pid)?;
+                nodes.node_mut(b).1 = Some(timer);
+                if let Some(timer) = nodes.node(c).1 {
+                    let cancelled = sim.cancel(timer);
+                    assert!(!sim.cancel(timer));
+                    let state = &mut sim.protocols.column_mut::<Local<Rough>>(pid)?.node_mut(c).0;
+                    mix(state, cancelled.into());
+                }
+            }
+            Ok(false)
         }
     }
 
@@ -1226,6 +1582,10 @@ mod tests {
         nodes: Vec<(i64, u64)>,
         created: i64,
         slots: usize,
+        processed: u64,
+        traffic: Vec<Option<Traffic>>,
+        /// Time, transport, sender and value of every lost message.
+        lost: Vec<(i64, Pid, NodeId, u64)>,
     }
 
     fn run(config: &str, threads: usize, overhead: f64) -> Outcome {
@@ -1233,8 +1593,9 @@ mod tests {
         registry.protocol("user.Rough", |prefix, sim| {
             let fails = sim.config.get_string(&format!("{prefix}.fails"))?;
             let from = sim.config.get_long(&format!("{prefix}.from"))?;
-            Ok(Box::new(Local::new(Rough { fails, from }, 0)))
+            Ok(Box::new(Local::new(Rough { fails, from }, (0, None))))
         });
+        registry.control("user.Poke", |_, _| Ok(Box::new(Poke)));
         registry.control("user.Stop", |_, _| Ok(Box::new(Stop(true))));
         registry.control("user.Nothing", |_, _| Ok(Box::new(Stop(false))));
         let mut properties = Properties::new();
@@ -1243,27 +1604,37 @@ mod tests {
         sim.reuse_slots = true;
         sim.init_common_state().unwrap();
         let endtime = sim.config.get_long("simulation.endtime").unwrap();
-        sim.open_queue(Heap::default(), endtime);
+        sim.open_queue(Heap::default(), Priorities::new(8, None), endtime);
         cd::reset_network(&mut sim).unwrap();
         let windows = Windows::with_limits(&mut sim, Limits { endtime, threads, overhead, timed: false }).unwrap();
         run_initializers(&mut sim).unwrap();
         let names = sim.config.get_names("control").unwrap();
         let mut controls: Vec<_> = names.iter().map(|name| sim.scheduled_control(name, false).unwrap()).collect();
         let mut log = Log::new(endtime, i64::MAX);
-        let run = || windows.run(&mut sim, &mut controls, &mut log);
+        let lost = Rc::new(RefCell::new(Vec::new()));
+        let sink = Rc::clone(&lost);
+        sim.on_loss(move |loss| {
+            let value = loss.event.downcast_ref::<Hello>().unwrap().value;
+            sink.borrow_mut().push((loss.time, loss.transport, loss.src, value));
+        });
+        let last = sim.config.contains("last");
+        let run = || windows.run(&mut sim, &mut controls, last, &mut log);
         let result = match catch_unwind(AssertUnwindSafe(run)) {
             Ok(result) => result.map_err(|error| error.message()),
             Err(panic) => Err(format!("panic: {}", panic.downcast::<String>().unwrap())),
         };
         // what the nodes of a failed run did after the first error is of no interest
         let column = sim.protocols.column::<Local<Rough>>(sim.config.lookup_pid("v").unwrap() as Pid).unwrap();
-        let nodes = sim.network.nodes().iter().map(|&node| (sim.network.id(node), *column.node(node)));
+        let nodes = sim.network.nodes().iter().map(|&node| (sim.network.id(node), column.node(node).0));
         Outcome {
             nodes: if result.is_ok() { nodes.collect() } else { Vec::new() },
+            traffic: if result.is_ok() { sim.protocols.traffic.clone() } else { Vec::new() },
+            lost: if result.is_ok() { lost.take() } else { Vec::new() },
             result,
             time: sim.time(),
             created: sim.network.created(),
             slots: sim.network.slots(),
+            processed: sim.events_processed(),
         }
     }
 
@@ -1311,15 +1682,38 @@ mod tests {
         if below(3) == 0 {
             let step = 20 + below(100);
             config += &format!(
-                "control.e RandomOutages\ncontrol.e.step {step}\ncontrol.e.uptime {}\ncontrol.e.downtime {}\n",
+                "control.dd RandomOutages\ncontrol.dd.step {step}\ncontrol.dd.uptime {}\ncontrol.dd.downtime {}\n",
                 step + below(500),
                 step + below(200),
             );
+        }
+        for name in ["e", "f"] {
+            if below(2) == 0 {
+                config += &format!("control.{name} user.Poke\ncontrol.{name}.step {}\n", 20 + below(100));
+            }
+        }
+        if below(2) == 0 {
+            config += "last\n";
         }
         if below(4) == 0 {
             config += &format!("control.d user.Stop\ncontrol.d.at {}\n", below(endtime));
         }
         let fails = ["never", "never", "returns", "throws", "panics"][below(5) as usize];
+        if below(2) == 0 {
+            let (over, sender) = [("u", "f"), ("t", "f"), ("t", "u")][below(3) as usize];
+            config += &format!(
+                "protocol.f FaultyTransport\nprotocol.f.transport {over}\nprotocol.v.transport {sender}\n\
+                 protocol.f.drop 0.{}\nprotocol.f.maxdrop 0.5\nprotocol.f.duplicate 0.{}\n",
+                below(5),
+                below(3),
+            );
+            if sender == "u" {
+                config += "protocol.u.transport f\n";
+            }
+            if below(2) == 0 {
+                config += &format!("protocol.f.burst.start 0.{}\nprotocol.f.burst.stop 0.3\n", 1 + below(5));
+            }
+        }
         config + &format!("protocol.v.fails {fails}\nprotocol.v.from {}\n", below(endtime))
     }
 

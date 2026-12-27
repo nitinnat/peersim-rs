@@ -21,4 +21,4 @@ pub use config::{constant_number, expression_symbols, Config, ConfigError, DEFAU
 pub use fast::FastConfig;
 pub use jep::Number;
 pub use num_bigint::BigInt;
-pub use props::{LoadError, LoadExit, Loaded, Properties};
+pub use props::{LoadError, LoadExit, Loaded, Properties, NOTHING_REMOVED};

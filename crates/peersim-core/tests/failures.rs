@@ -612,8 +612,9 @@ fn final_runs_change_nothing() {
     }
 }
 
+/// The rule for all stock classes that PeerSim does not have.
 #[test]
-fn classes_of_users_have_the_short_names_first() {
+fn a_clash_of_class_names_needs_full_names() {
     struct Mine;
 
     impl<R: SimRng> Control<R> for Mine {
@@ -622,12 +623,254 @@ fn classes_of_users_have_the_short_names_first() {
         }
     }
 
-    for (class, expected) in [
-        ("MassCrash", Err(SimError::runtime("mine"))),
-        ("failures.MassCrash\ncontrol.c.at 1\ncontrol.c.fraction 0.5", Ok(())),
-    ] {
+    let result = |class: &str| {
         let mut registry = watcher();
         registry.control("user.MassCrash", |_, _| Ok(Box::new(Mine)));
-        assert_eq!(try_run(&format!("{WATCHED}{CYCLES}control.c {class}\n"), registry).0, expected);
+        let config = format!("{WATCHED}{CYCLES}control.c {class}\ncontrol.c.at 1\ncontrol.c.fraction 0.5\n");
+        try_run(&config, registry).0
+    };
+    assert_eq!(result("user.MassCrash"), Err(SimError::runtime("mine")));
+    assert_eq!(result("failures.MassCrash"), Ok(()));
+    let error = result("MassCrash").unwrap_err().message();
+    assert!(error.contains("failures.MassCrash,user.MassCrash"), "{error}");
+}
+
+/// Has one timer. Cancels it and sets a new one when its node is up again.
+struct Keeper {
+    restarts: bool,
+}
+
+#[derive(Clone)]
+struct Ring {
+    held: bool,
+    number: u32,
+}
+
+impl Event for Ring {
+    fn java_class(&self) -> &'static str {
+        "user.Ring"
+    }
+
+    fn held_while_down(&self) -> bool {
+        self.held
+    }
+
+    fn size(&self) -> u64 {
+        10
+    }
+
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        Some(Box::new(self.clone()))
+    }
+}
+
+#[derive(Clone, Default)]
+struct Kept {
+    timer: Option<Timer>,
+    /// The time and number of each.
+    rings: Vec<(i64, u32)>,
+    /// What the hooks got from `cancel`.
+    cancelled: Vec<bool>,
+}
+
+/// After what time the timer of a node is due.
+fn delay(id: i64) -> i64 {
+    20 + 10 * id
+}
+
+impl Keeper {
+    fn cancel(&self, node: &mut Kept, ctx: &mut impl LocalCtx<Ring>) {
+        if let Some(timer) = node.timer {
+            node.cancelled.push(ctx.cancel(timer));
+            assert!(!ctx.cancel(timer));
+        }
+    }
+}
+
+impl LocalProtocol for Keeper {
+    type Node = Kept;
+    type Message = Ring;
+    const CYCLES: bool = false;
+
+    fn java_class(&self) -> &'static str {
+        "user.Keeper"
+    }
+
+    /// The first ring sets the timer, which has the number 1.
+    fn message(&self, node: &mut Kept, ring: Ring, ctx: &mut impl LocalCtx<Ring>) -> SimResult<()> {
+        if ring.number == 0 {
+            let delay = delay(ctx.network().id(ctx.node()));
+            node.timer = Some(ctx.set_timer(delay, Ring { number: 1, ..ring })?);
+            return Ok(());
+        }
+        node.rings.push((ctx.time(), ring.number));
+        Ok(())
+    }
+
+    fn on_up(&self, node: &mut Kept, ctx: &mut impl LocalCtx<Ring>) -> SimResult<()> {
+        if self.restarts {
+            self.cancel(node, ctx);
+            node.timer = Some(ctx.set_timer(5, Ring { held: true, number: 2 })?);
+        }
+        Ok(())
+    }
+
+    fn on_death(&self, node: &mut Kept, ctx: &mut impl LocalCtx<Ring>) -> SimResult<()> {
+        self.cancel(node, ctx);
+        Ok(())
+    }
+}
+
+/// Does what its parameter `does` says to all nodes.
+struct Do(String);
+
+impl<R: SimRng> Control<R> for Do {
+    fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
+        let pid = sim.config.lookup_pid("k")? as Pid;
+        for node in sim.network.nodes().to_vec() {
+            match self.0.as_str() {
+                "start" => {
+                    let held = sim.config.contains("held");
+                    sim.add_event(0, Box::new(Ring { held, number: 0 }), node, pid)?;
+                }
+                "send" => {
+                    let from = sim.network.get(0);
+                    sim.send(sim.transport_pid(pid)?, from, node, Box::new(Ring { held: true, number: 3 }), pid)?;
+                }
+                "down" => sim.set_up(node, false)?,
+                "up" => sim.set_up(node, true)?,
+                "kill" => sim.kill(node)?,
+                "cancel" => {
+                    let timer = sim.protocols.column::<Local<Keeper>>(pid)?.node(node).timer.unwrap();
+                    let cancelled = sim.cancel(timer);
+                    sim.protocols.column_mut::<Local<Keeper>>(pid)?.node_mut(node).cancelled.push(cancelled);
+                }
+                // adds what each node has got so far
+                "look" => {
+                    let rings = sim.protocols.column::<Local<Keeper>>(pid)?.node(node).rings.len();
+                    sim.statics::<Vec<usize>>().push(rings);
+                }
+                what => panic!("{what}"),
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// Runs `events`, the times and names of what [`Do`] does, in all engines. `check` gets the time of
+/// its timer with each node.
+fn kept(options: &str, events: &[(i64, &str)], check: impl Fn(&str, Vec<(i64, Kept)>, Sim<UntracedRng>)) {
+    let mut config = format!(
+        "network.size 40\nprotocol.k user.Keeper\nprotocol.k.transport t\nprotocol.t UniformRandomTransport\n\
+         protocol.t.mindelay 5\nprotocol.t.maxdelay 5\ninit.a user.Do\ninit.a.does start\n{options}"
+    );
+    for (i, (time, does)) in events.iter().enumerate() {
+        config += &format!("control.c{i} user.Do\ncontrol.c{i}.does {does}\ncontrol.c{i}.at {time}\n");
+    }
+    for order in ["", "simulation.control-order first\n", "simulation.control-order last\n"] {
+        for threads in ["", "simulation.threads 1\n", "simulation.threads 4\n"] {
+            let mut registry = Registry::new();
+            registry.protocol("user.Keeper", |prefix, sim| {
+                let restarts = sim.config.contains(&format!("{prefix}.restarts"));
+                Ok(Box::new(Local::new(Keeper { restarts }, Kept::default())))
+            });
+            registry.control("user.Do", |prefix, sim| Ok(Box::new(Do(sim.config.get_string(&format!("{prefix}.does"))?))));
+            let engine = format!("{order}{threads}");
+            let sim = run(&format!("{NORMAL}{config}{engine}"), registry);
+            let pid = sim.config.lookup_pid("k").unwrap() as Pid;
+            let column = sim.protocols.column::<Local<Keeper>>(pid).unwrap();
+            let nodes = sim.network.nodes().iter().map(|&node| (delay(sim.network.id(node)), column.node(node).clone()));
+            let nodes = nodes.collect();
+            check(&engine, nodes, sim);
+        }
+    }
+}
+
+#[test]
+fn a_timer_restarted_in_on_up_comes_once() {
+    for (held, option) in [(true, "held\n"), (false, "")] {
+        kept(&format!("protocol.k.restarts\n{option}"), &[(105, "down"), (295, "up")], |engine, nodes, _| {
+            for (time, node) in nodes {
+                let (before, cancelled) = match time {
+                    ..105 => (vec![(time, 1)], false),
+                    105..295 => (vec![], held),
+                    _ => (vec![], true),
+                };
+                assert_eq!(node.rings, [before, vec![(300, 2)]].concat(), "{engine}{held} {time}");
+                assert_eq!(node.cancelled, [cancelled], "{engine}{held} {time}");
+            }
+        });
+    }
+}
+
+#[test]
+fn a_held_timer_can_be_cancelled_until_it_comes() {
+    for (held, option) in [(true, "held\n"), (false, "")] {
+        for cancel in [205, 305] {
+            kept(option, &[(105, "down"), (cancel, "cancel"), (295, "up")], |engine, nodes, _| {
+                for (time, node) in nodes {
+                    let due = match time {
+                        105..295 if held => 295,
+                        105..295 if time < cancel => i64::MIN,
+                        _ => time,
+                    };
+                    // dropped at its time
+                    let dropped = !held && (105..295).contains(&time);
+                    let comes = !dropped && due < cancel;
+                    let expected = if comes { vec![(due, 1)] } else { vec![] };
+                    assert_eq!(node.rings, expected, "{engine}{held} {cancel} {time}");
+                    assert_eq!(node.cancelled, [due >= cancel], "{engine}{held} {cancel} {time}");
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn the_held_timers_of_a_node_end_with_it() {
+    kept("held\n", &[(105, "down"), (205, "kill"), (210, "cancel")], |engine, nodes, _| {
+        for (time, node) in nodes {
+            assert_eq!(node.rings.len(), usize::from(time < 105), "{engine} {time}");
+            assert_eq!(node.cancelled, [time > 205, false], "{engine} {time}");
+        }
+    });
+}
+
+#[test]
+fn held_events_keep_to_the_order_of_controls() {
+    // 295 is the end, the middle and the start of a window
+    for delay in [1, 8, 10, 59] {
+        let options = format!("held\nprotocol.t.mindelay {delay}\nprotocol.t.maxdelay {delay}\n");
+        kept(&options, &[(105, "down"), (295, "up"), (295, "look")], |engine, nodes, mut sim| {
+            let seen = std::mem::take(sim.statics::<Vec<usize>>());
+            assert_eq!(seen.len(), 40);
+            if engine.is_empty() {
+                return;
+            }
+            let last = engine.contains("last");
+            for ((time, node), seen) in nodes.into_iter().zip(seen) {
+                assert_eq!(seen > 0, time < 105 || last && time < 295, "{engine}{delay} {time}");
+                assert_eq!(node.rings, [(if time < 105 { time } else { time.max(295) }, 1)], "{engine}{delay}");
+            }
+        });
+    }
+}
+
+#[test]
+fn held_messages_count_when_they_are_sent_and_when_they_come() {
+    let faults = "protocol.f FaultyTransport\nprotocol.f.transport t\nprotocol.f.duplicate 1\nprotocol.k.transport f\n";
+    for (events, copies) in [(&[(105, "down"), (110, "send"), (295, "up")][..], 2), (&[(105, "down"), (110, "send")], 0)] {
+        kept(&format!("held\n{faults}"), events, |engine, nodes, sim| {
+            for (time, node) in &nodes {
+                let messages: Vec<_> = node.rings.iter().filter(|ring| ring.1 == 3).collect();
+                assert_eq!(messages, vec![&(295, 3); copies], "{engine} {time}");
+            }
+            let traffic = sim.traffic(sim.config.lookup_pid("f").unwrap() as Pid).unwrap();
+            assert_eq!((traffic.sent.messages, traffic.sent.size), (40, 400), "{engine}");
+            assert_eq!((traffic.lost.messages, traffic.duplicated.messages), (0, 40), "{engine}");
+            // the first ring of each node is the one that sets the timer
+            let rings: usize = nodes.iter().map(|(_, node)| node.rings.len() + 1).sum();
+            assert_eq!(sim.events_processed(), rings as u64, "{engine}");
+        });
     }
 }
