@@ -57,6 +57,7 @@ These command-line errors are also clearer by default, with the same results for
 - A missing configuration file is an error that names the file, instead of being read as a property.
 - A value that is not a number and an invalid expression are reported with the property and its text.
 - `peersim` warns about command-line properties that nothing read. `rangesim` does when no run of a successful sweep read them.
+- The argument `!key` removes a property. The original reads it as a comment, which sets nothing.
 - `--help` prints the usage of `peersim`, `rangesim` and `checkconfig`, and without arguments they fail with it.
 - `checkconfig` exits 1 whenever it reports an error. It names the errors that stopped it without a message before, continues after a bad `range`, and accepts `WireByMethod` without `class`.
 - `checkconfig` runs initializers but no controls, and it creates or replaces no files. The original also runs the controls with `FINAL` and writes files, so it overwrites the results of an earlier run.
@@ -79,8 +80,11 @@ never released.
 ### Added
 
 - A control can supply its own schedule, for example to replay churn from a trace, with `Control::schedule`, which can read the configuration and the network. Upstream r560 has this for the event-driven engine only. Here it works in both engines and both modes. No stock component uses it.
+- `WireRegularRandom` wires a random graph in which every node has the same degree.
+- Named random streams next to `sim.rng`, and node classes of a program's own for `network.node`.
 
-- Events that can be cancelled (`Sim::add_timer`), a fixed order of controls and events at the same time (`simulation.control-order`), and counters of events (`EventCounter`, `Sim::events_processed`). None of them changes a run that does not use them.
+- `FaultyTransport` has loss rates per link, bursts of loss and duplicates, and counts messages and their sizes, as `UnreliableTransport` now does too. `TrafficObserver` prints the counts. They work in both modes, and results of other components do not change.
+- Events that can be cancelled (`Sim::add_timer`), a fixed order of controls and events at the same time (`simulation.control-order`, not in exact mode), and counters of events (`EventCounter`, `Sim::events_processed`). None of them changes a run that does not use them.
 
 [QUIRKS.md](QUIRKS.md) has the details and the lower-priority cases.
 

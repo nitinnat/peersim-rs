@@ -575,16 +575,21 @@ impl<R: SimRng> Control<R> for VectorObserver<R> {
 }
 
 /// Prints the value a getter returns for every node.
+///
+/// The results get a row per node. With the parameter `list`, which PeerSim does not have, they get
+/// one row with the values of all nodes in the column `values`.
 pub struct ValueDumper<R: SimRng> {
     prefix: String,
     getter: Getter<R>,
     files: Option<OutputFiles>,
+    list: bool,
 }
 
 impl<R: SimRng> ValueDumper<R> {
     pub fn new(prefix: &str, sim: &Sim<R>) -> SimResult<Self> {
         Ok(ValueDumper {
             files: OutputFiles::new(&sim.config, prefix),
+            list: !sim.compat_1_0_5 && sim.config.contains(&format!("{prefix}.list")),
             prefix: prefix.to_string(),
             getter: VectControl::new(prefix).getter,
         })
@@ -603,6 +608,7 @@ impl<R: SimRng> Control<R> for ValueDumper<R> {
             sim.println(format_args!("{}: ", self.prefix));
             None
         };
+        let mut values = Vec::new();
         let mut i = 0;
         while i < sim.network.size() {
             let value = self.getter.get(sim, sim.network.get(i))?;
@@ -611,10 +617,15 @@ impl<R: SimRng> Control<R> for ValueDumper<R> {
             } else {
                 sim.println(value);
             }
-            if sim.is_reporting() {
+            if self.list {
+                values.push(value);
+            } else if sim.is_reporting() {
                 sim.report(&self.prefix, [("node", i.into()), ("value", value.into())]);
             }
             i += 1;
+        }
+        if self.list {
+            sim.report(&self.prefix, [("values", values.into())]);
         }
         if let Some(mut out) = file {
             out.flush().map_err(|e| SimError::runtime(e.to_string()))?;

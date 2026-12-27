@@ -1,10 +1,11 @@
 //! The log that the simulator writes to stderr, which a program can collect instead.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 
 thread_local! {
     static CAPTURED: RefCell<Option<String>> = const { RefCell::new(None) };
+    static QUIET: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Collects the log lines of its thread while it exists.
@@ -28,6 +29,22 @@ impl Drop for Capture {
     }
 }
 
+/// Keeps the [`progress`] of its thread off stderr while it exists. A [`Capture`] still gets it.
+pub struct Quiet(bool);
+
+impl Quiet {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        Quiet(QUIET.replace(true))
+    }
+}
+
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        QUIET.set(self.0);
+    }
+}
+
 /// Adds a line to the [`Capture`] of this thread. Returns whether there is one.
 pub fn captured(line: fmt::Arguments) -> bool {
     if CAPTURED.with_borrow(Option::is_none) {
@@ -40,10 +57,21 @@ pub fn captured(line: fmt::Arguments) -> bool {
     }))
 }
 
-/// Writes a line at once. The standard macro writes every part of it on its own, which is slow in
+/// Writes a line that is a warning or an error, at once. The standard macro writes every part of it on its own, which is slow in
 /// short runs.
 pub fn line(line: fmt::Arguments) {
     if !captured(line) {
         eprint!("{}", format!("{line}\n"));
+    }
+}
+
+pub fn is_quiet() -> bool {
+    QUIET.get()
+}
+
+/// [`line`] for what [`Quiet`] leaves out: lines that only tell how far the simulator is.
+pub fn progress(message: fmt::Arguments) {
+    if !captured(message) && !is_quiet() {
+        line(message);
     }
 }

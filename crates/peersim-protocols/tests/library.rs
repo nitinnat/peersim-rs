@@ -27,7 +27,7 @@ fn examples_run_in_time_windows_and_have_columns_with_names_of_their_own() {
             let outcome = run(file, &format!("network.size=100 {engine}"));
             outcome.result.unwrap_or_else(|error| panic!("{file} {engine}: {}", error.message()));
             for (column, _) in outcome.rows.iter().flat_map(|row| &row.values) {
-                assert!(!["experiment", "time", "control"].contains(&column.as_str()), "{file}: {column}");
+                assert!(!["experiment", "time", "control", "final"].contains(&column.as_str()), "{file}: {column}");
             }
         }
         protocols.push(file.split(['.', '_']).next().unwrap().to_string());
@@ -83,5 +83,20 @@ fn a_parameter_without_effect_counts_as_not_read() {
         outcome.result.unwrap();
         let warned = outcome.warnings.iter().any(|warning| warning.contains(parameter));
         assert!(warned, "{file} {setting} {parameter}: {:?}", outcome.warnings);
+    }
+}
+
+#[test]
+fn all_protocols_survive_bursts_of_loss_and_duplicates() {
+    for file in ["chord_churn.txt", "gossipsub_churn.txt", "hyparview_churn.txt", "kademlia_churn.txt", "raft_faults.txt"] {
+        for engine in ["", "simulation.threads=1"] {
+            let faults = "protocol.net=FaultyTransport protocol.net.duplicate=0.1 protocol.net.burst.start=0.01 \
+                protocol.net.burst.stop=0.3 control.net=TrafficObserver control.net.protocol=net control.net.at=0 control.net.FINAL";
+            let outcome = run(file, &format!("network.size=100 {faults} {engine}"));
+            outcome.result.unwrap_or_else(|error| panic!("{file} {engine}: {}", error.message()));
+            let traffic = outcome.rows.iter().rfind(|row| row.control == "control.net").unwrap();
+            let count = |column: &str| traffic.get(column).unwrap().as_f64().unwrap();
+            assert!(count("lost") > 0.0 && count("duplicated") > count("sent") / 20.0, "{file} {engine}");
+        }
     }
 }

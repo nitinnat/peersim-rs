@@ -37,8 +37,8 @@
 //!   part, so it has to be unlike all others: the class of the protocol has its name, and those
 //!   of its controls and observers start with it, such as `Kademlia` and `KademliaObserver`.
 //! - An observer prints its name, the time and its values, and reports the same values with
-//!   column names for `--results`. No column is called `experiment`, `time` or `control`, which
-//!   every table has.
+//!   column names for `--results`. No column is called `experiment`, `time`, `control` or
+//!   `final`, which every table has.
 //! - A component that belongs to a protocol gets it with `pid_of`, which names the parameter if it
 //!   is another protocol.
 //! - A parameter that has no effect because of another one is not read, so that the commands warn

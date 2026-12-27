@@ -1,6 +1,6 @@
 //! The `peersim` command line:
-//! `peersim [--results FILE] [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] <config>
-//! [key=value ...]`.
+//! `peersim [--quiet] [--results FILE] [--results-format csv|jsonl] [--trace-out FILE]
+//! [--trace-mode digest|full] [--trace-step N] <config> [key=value ...] [!key ...]`.
 //!
 //! Everything after the options is what `peersim.Simulator` takes. With `--trace-out` the
 //! run behaves like the oracle's `trace.Main`: the same three properties are added to the
@@ -12,10 +12,10 @@
 use crate::engine::{self, Engine};
 use crate::error::{SimError, SimResult};
 use crate::registry::Registry;
-use crate::results::{Row, Table};
+use crate::results::{Format, Row, Table};
 use crate::sim::{Sim, SimRng, TraceObserver, UntracedRng};
 use peersim_javarand::JavaRandom;
-use peersim_config::{Config, Properties};
+use peersim_config::{log, Config, LoadExit, Loaded, Properties};
 use peersim_trace::{Mode, NullTracer, TraceWriter, Tracer};
 use std::any::Any;
 use std::cell::{OnceCell, RefCell};
@@ -28,7 +28,8 @@ use std::rc::Rc;
 pub trait Components {
     /// Whether one process may run many points of a sweep, which saves starting one for each.
     /// That needs components that keep nothing between runs outside of [`Sim`], such as in a
-    /// `static`, and a `main` that prints nothing itself. `register` then runs once per process.
+    /// `static` or in what a constructor holds, and a `main` that prints nothing itself. Data
+    /// that is only read may be there. `register` then runs once per process.
     const REUSE_PROCESS: bool = false;
 
     fn register<R: SimRng>(registry: &mut Registry<R>);
@@ -43,8 +44,8 @@ impl Components for Stock {
     fn register<R: SimRng>(_: &mut Registry<R>) {}
 }
 
-const USAGE: &str = "usage: peersim [--results FILE.csv|FILE.jsonl] [--trace-out FILE] [--trace-mode digest|full] [--trace-step N] \
-                     <config> [key=value ...]";
+const USAGE: &str = "usage: peersim [--quiet] [--results FILE.csv|FILE.jsonl] [--results-format csv|jsonl] [--trace-out FILE] \
+                     [--trace-mode digest|full] [--trace-step N] <config> [key=value ...] [!key ...]";
 
 /// Starts the warnings that `rangesim` collects from its runs.
 pub const UNREAD_WARNING: &str = "warning: nothing read the property";
@@ -53,8 +54,22 @@ pub fn unread_warning(name: &str) -> String {
     format!("{UNREAD_WARNING} {name}, so it had no effect")
 }
 
+/// Logs what loading a configuration wrote to stderr.
+pub fn log_loading(loading: &Result<Loaded, LoadExit>) {
+    let (stderr, problems) = match loading {
+        Ok(Loaded { stderr, problems, .. }) | Err(LoadExit { stderr, problems }) => (stderr, problems),
+    };
+    if log::is_quiet() {
+        problems.iter().for_each(|line| eprintln!("{line}"));
+    } else {
+        stderr.iter().for_each(|line| eprintln!("{line}"));
+    }
+}
+
 struct Options {
+    quiet: bool,
     results: Option<String>,
+    format: Option<Format>,
     trace_out: Option<String>,
     mode: Mode,
     step: i64,
@@ -63,7 +78,9 @@ struct Options {
 
 fn parse(args: Vec<String>) -> Result<Options, String> {
     let mut options = Options {
+        quiet: false,
         results: None,
+        format: None,
         trace_out: None,
         mode: Mode::Digest,
         step: 0,
@@ -71,6 +88,10 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
     };
     let mut args = args.into_iter().peekable();
     while let Some(option) = args.next_if(|a| a.starts_with("--")) {
+        if option == "--quiet" {
+            options.quiet = true;
+            continue;
+        }
         let (name, inline) = match option.split_once('=') {
             Some((name, value)) => (name.to_string(), Some(value.to_string())),
             None => (option, None),
@@ -80,6 +101,7 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
             .ok_or_else(|| format!("{name} needs a value"))?;
         match name.as_str() {
             "--results" => options.results = Some(value),
+            "--results-format" => options.format = Some(Format::named(&value)?),
             "--trace-out" => options.trace_out = Some(value),
             "--trace-mode" => {
                 options.mode = match value.as_str() {
@@ -95,6 +117,9 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
             }
             _ => return Err(format!("unknown option {name}")),
         }
+    }
+    if options.format.is_some() && options.results.is_none() {
+        return Err("--results-format needs --results".into());
     }
     options.simulator_args = args.collect();
     Ok(options)
@@ -151,20 +176,16 @@ pub fn run_point<C: Components>(
             return 2;
         }
     };
-    eprintln!("Simulator: loading configuration");
-    let mut properties = match Properties::from_args(&options.simulator_args, compat_1_0_5) {
-        Ok(loaded) => {
-            loaded.stderr.iter().for_each(|line| eprintln!("{line}"));
-            loaded.properties
-        }
-        Err(exit) => {
-            exit.stderr.iter().for_each(|line| eprintln!("{line}"));
-            return 1;
-        }
+    let _quiet = options.quiet.then(log::Quiet::new);
+    progress!("Simulator: loading configuration");
+    let loading = Properties::from_args(&options.simulator_args, compat_1_0_5);
+    log_loading(&loading);
+    let Ok(Loaded { mut properties, .. }) = loading else {
+        return 1;
     };
     swept.iter().for_each(|name| properties.mark_swept(name));
     let Some(path) = options.trace_out else {
-        let (on_report, table) = match results_sink(options.results, on_report) {
+        let (on_report, table) = match results_sink(options.results, options.format, on_report) {
             Ok(sink) => sink,
             Err(code) => return code,
         };
@@ -198,7 +219,7 @@ pub fn run_point<C: Components>(
             return 2;
         }
     };
-    let (on_report, table) = match results_sink(options.results, on_report) {
+    let (on_report, table) = match results_sink(options.results, options.format, on_report) {
         Ok(sink) => sink,
         Err(code) => return code,
     };
@@ -214,12 +235,13 @@ type SharedTable = Rc<RefCell<Table>>;
 /// The sink that writes to the file `path`, if there is one, or else `on_report`.
 fn results_sink(
     path: Option<String>,
+    format: Option<Format>,
     on_report: Option<ReportSink>,
 ) -> Result<(Option<ReportSink>, Option<SharedTable>), i32> {
     let Some(path) = path else {
         return Ok((on_report, None));
     };
-    let table = Table::create(path, &[]).map_err(|e| {
+    let table = Table::create_as(path, format, &[]).map_err(|e| {
         eprintln!("peersim: {e}");
         2
     })?;

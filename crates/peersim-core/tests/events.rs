@@ -27,6 +27,13 @@ impl Event for Message {
             visit(*from);
         }
     }
+
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        match *self {
+            Message::Hello { value, from } => Some(Box::new(Message::Hello { value, from })),
+            Message::Timeout(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -250,6 +257,10 @@ const CHURN: &str = "control.d DynamicNetwork\ncontrol.d.add -30\ncontrol.d.from
     control.e.init.0 RandNI\ncontrol.e.init.0.protocol l\ncontrol.e.init.0.k 5\n\
     control.e.init.1 CDScheduler\ncontrol.e.init.1.protocol w\n";
 
+/// Only messages go through it, because a timeout cannot be duplicated.
+const FAULTS: &str = "protocol.f FaultyTransport\nprotocol.f.transport t\nprotocol.w.transport f\n\
+    protocol.f.drop 0.1\nprotocol.f.duplicate 0.3\nprotocol.f.burst.start 0.05\nprotocol.f.burst.stop 0.2\n";
+
 fn outcome<const REUSE: bool>(config: &str, compat: bool) -> Outcome {
     let mut properties = Properties::new();
     properties.compat_1_0_5 = compat;
@@ -269,8 +280,8 @@ const ENGINES: [&str; 4] = ["", "simulation.threads 1\n", "simulation.threads 3\
 #[test]
 fn a_cancelled_timer_is_like_one_that_does_nothing() {
     for engine in ENGINES {
-        for churn in ["", CHURN] {
-            let config = format!("{BASE}{churn}{engine}");
+        for options in ["", CHURN, FAULTS, &format!("{CHURN}{FAULTS}simulation.control-order last\n")] {
+            let config = format!("{BASE}{options}{engine}");
             let cancelled = run(&config);
             let ignored = run(&format!("{config}protocol.w.ignores\n"));
             assert_eq!(cancelled[0], ignored[0], "{config}");
@@ -282,7 +293,7 @@ fn a_cancelled_timer_is_like_one_that_does_nothing() {
 #[test]
 fn the_nodes_of_timers_keep_their_slots() {
     for engine in ENGINES {
-        let config = format!("{BASE}{CHURN}{engine}");
+        let config = format!("{BASE}{CHURN}{FAULTS}{engine}");
         let (kept, reused) = (outcome::<false>(&config, false), outcome::<true>(&config, false));
         assert_eq!(kept.result, Ok(()));
         assert_eq!(kept.stdout, reused.stdout);
@@ -396,7 +407,7 @@ fn control_orders_that_cannot_work_are_refused() {
 
 #[test]
 fn counters_count_what_the_protocol_does() {
-    for engine in ENGINES {
+    for engine in ENGINES.iter().flat_map(|engine| [engine.to_string(), format!("{FAULTS}{engine}")]) {
         let config = format!("{BASE}{engine}control.y user.Down\ncontrol.y.at 1000\nsimulation.experiments 2\n");
         let lines = run(&config);
         let counts: Vec<_> = lines.iter().filter_map(|line| line.strip_prefix("processed: ")).collect();
@@ -429,40 +440,34 @@ fn the_event_counter_reports_columns() {
     assert!(cycles.result.unwrap_err().to_string().contains("event-driven"));
 }
 
+/// Every message of `AverageED` that arrives is processed, and every cycle.
 #[test]
-fn the_event_counter_takes_no_name_from_other_classes() {
-    struct Own;
-
-    impl cli::Components for Own {
-        fn register<R: SimRng>(registry: &mut Registry<R>) {
-            registry.control("user.EventCounter", |_, _| Ok(Box::new(Hi)));
-        }
-    }
-
-    struct Hi;
-
-    impl<R: SimRng> Control<R> for Hi {
-        fn execute(&mut self, sim: &mut Sim<R>) -> SimResult<bool> {
-            sim.println("hi");
-            Ok(false)
-        }
-    }
-
-    let properties = |class: &str, compat| {
-        let mut properties = Properties::new();
-        properties.compat_1_0_5 = compat;
-        properties
-            .load_parsed(&format!("random.seed 1\nnetwork.size 1\nsimulation.endtime 5\ncontrol.n {class}\ncontrol.n.at 1\n"))
-            .unwrap();
-        properties
-    };
-    let own = results::run::<Own>(properties("EventCounter", false));
-    assert_eq!((own.result, own.stdout.trim()), (Ok(()), "hi"));
-    let stock = results::run::<Own>(properties("peersim.edsim.EventCounter", false));
-    assert_eq!((stock.result, stock.stdout.trim()), (Ok(()), "control.n: 0"));
-    // Java has no such class
-    for class in ["EventCounter", "peersim.edsim.EventCounter", "my.EventCounter"] {
-        let error = results::run::<Mine<false>>(properties(class, true)).result.unwrap_err().to_string();
-        assert!(error.contains(&format!("Class {class} not found")), "{error}");
+fn counters_count_each_copy_and_no_lost_message() {
+    let config = "random.seed 4\nnetwork.size 200\nsimulation.endtime 5000\n\
+        protocol.l IdleProtocol\nprotocol.t UniformRandomTransport\nprotocol.t.mindelay 5\nprotocol.t.maxdelay 40\n\
+        protocol.f FaultyTransport\nprotocol.f.transport t\n\
+        protocol.a AverageED\nprotocol.a.linkable l\nprotocol.a.transport f\nprotocol.a.step 100\nprotocol.a.until 4000\n\
+        init.w WireKOut\ninit.w.protocol l\ninit.w.k 5\ninit.c CDScheduler\ninit.c.protocol a\n\
+        control.n EventCounter\ncontrol.n.at -1\ncontrol.n.FINAL\n\
+        control.o TrafficObserver\ncontrol.o.protocol f\ncontrol.o.at -1\ncontrol.o.FINAL\n";
+    for engine in ENGINES {
+        let counts = |faults: &str| {
+            let mut properties = Properties::new();
+            properties.load_parsed(&format!("{config}{engine}{faults}")).unwrap();
+            let outcome = results::run::<cli::Stock>(properties);
+            assert_eq!(outcome.result, Ok(()));
+            assert!(outcome.rows.iter().all(|row| row.is_final));
+            let get = |control: &str, column: &str| {
+                let row = outcome.rows.iter().find(|row| row.control == control).unwrap();
+                row.get(column).and_then(Value::as_f64).unwrap()
+            };
+            (get("control.n", "events_a"), ["sent", "lost", "duplicated"].map(|column| get("control.o", column)))
+        };
+        // only the cycles are left
+        let (cycles, [sent, lost, _]) = counts("protocol.f.drop 1\n");
+        assert_eq!((sent, lost), (cycles, cycles));
+        let (events, [sent, lost, duplicated]) = counts("protocol.f.drop 0.2\nprotocol.f.duplicate 0.3\n");
+        assert!(lost > 0.0 && duplicated > 0.0);
+        assert_eq!(events, cycles + sent - lost + duplicated, "{engine}");
     }
 }

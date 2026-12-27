@@ -60,7 +60,7 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
             sim.rng.set_seed(seed);
         }
         sim.experiment = k + 1;
-        eprintln!(
+        progress!(
             "Simulator: starting experiment {k} invoking {}",
             match engine {
                 Engine::CycleDriven => "peersim.cdsim.CDSimulator",
@@ -69,7 +69,7 @@ pub fn run<R: SimRng>(sim: &mut Sim<R>) -> SimResult<Option<Engine>> {
         );
         // the first use of `CommonState`
         sim.init_common_state()?;
-        eprintln!("Random seed: {}", sim.rng.last_seed());
+        progress!("Random seed: {}", sim.rng.last_seed());
         sim.println("\n\n");
         match engine {
             Engine::CycleDriven => cd::next_experiment(sim)?,
@@ -228,7 +228,7 @@ fn run_initializers<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     }
     for (name, init) in names.iter().zip(inits) {
         if !sim.config.is_checking() {
-            eprintln!("- Running initializer {name}: class {}", sim.class_name(name)?);
+            progress!("- Running initializer {name}: class {}", sim.class_name(name)?);
         }
         if let Err(error) = init.and_then(|mut init| init.execute(sim)) {
             sim.recover(error)?;

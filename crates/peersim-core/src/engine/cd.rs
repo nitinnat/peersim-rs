@@ -24,9 +24,9 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
     }
     sim.state.set_cycle(0);
     sim.state.phase = PHASE_UNKNOWN;
-    eprintln!("CDSimulator: resetting");
+    progress!("CDSimulator: resetting");
     reset_network(sim)?;
-    eprintln!("CDSimulator: running initializers");
+    progress!("CDSimulator: running initializers");
     run_initializers(sim)?;
 
     let names = sim.config.get_names("control")?;
@@ -42,12 +42,12 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
         controls.push(sim.scheduled_control(name, true)?);
     }
     controls.extend(default_cycle);
-    eprintln!("CDSimulator: loaded controls [{}]", names.join(", "));
+    progress!("CDSimulator: loaded controls [{}]", names.join(", "));
 
     if sim.is_recovering() {
         return Ok(());
     }
-    eprintln!("CDSimulator: starting simulation");
+    progress!("CDSimulator: starting simulation");
     'cycles: for cycle in 0..cycles {
         sim.state.set_cycle(cycle);
         for (control, schedule) in &mut controls {
@@ -60,7 +60,7 @@ pub fn next_experiment<R: SimRng>(sim: &mut Sim<R>) -> SimResult<()> {
             schedule.advance()?;
         }
         sim.free_slots(|_| {});
-        eprintln!("CDSimulator: cycle {cycle} done");
+        progress!("CDSimulator: cycle {cycle} done");
     }
     sim.state.phase = POST_SIMULATION;
     for (control, schedule) in &mut controls {

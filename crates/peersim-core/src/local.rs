@@ -157,6 +157,19 @@ impl<M: Event> Event for Envelope<M> {
             message.node_refs(visit);
         }
     }
+
+    fn size(&self) -> u64 {
+        self.0.as_ref().map_or(0, M::size)
+    }
+
+    /// Without an envelope.
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        self.0.as_ref()?.clone_event()
+    }
+
+    fn message(&self) -> Option<&dyn Event> {
+        self.0.as_ref().map(|message| message as &dyn Event)
+    }
 }
 
 /// The message in an event, which a control may have sent without an envelope.

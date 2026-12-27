@@ -291,6 +291,7 @@ impl Seen {
     }
 }
 
+#[derive(Clone)]
 pub enum Message {
     /// From [`Join`].
     Join { subscribe: bool },
@@ -339,6 +340,10 @@ impl Event for Message {
             | Message::IHave { from, .. }
             | Message::IWant { from, .. } => visit(*from),
         }
+    }
+
+    fn clone_event(&self) -> Option<Box<dyn Event>> {
+        Some(Box::new(self.clone()))
     }
 }
 
