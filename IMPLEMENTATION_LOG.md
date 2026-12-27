@@ -583,6 +583,15 @@ Replaced by the final set below. Its files are in the Git history up to d1a2a5e.
 - The Homebrew formula now installs the released binaries on all four platforms.
 - Not published yet: the crates on crates.io and the package on PyPI. Both need a token of the owner.
 
+## 2026-12-26 — Commands and results tables
+
+- All from #132, asked for by a project that builds on the simulator.
+- `Value::List` puts several values in one cell. CSV has their JSON in a quoted cell, because CSV readers keep that as text and `json.loads` reads it. `results::read` turns it back into a list. The Python package gives all elements of a column one type, which Polars needs. `ValueDumper` has the new parameter `list`, as the way to use this without own components. It is not read with `PEERSIM_COMPAT=1.0.5`.
+- The table has the column `final` after `control`, always and as 0 or 1. A column only where a control has `FINAL` would keep other tables as they were, but scripts would have to look whether it exists, and `Table` would have to write a long file again to add it at the end of the first run. Readers that go by the position of a column have to change.
+- `peersim-plot` averaged a `FINAL` row with the row of the last cycle. It now leaves it out against the time, and uses only it at the end of a run.
+- `!key` removes a property. In `java.util.Properties` such a line is a comment, so no key or value of PeerSim can look like this, and compatibility mode still treats it as one. `-key` and `key=` both set something in PeerSim. A removal that finds nothing is named while loading, so also if the run then fails. `rangesim` drops that line of its workers, because it has printed it itself.
+- `--quiet` is a scope in `peersim_config::log`: `progress!` lines are dropped, `eprintln!` lines are warnings and errors and stay. The workers of `rangesim` get it in an environment variable. The header of a point is held back until the point writes to stderr. `Outcome::stderr` and the package still have the whole log.
+- `--results-format` instead of a temporary file inside the tool, because rows can then still be read while a long sweep runs. Reading goes by the content, not the name.
 ## 2026-12-27 — Setup of experiments (#131)
 
 - Constructors in the `Registry` are boxed closures (`Ctor`), so they can hold data. Sweeps need nothing for it: each worker process or thread calls `register` itself.

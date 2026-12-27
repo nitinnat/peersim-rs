@@ -1,5 +1,5 @@
 use crate::{checked_values, child_args, range_parts, restart, usage, NO_VALUES};
-use peersim_config::{Config, ConfigError, Properties};
+use peersim_config::{Config, ConfigError, Properties, NOTHING_REMOVED};
 use peersim_core::cli::{compat_from_env, Components};
 use peersim_core::engine::{cd, Engine};
 use peersim_core::SimError;
@@ -8,10 +8,11 @@ use std::process::Stdio;
 
 /// Whether the configuration has no errors, or the error that stopped the check.
 fn check<C: Components>(args: &[String], compat: bool) -> Result<bool, String> {
-    let properties = Properties::from_args(args, compat)
-        .map_err(|exit| exit.to_string())?
-        .properties;
-    let mut config = Config::checking(properties).map_err(|error| error.to_string())?;
+    let loaded = Properties::from_args(args, compat).map_err(|exit| exit.to_string())?;
+    for name in loaded.problems.iter().filter_map(|line| line.strip_prefix(NOTHING_REMOVED)) {
+        println!("Warning: no property to remove: {name}");
+    }
+    let mut config = Config::checking(loaded.properties).map_err(|error| error.to_string())?;
     if config.properties().get("debug.config") == Some("context") {
         return Err(SimError::index_out_of_bounds(-1, 5).message());
     }

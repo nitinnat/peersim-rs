@@ -164,7 +164,7 @@ impl<R: SimRng> Windows<R> {
             self.run_until(sim, control.unwrap_or(self.endtime))?;
             let Some(time) = control else {
                 log.report(sim.time());
-                eprintln!("EDSimulator: queue is empty, quitting at time {}", sim.time());
+                progress!("EDSimulator: queue is empty, quitting at time {}", sim.time());
                 return Ok(());
             };
             log.report(time);

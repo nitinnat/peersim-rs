@@ -74,7 +74,9 @@ class Results:
     ) -> Results: ...
     @property
     def columns(self) -> dict[str, list[Any]]:
-        """The columns by name. All have the same length, with `None` for missing values."""
+        """The columns by name. All have the same length, with `None` for missing values. A control
+        can also report a list in one cell.
+        """
 
     @property
     def stdout(self) -> str: ...

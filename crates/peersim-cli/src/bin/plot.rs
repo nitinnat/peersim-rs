@@ -13,8 +13,12 @@ const USAGE: &str = "usage: peersim-plot [--y COLUMN[,COLUMN ...]] [--x COLUMN] 
 Draws columns of a file written with --results, by default against the time and to a file next to
 it. Runs that differ only in the experiment or in random.seed are averaged. If their times differ,
 as they do for the FINAL rows of event-driven runs, the rows that follow each other without a second
-one of any run are one point, at the last of their times. Against another column, such as a parameter
-of a sweep, it draws the last values of each run.
+one of any run are one point, at the last of their times. A FINAL row at the time of another row of
+its run is left out. Against another column, such as a parameter of a sweep, it draws the last values
+of each run, those of the FINAL rows if there are any.
+
+A column of lists, such as one with a value per node, is drawn against the position in the list, which
+counts from 0, also for the end of each run. For another time use --where time=TIME.
 
   --y      the columns to draw, by default min, average and max or the first one
   --x      the column of the horizontal axis, by default time
@@ -30,6 +34,8 @@ const HEIGHT: f64 = 440.0;
 const LEFT: f64 = 76.0;
 const TOP: f64 = 64.0;
 const BOTTOM: f64 = 384.0;
+
+const POSITION: &str = "position in the list";
 
 type Row = Vec<(String, Value)>;
 
@@ -105,6 +111,40 @@ fn number(row: &Row, column: &str) -> Option<f64> {
     get(row, column)?.as_f64()
 }
 
+fn is_final(row: &Row) -> bool {
+    get(row, "final") == Some(&Value::Int(1))
+}
+
+/// The columns that the control of this row reported.
+fn reported(row: &Row) -> impl Iterator<Item = (&str, &Value)> {
+    let columns = row.iter().skip_while(|(name, _)| name != "control").skip(1);
+    columns.filter(|(name, _)| name != "final").map(|(name, value)| (name.as_str(), value))
+}
+
+/// Rows with one number of each list, and its position.
+fn elements(rows: &[Row], y: &[String]) -> Vec<Row> {
+    let mut elements = Vec::new();
+    for row in rows {
+        let lists: Vec<_> = y
+            .iter()
+            .filter_map(|name| match get(row, name) {
+                Some(Value::List(values)) => Some((name, values)),
+                _ => None,
+            })
+            .collect();
+        let leading: Row =
+            row.iter().filter(|(_, value)| !matches!(value, Value::List(_))).cloned().collect();
+        for i in 0..lists.iter().map(|(_, values)| values.len()).max().unwrap_or(0) {
+            let mut element = leading.clone();
+            element.push((POSITION.into(), i.into()));
+            let values = lists.iter().filter_map(|(name, values)| Some(((*name).clone(), values.get(i)?.clone())));
+            element.extend(values);
+            elements.push(element);
+        }
+    }
+    elements
+}
+
 /// The time to draw each time of these rows at. Runs that differ only in the seed rarely end at the
 /// same time, so times that no run has two of are taken as one, the last of them. The keys are bits.
 fn shared_times(rows: &[&Row], run: impl Fn(&Row) -> Vec<String>) -> HashMap<u64, f64> {
@@ -142,22 +182,44 @@ fn chart(options: &Options, mut rows: Vec<Row>) -> Result<Chart, Box<dyn Error>>
             get(row, column).is_some_and(|cell| *cell == Value::parse(value) || cell.to_string() == *value)
         })
     });
-    let reported = |row: &Row| row.iter().skip_while(|(name, _)| name != "control").skip(1).count();
+    let is_list = |row: &Row, y: &str| matches!(get(row, y), Some(Value::List(_)));
+    let shown = |row: &Row, y: &str| is_list(row, y) || number(row, y).is_some();
     let control = rows
         .iter()
-        .find(|row| reported(row) > 0 && options.y.iter().all(|y| number(row, y).is_some()))
+        .find(|row| reported(row).next().is_some() && options.y.iter().all(|y| shown(row, y)))
         .map(|row| text(row, "control"))
         .ok_or("no row has numbers in these columns")?;
     rows.retain(|row| text(row, "control") == control);
 
-    let x = options.x.as_deref().unwrap_or("time");
+    let mut y = options.y.clone();
+    if y.is_empty() && reported(&rows[0]).all(|(_, value)| value.as_f64().is_none()) {
+        y.extend(reported(&rows[0]).find(|(name, _)| is_list(&rows[0], name)).map(|(name, _)| name.into()));
+    }
+    let lists = y.iter().filter(|y| rows.iter().any(|row| is_list(row, y))).count();
+    if lists > 0 && lists < y.len() {
+        return Err("columns of lists and of single numbers need a chart each".into());
+    }
+    if lists > 0 && options.x.is_some() {
+        return Err(format!("{} has lists, which are drawn against the position in them without --x", y[0]).into());
+    }
+    // a FINAL row can have other columns than the rows before it
+    rows.retain(|row| y.is_empty() || y.iter().any(|y| shown(row, y)));
+    let x = if lists > 0 { POSITION } else { options.x.as_deref().unwrap_or("time") };
     let run = |row: &Row| {
         let names = std::iter::once("experiment").chain(params.iter().map(String::as_str));
         names.map(|name| text(row, name)).collect::<Vec<_>>()
     };
-    if x != "time" {
-        let ends: HashMap<_, _> = rows.iter().map(|row| (run(row), number(row, "time"))).collect();
-        rows.retain(|row| ends[&run(row)] == number(row, "time"));
+    if x == "time" {
+        let before: HashSet<_> =
+            rows.iter().filter(|row| !is_final(row)).map(|row| (run(row), text(row, "time"))).collect();
+        rows.retain(|row| !is_final(row) || !before.contains(&(run(row), text(row, "time"))));
+    } else {
+        let end = |row: &Row| (is_final(row), number(row, "time"));
+        let ends: HashMap<_, _> = rows.iter().map(|row| (run(row), end(row))).collect();
+        rows.retain(|row| ends[&run(row)] == end(row));
+    }
+    if lists > 0 {
+        rows = elements(&rows, &y);
     }
     let group = |row: &Row| {
         let names = params.iter().filter(|name| *name != x && *name != "random.seed");
@@ -175,15 +237,13 @@ fn chart(options: &Options, mut rows: Vec<Row>) -> Result<Chart, Box<dyn Error>>
     // a parameter with one value in all lines tells nothing
     let varies = |i: usize| groups.iter().any(|(key, _)| key[i] != groups[0].0[i]);
 
-    let mut y = options.y.clone();
     if y.is_empty() {
         let has = |name: &&str| number(&rows[0], name).is_some();
         let range = ["min", "average", "max"];
         if groups.len() == 1 && range.iter().all(|name| has(name)) {
             y = range.map(String::from).to_vec();
         } else {
-            let names = rows[0].iter().skip_while(|(name, _)| name != "control").skip(1);
-            let mut names = names.map(|(name, _)| name.as_str()).filter(|name| *name != x);
+            let mut names = reported(&rows[0]).map(|(name, _)| name).filter(|name| *name != x);
             let first = Some("average").filter(has).or_else(|| names.find(has));
             y.push(first.ok_or("no row has numbers in these columns")?.to_string());
         }
@@ -245,13 +305,15 @@ fn chart(options: &Options, mut rows: Vec<Row>) -> Result<Chart, Box<dyn Error>>
         )
         .into());
     }
+    let time = options.filters.iter().find(|(column, _)| column == "time");
+    let end = time.map_or("at the end of the run".into(), |(_, time)| format!("at time {time}"));
     Ok(Chart {
         title: format!("{} of {control}", y.join(", ")),
         subtitle: match (x == "time", averaged > 1) {
             (true, false) => String::new(),
             (true, true) => format!("mean of up to {averaged} runs"),
-            (false, false) => "at the end of the run".into(),
-            (false, true) => format!("at the end of the run, mean of up to {averaged} runs"),
+            (false, false) => end,
+            (false, true) => format!("{end}, mean of up to {averaged} runs"),
         },
         x: x.to_string(),
         log: options.log,

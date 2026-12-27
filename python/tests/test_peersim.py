@@ -1,4 +1,5 @@
 import io
+import json
 import multiprocessing
 import os
 import pickle
@@ -249,7 +250,7 @@ def test_results():
     rows = results.rows()
     assert len(results) == len(rows) == 2
     assert rows[1]["time"] == 1 and rows[1]["control"] == "control.avgo"
-    assert repr(results).startswith("<Results: 2 rows of experiment, time, control, min")
+    assert repr(results).startswith("<Results: 2 rows of experiment, time, control, final, min")
     copy = pickle.loads(pickle.dumps(results))
     assert (copy.columns, copy.stdout) == (results.columns, results.stdout)
 
@@ -262,6 +263,42 @@ def test_columns_have_one_type():
     assert None in results.columns["cluster"] and None in results.columns["min"]
     text = "\n".join(",".join("" if v is None else str(v) for v in row.values()) for row in results.rows())
     assert len(pandas.read_csv(io.StringIO(text), header=None)) == len(results.to_polars())
+
+
+DUMPER = """
+control.late ValueDumper
+control.late.protocol avg
+control.late.at 1
+control.late.FINAL
+control.late.list
+"""
+
+
+def test_lists():
+    config = f"{TEXT}{DUMPER}simulation.cycles 3\n"
+    results = peersim.run(config, {"network.size": 4})
+    values = [cell for cell in results.columns["values"] if cell is not None]
+    assert len(values) == 2 and all(len(cell) == 4 for cell in values)
+    assert values[0] == [float(line) for line in re.findall(r"^[\d.]+$", results.stdout, flags=re.M)[:4]]
+
+    Path("config").write_text(config)
+    _, frame = command("peersim", "config", "network.size=4")
+    parsed = [json.loads(cell) for cell in frame["values"].dropna()]
+    assert parsed == values
+    assert results.to_pandas()["values"].dropna().tolist() == values
+    assert results.to_polars()["values"].drop_nulls().to_list() == values
+    exploded = results.to_pandas().dropna(subset="values").explode("values")
+    assert len(exploded) == 8
+    # lists of several lengths
+    swept = peersim.sweep(config, {"network.size": [4, 5]}).to_polars()
+    assert swept["values"].drop_nulls().list.len().to_list() == [4, 4, 5, 5]
+
+
+def test_final_rows_are_marked():
+    frame = peersim.run(TEXT + "\ncontrol.avgo.FINAL\n").to_pandas()
+    assert frame["final"].tolist() == [0] * 15 + [1]
+    assert not frame[frame["final"] == 0]["time"].duplicated().any()
+    assert (peersim.run(CONFIG).to_pandas()["final"] == 0).all()
 
 
 @contextmanager

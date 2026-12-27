@@ -1,11 +1,14 @@
 use crate::pool;
 use crate::{child_args, range_parts, usage, values, NO_VALUES};
 use peersim_javarand::{JavaRandom, RandomSource};
-use peersim_config::{log::Capture, Config, ConfigError, Number, Properties};
+use peersim_config::{
+    log::{self, Capture, Quiet},
+    Config, ConfigError, Loaded, Number, Properties,
+};
 use peersim_core::{
     cli::{self, Components},
     engine::{automatic_threads, AUTO},
-    results::{self, Outcome, Table},
+    results::{self, Format, Outcome, Table},
     Row, SimError, SimResult, Value,
 };
 use peersim_kernel::list_parser::ListError;
@@ -28,17 +31,10 @@ const SEED: &str = "random.seed";
 const THREADS: &str = "simulation.threads";
 
 fn load(args: &[String], compat_1_0_5: bool) -> Result<Properties, i32> {
-    eprintln!("Simulator: loading configuration");
-    match Properties::from_args(args, compat_1_0_5) {
-        Ok(loaded) => {
-            loaded.stderr.iter().for_each(|line| eprintln!("{line}"));
-            Ok(loaded.properties)
-        }
-        Err(exit) => {
-            exit.stderr.iter().for_each(|line| eprintln!("{line}"));
-            Err(1)
-        }
-    }
+    log::progress(format_args!("Simulator: loading configuration"));
+    let loading = Properties::from_args(args, compat_1_0_5);
+    cli::log_loading(&loading);
+    loading.map(|Loaded { properties, .. }| properties).map_err(|_| 1)
 }
 
 fn uncaught(error: ConfigError) -> SimError {
@@ -340,7 +336,7 @@ impl Finished {
 
 fn sweep(
     args: &[String],
-    Options { jobs, results }: Options,
+    Options { jobs, results, format, .. }: Options,
     config: &Config,
 ) -> Result<(), Box<dyn Error>> {
     let Some(plan) = Plan::new(config)? else {
@@ -354,7 +350,7 @@ fn sweep(
         error => error.into(),
     })?;
     let swept = plan.names();
-    let mut table = results.map(|path| Table::create(path, &swept)).transpose()?;
+    let mut table = results.map(|path| Table::create_as(path, format, &swept)).transpose()?;
     let mut write_rows = table.as_mut().map(|table| {
         |index: usize, rows: Vec<Row>| {
             let params = plan.params(config.properties(), index);
@@ -441,16 +437,23 @@ fn default_jobs(config: &Config, axes: &[Axis]) -> usize {
     (cores / most.max(1)).max(1)
 }
 
+#[derive(Default)]
 struct Options {
+    quiet: bool,
     jobs: Option<NonZero<usize>>,
     results: Option<String>,
+    format: Option<Format>,
 }
 
-/// Takes `--jobs N` and `--results FILE` off the front of the arguments.
+/// Takes `--quiet`, `--jobs N`, `--results FILE` and `--results-format FORMAT` off the front of the arguments.
 fn options(args: &mut Vec<String>) -> Result<Options, String> {
-    let mut jobs = None;
-    let mut results = None;
+    let mut options = Options::default();
     while let Some(arg) = args.first() {
+        if arg == "--quiet" {
+            options.quiet = true;
+            args.remove(0);
+            continue;
+        }
         let (name, value, used) = match arg.split_once('=') {
             Some((name, value)) => (name, value, 1),
             None => (arg.as_str(), args.get(1).map_or("", String::as_str), 2),
@@ -458,15 +461,19 @@ fn options(args: &mut Vec<String>) -> Result<Options, String> {
         match name {
             "--jobs" => {
                 let number = value.parse::<NonZero<usize>>();
-                jobs = Some(number.map_err(|_| "--jobs needs a positive number")?);
+                options.jobs = Some(number.map_err(|_| "--jobs needs a positive number")?);
             }
             "--results" if value.is_empty() => return Err("--results needs a file".into()),
-            "--results" => results = Some(value.to_string()),
+            "--results" => options.results = Some(value.to_string()),
+            "--results-format" => options.format = Some(Format::named(value)?),
             _ => break,
         }
         args.drain(..used);
     }
-    Ok(Options { jobs, results })
+    if options.format.is_some() && options.results.is_none() {
+        return Err("--results-format needs --results".into());
+    }
+    Ok(options)
 }
 
 fn try_run(mut args: Vec<String>) -> Result<(), i32> {
@@ -482,9 +489,11 @@ fn try_run(mut args: Vec<String>) -> Result<(), i32> {
         eprintln!("Usage:\n  peersim.RangeSimulator <configfile> [property]*");
         return Err(101);
     }
-    if let Some(code) = usage("rangesim", "[--jobs N] [--results FILE.csv|FILE.jsonl] ", &args, compat_1_0_5) {
+    let known = "[--quiet] [--jobs N] [--results FILE.csv|FILE.jsonl] [--results-format csv|jsonl] ";
+    if let Some(code) = usage("rangesim", known, &args, compat_1_0_5) {
         return Err(code);
     }
+    let _quiet = options.quiet.then(Quiet::new);
     let config = Config::new(load(&args, compat_1_0_5)?).map_err(|error| {
         eprintln!("{}", SimError::Config(error));
         1
@@ -500,8 +509,8 @@ fn try_run(mut args: Vec<String>) -> Result<(), i32> {
 }
 
 /// `peersim.rangesim.RangeSimulator` on command-line arguments (without the program name).
-/// `--jobs N` before them sets how many points run at once, and `--results FILE` writes what
-/// controls report. Returns the exit status.
+/// `--jobs N` before them sets how many points run at once, `--results FILE` writes what controls
+/// report, and `--quiet` leaves only warnings and errors on stderr. Returns the exit status.
 pub fn run<C: Components>(args: Vec<String>) -> i32 {
     if let Some(args) = child_args() {
         return pool::work::<C>(args);

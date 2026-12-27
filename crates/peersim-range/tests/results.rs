@@ -64,9 +64,9 @@ fn every_way_to_run_a_sweep_gives_the_same_table() {
     let mut lines = csv.lines();
     assert_eq!(
         lines.next(),
-        Some("experiment,control.o,N,time,control,min,max,n,average,variance,min_count,max_count")
+        Some("experiment,control.o,N,time,control,final,min,max,n,average,variance,min_count,max_count")
     );
-    assert_eq!(lines.next(), Some("1,VectorObserver,2,0,control.o,1.0,2.0,2,1.5,0.5,1,1"));
+    assert_eq!(lines.next(), Some("1,VectorObserver,2,0,control.o,0,1.0,2.0,2,1.5,0.5,1,1"));
     let rows = results::read(dir.join("1.jsonl")).unwrap();
     assert_eq!(rows.len(), 2 * 2 * 3);
     assert_eq!(rows[11][0], ("experiment".into(), Value::Int(2)));
@@ -103,7 +103,7 @@ fn tables_have_the_values_of_expressions() {
 #[test]
 fn a_bad_results_file_stops_the_sweep_before_it_starts() {
     let dir = dir("bad");
-    for (file, status) in [("none/x.csv", 1), ("x.txt", 1), ("", 2)] {
+    for (file, status) in [("none/x.csv", 1), ("x.txt", 1), ("", 2), ("--results-format=csv", 1)] {
         let output = rangesim(&dir, "", &["--results", file, CONFIG]);
         assert_eq!(output.status.code(), Some(status), "{file}");
         assert!(output.stdout.is_empty());
