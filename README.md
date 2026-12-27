@@ -121,7 +121,7 @@ The output of `rangesim` is the same for any number of jobs, in the order of the
 
 `peersim` and `rangesim` warn when nothing reads a property that you set only on the command line or sweep over, which usually means a typo in its name. `--version` prints the version of any command.
 
-- `!key` after the configuration removes a property that it sets, such as a flag or a control: `peersim config.txt '!control.avgo'`. Keep the quotes, because `!` has a meaning in some shells. The order counts, so a later `key=value` sets it again. It removes only this one property. With `PEERSIM_COMPAT=1.0.5` it does nothing, because it is a comment in PeerSim.
+- `!key` after the configuration removes a property that it sets, such as a flag or a control: `peersim config.txt '!control.avgo'`. Keep the quotes, because `!` has a meaning in some shells. The order counts, so a later `key=value` sets it again. It removes only this one property, and names it if there is none. With `PEERSIM_COMPAT=1.0.5` it does nothing, because it is a comment in PeerSim.
 - `--quiet` before the configuration leaves only warnings and errors on stderr, without the lines about progress. `rangesim` then names only the points that have some. Stdout and results stay the same.
 
 A configuration names the protocols on each node, how the network is built, and what to measure:
@@ -172,7 +172,7 @@ experiment,init.rnd.k,random.seed,time,control,final,min,max,n,average,variance,
 - All controls share the table. In CSV, the cells of columns that a control does not have are empty. An observer that prints a list, such as `ValueDumper`, adds a row per item. `GraphPrinter` and `InetObserver` add none, because they write whole graphs in formats of their own.
 - `experiment` counts from 1. If a run fails, the rows from before the failure are kept.
 - `final` is 1 in the rows of the extra run after the simulation that a control with `FINAL` gets, and 0 in all others. In a cycle-driven run they have the time of the last cycle, so `frame[frame["final"] == 0]` has each time once. In event-driven runs it is the time of the last event, which differs between seeds. To average the ends of runs, use `frame[frame["final"] == 1]` and group by the control and the parameters instead of by `time`.
-- A cell can hold a list, such as a value for each node. In CSV it is one quoted cell with JSON, like `"[1.0,2.5]"`, which `json.loads` reads. `ValueDumper` writes such a row in place of one per node if you set its parameter `list`.
+- A cell can hold a list, such as a value for each node. In CSV it is one quoted cell with JSON, like `"[1.0,2.5]"`, which `json.loads` reads. The `csv` module of Python refuses cells of more than 131,072 characters, about 7,000 numbers: raise `csv.field_size_limit`, use pandas, or write `.jsonl`. `ValueDumper` writes such a row in place of one per node if you set its parameter `list`.
 - A range over expressions such as `200*MS` puts their values into the table.
 - `peersim-plot` averages runs that differ only in the seed or the experiment, also where such rows have different times. `--x init.rnd.k` draws the values at the end of each run against a parameter. A list is drawn against the position in it, at the end of the run or at a time that you choose: `--y values --where time=5`. `peersim-plot --help` lists the options.
 

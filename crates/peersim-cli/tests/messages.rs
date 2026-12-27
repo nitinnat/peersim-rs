@@ -204,15 +204,17 @@ fn an_exclamation_mark_removes_a_property() {
     let without = stdout(&["!control.avgo", "!control.none"], "");
     assert_eq!(without.0, "\n\n\n");
     assert!(without.1.contains("ConfigProperties: Property 'control.avgo' removed.\n"), "{}", without.1);
-    let warning = "peersim: warning: nothing sets the property control.none, so !control.none had no effect\n";
-    assert!(without.1.ends_with(warning), "{}", without.1);
+    let warning = "ConfigProperties: no property to remove: control.none\n";
+    assert!(without.1.contains(warning), "{}", without.1);
+    let failed = peersim(&["--quiet", CONFIG, "control.avgo=Nothing", "!control.none"], "");
+    assert!(failed.stderr.starts_with(warning.as_bytes()), "{failed:?}");
     // the order counts
     assert_eq!(stdout(&["x=1", "!x", "control.avgo", "!control.avgo", "control.avgo=AverageObserver"], "").0, plain);
     // comments of java.util.Properties
     assert_eq!(stdout(&["!control.avgo\nx=1"], "").0, plain);
     let java = stdout(&["!control.avgo", "!control.none", "!a=1"], "1.0.5");
     assert_eq!(java.0, plain);
-    assert!(java.1.contains("Property '!control.avgo' set.\n") && !java.1.contains("warning"), "{}", java.1);
+    assert!(java.1.contains("Property '!control.avgo' set.\n") && !java.1.contains("remove"), "{}", java.1);
     for wrong in ["!", "!network.size=3", "!network.size 3"] {
         let output = peersim(&[CONFIG, wrong], "");
         assert_eq!(output.status.code(), Some(1));

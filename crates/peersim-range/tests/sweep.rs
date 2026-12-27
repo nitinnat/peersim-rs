@@ -322,7 +322,7 @@ fn quiet_sweeps_name_the_points_with_errors() {
     let (_, stderr) = quiet("", &["network.sise=3", "!none", "!range.b", "!order.range"]);
     assert_eq!(
         stderr,
-        "rangesim: warning: nothing sets the property none, so !none had no effect\n\
+        "ConfigProperties: no property to remove: none\n\
          rangesim: warning: nothing read the property network.sise, so it had no effect\n"
     );
 }

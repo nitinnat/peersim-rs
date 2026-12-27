@@ -167,6 +167,12 @@ fn final_rows_do_not_mix_with_those_of_the_last_cycle() {
     // at the end of the run the final row is the one to draw
     let sweep = "1,1,0,o,0,1\n1,1,1,o,0,2\n1,1,1,o,1,9\n1,2,0,o,0,1\n1,2,1,o,0,3\n1,2,1,o,1,5\n";
     assert_eq!(plot(sweep, &["--x", "k"]), plot("1,1,1,o,1,9\n1,2,1,o,1,5\n", &["--x", "k"]));
+    // columns that only the final row, or only the others, have
+    std::fs::write(dir.join("c.csv"), "experiment,k,time,control,final,m,t\n1,1,1,o,0,2,\n1,1,1,o,1,,9\n").unwrap();
+    for args in [&["--y", "t"][..], &["--y", "m", "--x", "k"]] {
+        let output = start(env!("CARGO_BIN_EXE_peersim-plot"), &dir, "", &[&["c.csv"], args].concat());
+        assert!(output.status.success(), "{output:?}");
+    }
     std::fs::remove_dir_all(dir).unwrap();
 }
 

@@ -14,8 +14,11 @@
 //! That has to remain the failure of one point.
 
 use crate::restart;
-use peersim_config::log::{is_quiet, Quiet};
-use peersim_core::cli::{self, Components, MISSING_WARNING, UNREAD_WARNING};
+use peersim_config::{
+    log::{is_quiet, Quiet},
+    NOTHING_REMOVED,
+};
+use peersim_core::cli::{self, Components, UNREAD_WARNING};
 use peersim_core::Row;
 use std::cell::OnceCell;
 use std::collections::{HashSet, VecDeque};
@@ -423,12 +426,13 @@ impl<F: FnMut(usize) -> Point + Send> Pool<'_, F> {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         if let Some(warning) = line
             .strip_prefix(b"peersim: ")
-            .filter(|text| {
-                let known = [UNREAD_WARNING, MISSING_WARNING];
-                !self.compat_1_0_5 && known.iter().any(|start| text.starts_with(start.as_bytes()))
-            })
+            .filter(|text| !self.compat_1_0_5 && text.starts_with(UNREAD_WARNING.as_bytes()))
         {
             warnings.insert(String::from_utf8_lossy(warning).into_owned());
+            return;
+        }
+        // the sweep has said so when it loaded the same arguments
+        if line.starts_with(NOTHING_REMOVED.as_bytes()) {
             return;
         }
         for text in line.split(|&byte| byte == b'\r') {

@@ -49,15 +49,8 @@ const USAGE: &str = "usage: peersim [--quiet] [--results FILE.csv|FILE.jsonl] [-
 /// Starts the warnings that `rangesim` collects from its runs.
 pub const UNREAD_WARNING: &str = "warning: nothing read the property";
 
-/// Starts the warnings about an argument `!key` without such a property.
-pub const MISSING_WARNING: &str = "warning: nothing sets the property";
-
-/// The warning for a name from [`Properties::unread_overrides`].
 pub fn unread_warning(name: &str) -> String {
-    match name.strip_prefix('!') {
-        Some(missing) => format!("{MISSING_WARNING} {missing}, so {name} had no effect"),
-        None => format!("{UNREAD_WARNING} {name}, so it had no effect"),
-    }
+    format!("{UNREAD_WARNING} {name}, so it had no effect")
 }
 
 /// Logs what loading a configuration wrote to stderr.

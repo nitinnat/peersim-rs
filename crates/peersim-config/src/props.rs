@@ -2,8 +2,11 @@
 //! syntax) and `ParsedProperties` (the PeerSim config file syntax).
 
 use std::cell::Cell;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::fmt;
+
+/// Starts the line in [`Loaded::problems`] about an argument `!name` without such a property.
+pub const NOTHING_REMOVED: &str = "ConfigProperties: no property to remove: ";
 
 /// The key/value store behind a configuration.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -11,8 +14,6 @@ pub struct Properties {
     /// Keeps the defects of PeerSim 1.0.5 that docs/ROADMAP.md lists as fixed.
     pub compat_1_0_5: bool,
     map: HashMap<String, Property>,
-    /// The arguments `!name` that found nothing to remove.
-    missing: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -55,7 +56,7 @@ pub struct Loaded {
     pub properties: Properties,
     /// What was written to stderr, one entry per `println`.
     pub stderr: Vec<String>,
-    /// Those of these lines that are about an error.
+    /// Those of these lines that are about an error or a removal of nothing.
     pub problems: Vec<String>,
 }
 
@@ -239,7 +240,7 @@ impl Properties {
     }
 
     /// The properties that only the command line sets, or that [`Self::mark_swept`] named, and that
-    /// nothing has read, sorted. Before them come the arguments `!name` that had nothing to remove.
+    /// nothing has read, sorted.
     pub fn unread_overrides(&self) -> Vec<&str> {
         let mut names: Vec<_> = self
             .map
@@ -247,7 +248,6 @@ impl Properties {
             .filter(|(_, property)| property.added && !property.read.get())
             .map(|(name, _)| name.as_str())
             .collect();
-        names.extend(self.missing.iter().map(String::as_str));
         names.sort_unstable();
         names
     }
@@ -294,6 +294,7 @@ impl Properties {
         let mut is_path = false;
         for (index, arg) in args.iter().enumerate() {
             let arg = arg.as_ref();
+            let mut removed_nothing = None;
             let mut result = properties
                 .load_file(arg)
                 .map(|()| format!("File {arg} loaded."));
@@ -319,13 +320,19 @@ impl Properties {
                     });
                 }
                 result = match removed {
-                    Some(name) => properties
-                        .remove_override(name)
-                        .map(|()| format!("Property '{name}' removed.")),
+                    Some(name) => properties.remove_override(name).map(|found| {
+                        removed_nothing = (!found).then(|| format!("{NOTHING_REMOVED}{name}"));
+                        format!("Property '{name}' removed.")
+                    }),
                     None => properties
                         .load_override(arg)
                         .map(|()| format!("Property '{arg}' set.")),
                 };
+            }
+            if let Some(message) = removed_nothing {
+                stderr.push(message.clone());
+                problems.push(message);
+                continue;
             }
             match result {
                 Ok(message) => stderr.push(format!("ConfigProperties: {message}")),
@@ -367,16 +374,14 @@ impl Properties {
         result
     }
 
-    fn remove_override(&mut self, name: &str) -> Result<(), LoadError> {
+    /// Returns whether there was such a property.
+    fn remove_override(&mut self, name: &str) -> Result<bool, LoadError> {
         if name.is_empty() || name.contains(['=', ':', ' ', '\t', '\x0c']) {
             return Err(LoadError::Exit(format!(
                 "Error: !{name} should be ! and the name of the property to remove"
             )));
         }
-        if self.map.remove(name).is_none() {
-            self.missing.insert(format!("!{name}"));
-        }
-        Ok(())
+        Ok(self.map.remove(name).is_some())
     }
 
     /// Sets a property like an argument `name=value` of [`Self::from_args`], but takes the value

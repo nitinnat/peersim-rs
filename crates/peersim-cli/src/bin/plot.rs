@@ -132,7 +132,8 @@ fn elements(rows: &[Row], y: &[String]) -> Vec<Row> {
                 _ => None,
             })
             .collect();
-        let leading: Row = row.iter().filter(|(name, _)| !y.contains(name)).cloned().collect();
+        let leading: Row =
+            row.iter().filter(|(_, value)| !matches!(value, Value::List(_))).cloned().collect();
         for i in 0..lists.iter().map(|(_, values)| values.len()).max().unwrap_or(0) {
             let mut element = leading.clone();
             element.push((POSITION.into(), i.into()));
@@ -201,6 +202,8 @@ fn chart(options: &Options, mut rows: Vec<Row>) -> Result<Chart, Box<dyn Error>>
     if lists > 0 && options.x.is_some() {
         return Err(format!("{} has lists, which are drawn against the position in them without --x", y[0]).into());
     }
+    // a FINAL row can have other columns than the rows before it
+    rows.retain(|row| y.is_empty() || y.iter().any(|y| shown(row, y)));
     let x = if lists > 0 { POSITION } else { options.x.as_deref().unwrap_or("time") };
     let run = |row: &Row| {
         let names = std::iter::once("experiment").chain(params.iter().map(String::as_str));
